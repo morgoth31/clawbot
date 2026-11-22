@@ -326,7 +326,7 @@ async def set_motion(req: MotionRequest) -> dict:
 
     Returns:
         Status and applied velocities after clamping.
-        
+
     Raises:
         HTTPException: 503 if ROS is not ready, 409 if obstructed.
     """
