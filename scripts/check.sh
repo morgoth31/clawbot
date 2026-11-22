@@ -109,47 +109,13 @@ LINT_BASELINE=requirements/.lint_baseline
 
 run_lint() {
     echo "── lint ────────────────────────────────────────────────────────────"
-    local outil="" nb=0 code=0 sortie base=0
-    if command -v flake8 >/dev/null 2>&1; then
-        outil="flake8"
-    elif python3 -m flake8 --version >/dev/null 2>&1; then
-        outil="python3 -m flake8"
-    elif command -v ruff >/dev/null 2>&1; then
-        outil="ruff"
+    # Une seule implementation du comptage : scripts/lint_count.py, aussi appele par
+    # tests/test_lint_ratchet.py (REQ-TEST-012). Deux comptages divergeraient.
+    local code=0
+    python3 scripts/lint_count.py --repo . || code=$?
+    if [[ "$code" -ne 0 ]]; then
+        exit "$code"
     fi
-    # Point d'injection pour les tests : flake8 vient du paquet système python3-flake8 et
-    # reste importable même sans PYTHONPATH, il n'existe donc pas d'environnement « sans
-    # outil » reproductible. La variable force la branche d'échec.
-    if [[ "${CLAWBOT_LINT_SANS_OUTIL:-0}" == "1" ]]; then
-        outil=""
-    fi
-    if [[ -z "$outil" ]]; then
-        echo "ERREUR : aucun outil de lint disponible (ni flake8, ni ruff)." >&2
-        echo "         L'étape ne s'ignore pas : /usr/bin/python3 -m pip install --user ruff" >&2
-        exit 1
-    fi
-    echo "outil : $outil"
-    if [[ "$outil" == "ruff" ]]; then
-        sortie=$(ruff check "${CIBLES_LINT[@]}" 2>&1) || code=$?
-        nb=$(printf '%s\n' "$sortie" | grep -cE '^[^ :]+:[0-9]+:[0-9]+')
-    else
-        # flake8 rend 1 quand il trouve des erreurs : ce n'est pas une panne, et
-        # `set -e` tuerait le script sur cette affectation.
-        sortie=$($outil --count --max-line-length=120 --extend-ignore=E203,W503 \
-                 --statistics "${CIBLES_LINT[@]}" 2>&1) || code=$?
-        printf '%s\n' "$sortie" | tail -12
-        nb=$(printf '%s\n' "$sortie" | tail -1 | tr -dc '0-9')
-    fi
-    [[ -n "$nb" ]] || nb=0
-    if [[ -f "$LINT_BASELINE" ]]; then
-        base=$(tr -dc '0-9' < "$LINT_BASELINE") ; [[ -n "$base" ]] || base=0
-    fi
-    if [[ "$nb" -gt "$base" ]]; then
-        echo "ERREUR : $nb erreurs de lint > plafond $base ($LINT_BASELINE)." >&2
-        echo "         Corriger les nouvelles erreurs, ne relevez pas le plafond." >&2
-        exit 1
-    fi
-    echo "lint : $nb erreur(s), plafond $base (code outil $code)"
 }
 
 run_cliquets() {
