@@ -1,0 +1,84 @@
+domain: NET
+requirements:
+  - id: REQ-NET-010
+    title: Le domaine 28 est confine a l'hote (cas A)
+    statement: >
+      Le domaine 28 ne doit pas etre decouvrable depuis un autre poste du reseau Wi-Fi.
+    rationale: >
+      M01/M02/M08/M10 montrent que tous les consommateurs DDS sont sur le Jetson (MCP en
+      stdio, tableaux de bord en HTTP) et que rien de volumineux ne passe par la radio.
+      Le confinement supprime la surface d'exposition sans rien couter.
+    sources: [M01, M02, M08, M10, S15]
+    safety: false
+    method: demonstration
+    level: hardware
+    criterion: >
+      Depuis un second poste, `ros2 node list` en domaine 28 ne renvoie aucun noeud du
+      robot (M03 refait). Preuve : deploy/journal/2026-11-22_p16_dds.md.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: P16
+
+  - id: REQ-NET-011
+    title: La memoire partagee porte les messages volumineux
+    statement: >
+      Les echanges entre noeuds du Jetson doivent utiliser la memoire partagee pour les
+      messages volumineux.
+    rationale: >
+      M01 mesure 85 segments fastrtps et 11 Mo occupes : le transport fonctionne et ne doit
+      pas etre remplace par un profil UDP seul, comme le faisait l'unite de la camera de
+      profondeur.
+    sources: [M01]
+    safety: false
+    method: demonstration
+    level: hardware
+    criterion: >
+      Pendant un abonnement a /camera/depth/image_raw, `ls /dev/shm | grep -c fastrtps`
+      reste non nul et les compteurs TX de wlP1p1s0 ne montrent pas les 18 Mo/s de l'image.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: P16
+
+  - id: REQ-NET-012
+    title: Une seule configuration DDS pour tout le robot
+    statement: >
+      Toutes les unites du robot doivent utiliser la meme configuration DDS, lue d'un seul
+      fichier d'environnement ; aucune unite ne doit definir pour elle seule
+      `ROS_LOCALHOST_ONLY` ou `FASTRTPS_DEFAULT_PROFILES_FILE`.
+    rationale: >
+      `orbbec-camera.service` portait seule un profil Fast DDS UDP seul. Deux participants
+      qui n'ont pas la meme configuration de decouverte ne se voient plus : c'est
+      precisement ce que la bascule doit eviter, et elle doit donc etre atomique.
+    sources: [M01, S40]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Pour chaque unite du depot : aucune ne porte `ROS_LOCALHOST_ONLY` ni
+      `FASTRTPS_DEFAULT_PROFILES_FILE` ; toutes lisent le fichier d'environnement commun.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P16
+
+  - id: REQ-NET-013
+    title: La bascule ne degrade pas les cadences
+    statement: >
+      Apres bascule, `perf_snapshot.py --compare` doit etre conforme a la reference et le
+      debit TX Wi-Fi au repos ne doit pas augmenter.
+    rationale: >
+      Une modification de transport qui coute des cadences serait un echange perdant : le
+      gain attendu est l'exposition reseau, pas la performance.
+    sources: [C12, M02]
+    safety: false
+    method: demonstration
+    level: hardware
+    criterion: >
+      `perf_snapshot.py --duration 60 --compare deploy/perf/reference_repos.json` sort 0 ;
+      les compteurs TX de wlP1p1s0 au repos restent au niveau de M02 (4 065 o/s).
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: P16

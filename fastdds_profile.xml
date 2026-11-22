@@ -1,3 +1,5 @@
+<!-- OBSOLETE (P16, ADR-002) : profil UDP seul, sans memoire partagee.
+     Ne pas charger : voir deploy/dds/ et docs/architecture/decisions/ADR-002. -->
 <?xml version="1.0" encoding="UTF-8" ?>
 <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
     <transport_descriptors>

@@ -14,7 +14,9 @@ User=jetson
 Group=jetson
 Environment=ROS_DOMAIN_ID=28
 Environment=HOME=/home/jetson
-Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/home/jetson/clawbot/fastdds_profile.xml
+# P16 (ADR-002) : plus de profil DDS propre a cette unite. Le profil du depot declare un
+# transport UDP seul (useBuiltinTransports=false), donc sans memoire partagee, et une
+# configuration de decouverte differente des autres noeuds : ils ne se voient plus.
 # ProtectHome=read-only interdit ~/.ros : les journaux rclpy vont dans l'etat du service
 Environment=ROS_LOG_DIR=/var/lib/clawbot/ros-log
 WorkingDirectory=/home/jetson/clawbot
