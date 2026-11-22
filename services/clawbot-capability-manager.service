@@ -19,8 +19,8 @@ ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/
 # L'autorisation sudo est bornee aux unites du manifeste :
 #   /etc/sudoers.d/clawbot-capabilities (deploy/sudoers/clawbot-capabilities)
 Restart=on-failure
-RestartSec=3
-TimeoutStopSec=15
+RestartSec=2
+TimeoutStopSec=10
 KillSignal=SIGINT
 
 [Install]

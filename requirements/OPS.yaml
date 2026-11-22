@@ -37,6 +37,14 @@ requirements:
       RestartSec était absent ou très court sur plusieurs unités (100 ms par
       défaut), et Restart=always relançait un arrêt volontaire (R11, S25).
     sources: [R11, S25, S26]
+    # Valeurs de reference lues par tests/test_units.py (C01/P14b) : la politique vit ici,
+    # pas dans une copie du test. Decision operateur du 2026-11-22 : aucune exception.
+    unit_policy:
+      restart: on-failure
+      restart_sec: 2
+      start_limit_interval_sec: 60
+      start_limit_burst: 5
+      timeout_stop_sec: 10
     safety: false
     method: test
     level: unit
@@ -372,3 +380,26 @@ requirements:
     status: draft
     approved_by: null
     prompt: P14
+
+  - id: REQ-OPS-046
+    title: Chaque paquet declare ce que sa construction cherche
+    statement: >
+      Chaque `package.xml` doit declarer toutes les dependances que son `CMakeLists.txt`
+      ou son `setup.py` utilise, et `scripts/check.sh --build` doit sortir 0.
+    rationale: >
+      `ros2_llm_bridge_cpp` appelait `find_package(clawbot_interfaces REQUIRED)` sans
+      `<depend>clawbot_interfaces</depend>` : colcon ne pouvait pas ordonner les deux
+      paquets et la construction propre echouait (D20). La construction incrementale, avec
+      `install/setup.bash` deja source, masquait le defaut.
+    sources: [D20]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Pour chaque paquet maison a CMakeLists.txt : tout `find_package(X)` hors paquets du
+      systeme de construction a sa declaration `<depend>`/`<build_depend>` dans
+      `package.xml`. `check.sh --build` sort 0.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P14b

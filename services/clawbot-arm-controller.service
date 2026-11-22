@@ -16,7 +16,7 @@ Group=jetson
 WorkingDirectory=/home/jetson/clawbot
 ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/jetson/clawbot/install/setup.bash; set -u; exec ros2 launch clawbot_bringup arm_controller.launch.py"
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 TimeoutStopSec=10
 
 [Install]

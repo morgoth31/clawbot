@@ -18,8 +18,8 @@ WorkingDirectory=/home/jetson/clawbot
 ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/jetson/clawbot/install/setup.bash; set -u; exec ros2 launch clawbot_bringup executive.launch.py"
 # Le serveur publie uniquement /cmd_vel/skill : l'arbitre décide de /cmd_vel_safe.
 Restart=on-failure
-RestartSec=3
-TimeoutStopSec=15
+RestartSec=2
+TimeoutStopSec=10
 KillSignal=SIGINT
 
 # Durcissement : aucun privilège, rien d'écrivable hors des instantanés.

@@ -24,8 +24,8 @@ ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/
 # (step NAMESPACE, 226/NAMESPACE — REQ-EXEC-022).
 StateDirectory=clawbot
 Restart=on-failure
-RestartSec=3
-TimeoutStopSec=15
+RestartSec=2
+TimeoutStopSec=10
 KillSignal=SIGINT
 
 # Durcissement : même socle que le serveur de skills.

@@ -17,11 +17,11 @@ Environment=HOME=/home/jetson
 # config/waypoints.yaml, pour que le catalogue et la carte chargee ne puissent pas diverger.
 ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/jetson/clawbot/install/setup.bash; set -u; exec ros2 launch clawbot_bringup navigation.launch.py"
 Restart=on-failure
-RestartSec=10
+RestartSec=2
 # Un arret doit laisser le robot sans consigne : Nav2 coupe ses noeuds, l'arbitre remet
 # /cmd_vel_safe a zero par son chien de garde de 0,5 s.
 KillSignal=SIGINT
-TimeoutStopSec=30
+TimeoutStopSec=10
 
 [Install]
 WantedBy=clawbot.target

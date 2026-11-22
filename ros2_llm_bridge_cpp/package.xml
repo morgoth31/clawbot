@@ -14,6 +14,11 @@
   <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>nav_msgs</depend>
+  <depend>rclcpp_action</depend>
+  <!-- REQ-OPS-046 : find_package(clawbot_interfaces) sans declaration
+       faisait echouer la construction propre (D20) ; colcon ne pouvait pas
+       ordonner les deux paquets. -->
+  <depend>clawbot_interfaces</depend>
 
   <build_depend>nlohmann-json3-dev</build_depend>
   <build_depend>libcurl4-openssl-dev</build_depend>

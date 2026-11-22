@@ -17,7 +17,7 @@ Environment=MANETTE_CONFIG=/home/jetson/clawbot/config/manette.yaml
 ExecStart=/bin/bash -c "set +u; source /opt/ros/humble/setup.bash; source /home/jetson/clawbot/install/setup.bash; set -u; exec ros2 launch clawbot_bringup teleop.launch.py"
 # Redémarre si la manette disparaît (déconnexion BT)
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 
 [Install]
 WantedBy=clawbot.target

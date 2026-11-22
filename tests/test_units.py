@@ -12,6 +12,8 @@ from __future__ import annotations
 import configparser
 from pathlib import Path
 
+import yaml
+
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -59,20 +61,21 @@ UNITES_HORS_LIEN = [
 # Unités à la demande et hors lien, vérifiées avec les autres.
 UNITES_ROBOT = UNITES_ACTIVES + UNITES_HORS_LIEN + UNITES_A_LA_DEMANDE
 
-# Les unités soumises à la politique standard (REQ-OPS-010). Les exceptions de
-# UNITES_A_LA_DEMANDE ont leurs propres valeurs, vérifiées juste après.
-UNITES_POLITIQUE = UNITES_ACTIVES + UNITES_HORS_LIEN
+# Decision operateur du 2026-11-22 (P14b) : aucune exception. Les huit unites qui
+# portaient des valeurs propres (Nav2, MoveIt, skill-server...) sont alignees, et la
+# politique attendue se lit dans requirements/OPS.yaml, jamais dans une copie du test.
+UNITES_POLITIQUE = UNITES_ROBOT
 
-EXCEPTIONS = {
-    "clawbot-arm-controller.service": ("5", "10"),
-    "clawbot-capability-manager.service": ("3", "15"),
-    "clawbot-joy-teleop.service": ("5", "10"),
-    "clawbot-lidar.service": ("5", "10"),
-    "clawbot-mission-executive.service": ("3", "15"),
-    "clawbot-move-group.service": ("5", "15"),
-    "clawbot-nav2.service": ("10", "30"),
-    "clawbot-skill-server.service": ("3", "15"),
-}
+def _politique() -> dict:
+    """Valeurs attendues, lues dans requirements/OPS.yaml (REQ-OPS-010)."""
+    document = yaml.safe_load((REPO / "requirements" / "OPS.yaml").read_text(encoding="utf-8"))
+    for exigence in document["requirements"]:
+        if exigence["id"] == "REQ-OPS-010":
+            return exigence["unit_policy"]
+    raise AssertionError("REQ-OPS-010 absente de requirements/OPS.yaml")
+
+
+POLITIQUE = _politique()
 
 
 def _chemin(nom: str) -> Path:
@@ -97,33 +100,17 @@ def _lire(nom: str) -> configparser.ConfigParser:
 def test_politique_de_redemarrage_normalisee(nom):
     """Redémarrage sur panne avec délai, et arrêt borné."""
     cp = _lire(nom)
-    assert cp.get("Unit", "StartLimitIntervalSec", fallback=None) == "60", (
-        f"{nom} : StartLimitIntervalSec=60 attendu")
-    assert cp.get("Unit", "StartLimitBurst", fallback=None) == "5", (
-        f"{nom} : StartLimitBurst=5 attendu")
-    assert cp.get("Service", "Restart", fallback=None) == "on-failure", (
-        f"{nom} : Restart=on-failure attendu")
-    assert cp.get("Service", "RestartSec", fallback=None) == "2", (
-        f"{nom} : RestartSec=2 attendu")
-    assert cp.get("Service", "TimeoutStopSec", fallback=None) == "10", (
-        f"{nom} : TimeoutStopSec=10 attendu")
-
-
-@pytest.mark.req("REQ-OPS-010")
-@pytest.mark.parametrize("nom", sorted(EXCEPTIONS), ids=sorted(EXCEPTIONS))
-def test_exceptions_de_politique_documentees(nom):
-    """Une unité hors politique standard doit au moins porter les valeurs annoncées."""
-    cp = _lire(nom)
-    restart_sec, timeout = EXCEPTIONS[nom]
-    assert cp.get("Service", "Restart", fallback=None) == "on-failure", nom
-    assert cp.get("Unit", "StartLimitIntervalSec", fallback=None) == "60", nom
-    assert cp.get("Unit", "StartLimitBurst", fallback=None) == "5", nom
-    assert cp.get("Service", "RestartSec", fallback=None) == restart_sec, (
-        f"{nom} : RestartSec={restart_sec} attendu, "
-        f"lu {cp.get('Service', 'RestartSec', fallback=None)}")
-    assert cp.get("Service", "TimeoutStopSec", fallback=None) == timeout, (
-        f"{nom} : TimeoutStopSec={timeout} attendu, "
-        f"lu {cp.get('Service', 'TimeoutStopSec', fallback=None)}")
+    attendu = {
+        ("Unit", "StartLimitIntervalSec"): str(POLITIQUE["start_limit_interval_sec"]),
+        ("Unit", "StartLimitBurst"): str(POLITIQUE["start_limit_burst"]),
+        ("Service", "Restart"): POLITIQUE["restart"],
+        ("Service", "RestartSec"): str(POLITIQUE["restart_sec"]),
+        ("Service", "TimeoutStopSec"): str(POLITIQUE["timeout_stop_sec"]),
+    }
+    for (section, cle), valeur in attendu.items():
+        lue = cp.get(section, cle, fallback=None)
+        assert lue == valeur, (
+            f"{nom} : {cle}={valeur} attendu (REQ-OPS-010), lu {lue}")
 
 
 # ── REQ-OPS-012 ──────────────────────────────────────────────────────────────
