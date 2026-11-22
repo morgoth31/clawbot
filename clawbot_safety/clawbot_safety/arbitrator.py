@@ -11,6 +11,8 @@ se lève que par `/safety/reset_estop`, et seulement si le signal est retombé.
 """
 import json
 import math
+
+from clawbot_common.latence import FenetreGlissante
 import sys
 import time
 from time import perf_counter
@@ -22,6 +24,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Imu, LaserScan
+from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
 from std_msgs.msg import Bool, Float32, Int32MultiArray, String
 from std_srvs.srv import Trigger
 
@@ -87,6 +90,11 @@ class Arbitrator(Node):
         self.etat = {"state": "OK", "source": None, "estop_latched": False,
                      "max_callback_ms": 0.0}
         self._durees = []          # (instant, ms) sur la fenêtre glissante
+        # P15 (REQ-PERF-001) : tampons préalloués, aucune allocation dans le callback.
+        self._fenetre_age = FenetreGlissante(600)
+        self._fenetre_periode = FenetreGlissante(600)
+        self._scan_stamp = None
+        self._derniere_publication = None
 
         self._estop_latche = False
         self._estop_dernier = False
@@ -94,6 +102,8 @@ class Arbitrator(Node):
         self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
         self.pub_hold = self.create_publisher(Bool, "/safety/hold", 10)
         self.pub_state = self.create_publisher(String, "/safety/state", 10)
+        self.pub_perf = self.create_publisher(DiagnosticStatus, "/perf/chain", 10)
+        self.create_timer(1.0, self.publier_perf)
 
         for nom, entree in self._entrees.items():
             qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
@@ -149,6 +159,38 @@ class Arbitrator(Node):
     def _now(self):
         """Horloge du nœud, en secondes : simulable dans les tests."""
         return self.get_clock().now().nanoseconds / 1e9
+
+    def _mesurer_chain(self, maintenant=None) -> tuple[float, float]:
+        """Age du scan utilise et periode reelle, en ms (REQ-PERF-001)."""
+        instant = self._now() if maintenant is None else maintenant
+        age_ms = 0.0
+        if self._scan_stamp is not None:
+            age_ms = max(0.0, (instant - self._scan_stamp) * 1000.0)
+        periode_ms = 0.0
+        if self._derniere_publication is not None:
+            periode_ms = max(0.0, (instant - self._derniere_publication) * 1000.0)
+        self._derniere_publication = instant
+        self._fenetre_age.ajouter(age_ms)
+        if periode_ms:
+            self._fenetre_periode.ajouter(periode_ms)
+        return age_ms, periode_ms
+
+    def publier_perf(self) -> None:
+        """Publie les statistiques de la chaine a 1 Hz (REQ-PERF-001)."""
+        for nom, fenetre in (("scan_age_ms", self._fenetre_age),
+                             ("period_ms", self._fenetre_periode)):
+            resume = fenetre.resume()
+            etat = DiagnosticStatus()
+            etat.name = f"clawbot_chain:{nom}"
+            etat.hardware_id = "safety_arbitrator"
+            etat.level = DiagnosticStatus.OK
+            etat.message = (f"p50 {resume['p50']:.1f} ms, p99 {resume['p99']:.1f} ms, "
+                            f"max {resume['max']:.1f} ms sur {resume['n']} echantillons")
+            etat.values = [KeyValue(key="p50", value=f"{resume['p50']:.3f}"),
+                           KeyValue(key="p99", value=f"{resume['p99']:.3f}"),
+                           KeyValue(key="max", value=f"{resume['max']:.3f}"),
+                           KeyValue(key="n", value=str(resume["n"]))]
+            self.pub_perf.publish(etat)
 
     def _noter_duree(self, debut):
         duree_ms = (perf_counter() - debut) * 1000.0
@@ -220,6 +262,9 @@ class Arbitrator(Node):
         if vals:
             self.front = min(vals)
         self.last_scan = self._now()
+        # L'horodatage du pilote lidar est la seule reference amont disponible : les
+        # Twist n'ont pas d'en-tete (REQ-PERF-001).
+        self._scan_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         self._noter_duree(debut)
 
     def on_volt(self, msg):
@@ -268,6 +313,7 @@ class Arbitrator(Node):
         out.linear.x, out.linear.y, out.angular.z = vx, vy, wz
         self.pub_safe.publish(out)
         self.pub_hold.publish(Bool(data=etat != "OK"))
+        self._mesurer_chain(maintenant)
         self.derniere_sortie = (vx, vy, wz)
 
         self._noter_duree(debut)

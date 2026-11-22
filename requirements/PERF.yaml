@@ -1,0 +1,85 @@
+domain: PERF
+requirements:
+  - id: REQ-PERF-001
+    title: L'arbitre publie la latence de la chaine perception -> consigne
+    statement: >
+      L'arbitre doit publier sur `/perf/chain` (`diagnostic_msgs/DiagnosticStatus`, 1 Hz)
+      le p50, le p99 et le maximum de deux series : l'age du `/scan` utilise au moment de
+      publier `/cmd_vel_safe`, et la periode reelle de publication.
+    rationale: >
+      Aucune latence n'est mesuree sur ce poste et aucun noeud maison ne renseigne
+      `header.stamp` (S30, R08) : O01 (perception -> consigne <= 50 ms) et O02 (gigue
+      p99 <= 10 ms) sont invérifiables. Les `Twist` n'ont pas d'en-tete, la mesure doit
+      donc se faire dans l'arbitre, entre l'horodatage du scan et la publication.
+    sources: [S30, R08, O01, O02]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Avec un `/scan` dont le `stamp` vaut `now - 30 ms`, la statistique publiee pour
+      l'age vaut 30 ms +/- 2. Fenetre glissante de 600 echantillons, tampon circulaire
+      prealloue, aucune allocation dans le callback.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P15
+
+  - id: REQ-PERF-002
+    title: perf_snapshot mesure cadences, CPU, memoire et GPU
+    statement: >
+      `scripts/perf_snapshot.py` doit mesurer, sur une duree donnee, les cadences des
+      topics C12, le pourcentage CPU et le RSS des processus du robot, et `GR3D_FREQ`,
+      puis ecrire un JSON horodate.
+    rationale: >
+      C12 fixe huit cadences de reference et O04/O05 des budgets CPU et RAM ; aucun
+      releve reproductible n'existait (le seul outil, `ros2 topic hz`, ne couvre qu'un
+      topic a la fois et ne regarde ni CPU ni GPU).
+    sources: [C12, O04, O05]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      L'analyse de sorties enregistrees (`ps`, `tegrastats`) et l'ecriture du JSON sont
+      testees sans robot ; le script ne publie rien et lit le domaine 28 en lecture seule.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P15
+
+  - id: REQ-PERF-003
+    title: La comparaison a une reference echoue en cas de regression
+    statement: >
+      `perf_snapshot.py --compare <reference>` doit sortir en code non nul si une cadence
+      baisse de plus de 10 % ou si un objectif O01 a O05 est depasse, et dire lequel.
+    rationale: >
+      Un releve qui ne compare a rien ne protege de rien : c'est la baisse relative qui
+      compte apres un deploiement.
+    sources: [C12, O01, O02, O03, O04, O05]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Cas conforme : code 0. Cadence a -15 % : code non nul, topic nomme. CPU au-dela de
+      O04 : code non nul, objectif nomme.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P15
+
+  - id: REQ-PERF-004
+    title: Une reference au repos est versionnee
+    statement: >
+      Un releve au repos doit etre enregistre dans `deploy/perf/reference_repos.json`.
+    rationale: >
+      Sans reference versionnee, chaque comparaison depend de la memoire de l'operateur.
+    sources: [C12]
+    safety: false
+    method: inspection
+    level: hardware
+    criterion: >
+      Le fichier existe, porte la date, la duree, les cadences C12 mesurees et les
+      valeurs CPU/RAM/GPU ; `--compare` sur ce fichier sort 0.
+    evidence: deploy/perf/reference_repos.json
+    status: draft
+    approved_by: null
+    prompt: P15
