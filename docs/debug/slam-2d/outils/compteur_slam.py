@@ -61,6 +61,7 @@ class Compteur(Node):
     def _pose(self, msg: PoseWithCovarianceStamped) -> None:
         ETAT["n_pose"] += 1
         t = _stamp(msg)
+        ETAT.setdefault("t_poses", []).append(round(t, 4))
         if ETAT["t_pose_premier"] is None:
             ETAT["t_pose_premier"] = t
         ETAT["t_pose_dernier"] = t

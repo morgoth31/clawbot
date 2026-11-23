@@ -43,8 +43,8 @@ def test_rafale_bornee_puis_zero(couche):
 
 
 @pytest.mark.parametrize("vx,wz,duree,motif", [
-    (0.20, 0.0, 1.0, "linéaire"),
-    (0.0, 0.50, 1.0, "angulaire"),
+    (0.30, 0.0, 1.0, "linéaire"),
+    (0.0, 0.90, 1.0, "angulaire"),
     (0.05, 0.0, 0.10, "durée"),
     (0.05, 0.0, 5.00, "durée"),
     (0.05, 0.0, 1.0, "latérale"),
@@ -79,7 +79,7 @@ def test_cli_dry_run_ne_publie_rien_et_juge_les_bornes(capsys):
     assert cli_move.main(["--vx", "0.04", "--dur", "1.0", "--justification", "essai",
                           "--dry-run"]) == 0
     assert "conformes" in capsys.readouterr().out
-    assert cli_move.main(["--vx", "0.20", "--dur", "1.0", "--justification", "essai",
+    assert cli_move.main(["--vx", "0.30", "--dur", "1.0", "--justification", "essai",
                           "--dry-run"]) == 3
     assert "HORS BORNES" in capsys.readouterr().out
 
@@ -88,6 +88,6 @@ def test_cli_refus_hors_bornes_par_le_validateur(capsys, monkeypatch):
     """Le CLI ne réimplémente pas les bornes : le refus vient de ros_layer, avec sa raison."""
     from bridge_mcp import cli_move
 
-    assert cli_move.main(["--vx", "0.20", "--dur", "1.0", "--justification", "essai",
+    assert cli_move.main(["--vx", "0.30", "--dur", "1.0", "--justification", "essai",
                           "--journal", "/tmp/jamais_ecrit.csv"]) == 3
     assert "linéaire" in capsys.readouterr().err

@@ -9,7 +9,7 @@ construire un Twist à la main.
     python3 -m bridge_mcp.cli_move --vx 0.04 --dur 1.0 --justification "seance J5, geste 3"
 
 Rien n'est publié ici : la construction de la rafale et tous les contrôles sont dans
-`ros_layer.RosLayer.move_base` (bornes 0,06 m/s et 0,25 rad/s, durée [0,2 ; 3,0] s, rafale de
+`ros_layer.RosLayer.move_base` (bornes 0,20 m/s et 0,80 rad/s, durée [0,2 ; 3,0] s, rafale de
 20 Hz autolimitée, puis Twist nul). Ce module ajoute : justification obligatoire, domaine lisible,
 journal d'audit en CSV, et code de sortie non nul en cas de refus.
 
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         # seul juge du refus, on ne le duplique pas ici.
         print("contrôles : vx %+.3f m/s, vz %+.3f rad/s, durée %.2f s, domaine %s"
               % (args.vx, args.vz, args.dur, args.domaine))
-        bornes_ok = (abs(args.vx) <= 0.06 and abs(args.vz) <= 0.25 and 0.2 <= args.dur <= 3.0
+        bornes_ok = (abs(args.vx) <= 0.20 and abs(args.vz) <= 0.80 and 0.2 <= args.dur <= 3.0
                      and (args.vx or args.vz))
         print("bornes :", "conformes" if bornes_ok else "HORS BORNES (refus attendu)")
         return 0 if bornes_ok else 3

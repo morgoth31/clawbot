@@ -35,15 +35,23 @@ for _p in (str(RACINE), str(OUTILS)):
 
 # (vx m/s, wz rad/s, durée s, libellé) — trois régimes de rotation, puis translations et mélanges
 PLAN = [
-    (0.000, +0.10, 3.0, "rotation lente sens 1"),
-    (0.000, +0.10, 3.0, "rotation lente sens 1 (bis)"),
-    (0.000, -0.10, 3.0, "rotation lente sens 2"),
-    (0.000, +0.25, 2.0, "rotation rapide sens 1"),
-    (0.000, -0.25, 2.0, "rotation rapide sens 2"),
+    # cinq régimes de rotation, deux sens chacun : c'est la variable de l'expérience
+    (0.000, +0.05, 3.0, "rot 0,05 sens 1"),
+    (0.000, -0.05, 3.0, "rot 0,05 sens 2"),
+    (0.000, +0.10, 3.0, "rot 0,10 sens 1"),
+    (0.000, -0.10, 3.0, "rot 0,10 sens 2"),
+    (0.000, +0.15, 2.5, "rot 0,15 sens 1"),
+    (0.000, -0.15, 2.5, "rot 0,15 sens 2"),
+    (0.000, +0.20, 2.0, "rot 0,20 sens 1"),
+    (0.000, -0.20, 2.0, "rot 0,20 sens 2"),
+    (0.000, +0.25, 2.0, "rot 0,25 sens 1"),
+    (0.000, -0.25, 2.0, "rot 0,25 sens 2"),
+    # translations et mélanges : la translation, elle aussi, doit être couverte
     (0.040, 0.000, 2.0, "translation avant"),
     (-0.040, 0.000, 2.0, "translation arrière"),
-    (0.040, +0.25, 2.0, "mélange avant + sens 1"),
-    (-0.040, -0.25, 2.0, "mélange arrière + sens 2"),
+    (0.055, 0.000, 2.0, "translation avant rapide"),
+    (0.040, +0.20, 2.0, "mélange avant + 0,20"),
+    (-0.040, -0.20, 2.0, "mélange arrière - 0,20"),
     (0.000, 0.000, 0.0, "arrêt de référence"),
 ]
 TOPICS = ["/scan", "/odom", "/odom_raw", "/imu/data_raw", "/tf", "/tf_static", "/cmd_vel_safe"]
@@ -146,7 +154,10 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
                    indent=1), encoding="utf-8")
 
     # ── G1 global (droite figée) et G1 local (fenêtre dans un même scan) ──────────────
-    tranches = (("arret", 0.0, 0.05), ("lent", 0.05, 0.15), ("rapide", 0.15, 9.0))
+    # une tranche par régime commandé, plus l'arrêt : on obtient une courbe, pas un rapport
+    tranches = (("arret", 0.0, 0.035),
+                ("w05", 0.035, 0.075), ("w10", 0.075, 0.125), ("w15", 0.125, 0.175),
+                ("w20", 0.175, 0.225), ("w25", 0.225, 9.0))
     mm.TRANCHES = tranches          # même découpage pour les deux mesures
     compteur, _ = mm.mesure(z, p, murs, 0.0, "none", "croissant", 180.0, 0.15, "all", 0.4, None)
     res_global = mm.resume(compteur)
@@ -205,19 +216,22 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
 
     lignes = ["# Séance au sol — G1 local contre G1 global", "",
               "## G1 global (droite figée, gate 15 cm)", "",
-              "| mur | arrêt | lent | rapide |", "|---|---|---|---|"]
+              "| mur | arrêt | 0,05 | 0,10 | 0,15 | 0,20 | 0,25 |",
+              "|---|---|---|---|---|---|---|"]
     for mid, tr in res_global.items():
-        lignes.append("| %s | %s | %s | %s |" % (
+        lignes.append("| %s | %s | %s | %s | %s | %s | %s |" % (
             mid, *[("%.2f cm" % tr[n]["g1_cm"]) if tr[n]["g1_cm"] is not None else "—"
-                   for n in ("arret", "lent", "rapide")]))
-    lignes += ["", "| **poolé** | %s | %s | %s |" % tuple(
+                   for n in ("arret", "w05", "w10", "w15", "w20", "w25")]))
+    lignes += ["", "| **poolé** | %s | %s | %s | %s | %s | %s |" % tuple(
         ("%.2f" % glob[n]["g1_cm"]) if glob[n]["g1_cm"] is not None else "—"
-        for n in ("arret", "lent", "rapide")),
+        for n in ("arret", "w05", "w10", "w15", "w20", "w25")),
         "", "## G1 local (fenêtre %.2f m dans un même scan)" % fenetre, "",
-        "| mur | arrêt | lent | rapide |", "|---|---|---|---|"]
+        "| mur | arrêt | 0,05 | 0,10 | 0,15 | 0,20 | 0,25 |",
+        "|---|---|---|---|---|---|---|"]
     for mid, tr in res_local.items():
         lignes.append("| %s | %s |" % (mid, " | ".join(
-            ("%.2f cm (%d)" % tr[n]) if tr[n][0] is not None else "—" for n in ("arret", "lent", "rapide"))))
+            ("%.2f cm (%d)" % tr[n]) if tr[n][0] is not None else "—"
+            for n in ("arret", "w05", "w10", "w15", "w20", "w25"))))
 
     def rapport(tr, a, b):
         va, vb = tr[a][0], tr[b][0]
@@ -225,12 +239,13 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
 
     lignes += ["", "## Rapports", ""]
     for mid, tr in res_local.items():
-        r = rapport(tr, "arret", "rapide")
-        lignes.append("- G1 **local** %s : arrêt -> rapide = %s"
-                      % (mid, ("%.2f" % r) if r else "—"))
+        lignes.append("- G1 **local** %s : arrêt -> 0,25 = %s (détail %s)"
+                      % (mid, ("%.2f" % rapport(tr, "arret", "w25")) if rapport(tr, "arret", "w25") else "—",
+                         ", ".join(("%.2f" % tr[n][0]) if tr[n][0] is not None else "—"
+                                   for n in ("arret", "w05", "w10", "w15", "w20", "w25"))))
     ra = glob["arret"]["g1_cm"]
-    rp = glob["rapide"]["g1_cm"]
-    lignes.append("- G1 **global** poolé : arrêt -> rapide = %s"
+    rp = glob["w25"]["g1_cm"]
+    lignes.append("- G1 **global** poolé : arrêt -> 0,25 = %s"
                   % (("%.2f" % (rp / ra)) if (ra and rp) else "—"))
     lignes += ["", "Rappel de la fiche J5 : local < 1,3 et global > 2 -> H6 confirmée "
                    "(glissement sur un mur non plan) ; local > 2 -> mesure dégradée sous rotation."]

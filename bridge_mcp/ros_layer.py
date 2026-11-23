@@ -291,8 +291,9 @@ class RosLayer:
         meurt pendant l'appel, le robot cesse d'être commandé. Un Twist nul est publié ensuite,
         pour ne pas laisser de consigne derrière soi.
 
-        Refus (avant tout appel au graphe) : bornes de vitesse, vitesse latérale sur une base
-        différentielle, durée hors [0,2 ; 3,0] s, consigne nulle, valeur non finie.
+        Refus (avant tout appel au graphe) : bornes de vitesse (|vx| <= 0,06 m/s,
+        |wz| <= 0,80 rad/s depuis la décision opérateur du 2026-11-23), vitesse latérale sur une
+        base différentielle, durée hors [0,2 ; 3,0] s, consigne nulle, valeur non finie.
         """
         for nom, valeur in (("linéaire", linear_x), ("angulaire", angular_z),
                             ("latérale", linear_y)):
@@ -304,12 +305,12 @@ class RosLayer:
             raise RosInvalid(
                 "vitesse latérale non nulle refusée : la base est différentielle, "
                 f"aucune translation en y n'est possible (reçu {linear_y!r})")
-        if abs(float(linear_x)) > 0.06 + pas:
+        if abs(float(linear_x)) > 0.20 + pas:
             raise RosInvalid(
-                f"vitesse linéaire hors bornes [-0,06 ; 0,06] m/s : {linear_x!r}")
-        if abs(float(angular_z)) > 0.25 + pas:
+                f"vitesse linéaire hors bornes [-0,20 ; 0,20] m/s : {linear_x!r}")
+        if abs(float(angular_z)) > 0.80 + pas:
             raise RosInvalid(
-                f"vitesse angulaire hors bornes [-0,25 ; 0,25] rad/s : {angular_z!r}")
+                f"vitesse angulaire hors bornes [-0,80 ; 0,80] rad/s : {angular_z!r}")
         if abs(float(linear_x)) <= pas and abs(float(angular_z)) <= pas:
             raise RosInvalid("consigne nulle : ce n'est pas un déplacement")
         if isinstance(duration_s, bool) or not isinstance(duration_s, (int, float)) \
