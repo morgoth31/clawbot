@@ -461,3 +461,34 @@ est insensible aux deux confondants mesurés ici, et elle tranche les trois cand
 | 13:34 | E2 | pas de minimum intérieur, courbe monotone |
 | 13:35 | E3 v1 (signe `R(−Δψ)`) | aucun effet → modèle synthétique écrit, signe corrigé |
 | 13:36 | E3 v2 (8 combinaisons, 2 `gate`) | 5–10 % de l'excès retiré |
+
+---
+
+## J6 — Réglages du graphe : la densité n'est pas le levier
+
+**Hypothèse.** Une carte moins bouchée vient d'un graphe moins dense : `minimum_travel_distance`
+et `minimum_travel_heading` filtreraient les scans mal placés.
+
+**Protocole.** Bag de référence (roulage réel, 0,78 rad/s au maximum), banc synchrone, **même
+trajectoire enregistrée**, une seule variable : 0,05 / 0,20 / 0,50 m. Un rejeu par variante à
+`--rate 4.0` (le mode synchrone traite tous les scans dans l'ordre ; la vitesse ne change pas la
+carte). Référence de comparaison : le rejeu en production (0,05) donne 44 isolées sur 3 480
+occupées, soit 1,26 %.
+
+**Résultat.**
+
+| minimum_travel_distance / heading | nœuds | connues | occupées | isolées | part |
+|---|---|---|---|---|---|
+| **0,05 (production)** | **154** | **14 351** | **3 480** | **44** | **1,26 %** |
+| 0,20 | 28 | 11 292 | 2 494 | 81 | 3,25 % |
+| 0,50 | 10 | 7 304 | 1 215 | 28 | 2,30 % |
+
+**Conclusion.** La densité de production est la meilleure des trois, et de loin : elle donne la
+carte la plus riche **et** la plus propre. Diluer le graphe ne nettoie pas la carte, il la vide.
+Le 0,20 est même pire que le 0,50 en part d'isolées (3,25 % contre 2,30 %), ce qui montre que
+sous 30 nœuds les chiffres sont dominés par le manque de données et non par la qualité.
+
+**Corollaire, et c'est le vrai levier.** Sur ce même bag et ces mêmes réglages, le mode
+**asynchrone** donnait 47, 45, 120 et 118 isolées selon la passe (1,29 / 1,30 / 3,00 / 2,92 %),
+là où le mode **synchrone** donne 44 à chaque passe. Le problème n'est donc pas un réglage du
+graphe : c'est le mode du nœud. La production tourne en asynchrone.
