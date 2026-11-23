@@ -94,6 +94,25 @@ vérifié après redémarrage de l'unité, sans aucun `ros2 param set`, `linear_
 `angular_scale` = 0,8. Commits `0768076` (gains à chaud), `258d130` (sticks), `d923e64`
 (gains gravés). Tag **`prod-20261123-c05a-gains2`**. `smoke_check.sh` : conforme.
 
+## Complément 01:51 — doublon d'unité du lidar, SLAM débloqué
+
+`slam_toolbox` jetait **tous** les scans (`Message Filter dropping message: frame 'laser' …
+queue is full`) : le scan était horodaté `laser`, l'arbre TF ne publiait que `laser_link`.
+
+Cause : `clawbot-lidar.service` existait en double. `/etc` pointait sur
+`services/clawbot-lidar.service` (33 lignes, **sans** `params_file`) au lieu de
+`systemd/clawbot-lidar.service` (17 lignes, avec `config/ydlidar_x3plus.yaml`). Le pilote
+tournait donc avec `frame_id: laser` par défaut.
+
+Correctif : suppression du doublon, lien `/etc` repoointé vers `systemd/`, `daemon-reload`,
+redémarrages lidar puis slam. Vérifié : `frame_id = laser_link`, `base_link → laser_link`
+`[0,105, 0,000, 0,032]`, `/scan` 9,98 Hz, **`map → odom` publié**, `/map` à 0,5 Hz.
+
+Parcours de cartographie (opérateur, manette, mode véhicule) : grille 183×189 à 0,05 m
+soit **86,5 m²**, 12 639 cellules connues (36,5 %) — 9 949 libres, 2 690 occupées. Carte
+enregistrée dans `/var/lib/clawbot/test_data/carte_slam2d.{pgm,yaml}`.
+`smoke_check.sh` : conforme. Commit `26effc9`, REQ-DRV-010.
+
 ## Retour arrière
 
 ```bash
