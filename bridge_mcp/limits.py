@@ -40,6 +40,12 @@ LIMITS: dict[str, Any] = {
     "max_angular_rs": 0.25,
     "motion_watchdog_s": 1.5,
     "max_motion_duration_s": 10.0,
+    # Primitive de déplacement (REQ-MCP-008) : rafales courtes, à 20 Hz, autolimitées dans le
+    # temps. La borne de durée est plus stricte que `max_motion_duration_s` : un essai de
+    # calibration avance par petits gestes, pas par trajectoires de 10 s.
+    "move_rate_hz": 20,
+    "move_min_duration_s": 0.2,
+    "move_max_duration_s": 3.0,
     "allowed_params": [
         "angular_limit",
         "xlinear_limit",
@@ -86,4 +92,3 @@ LIMITS: dict[str, Any] = {
         "modele 3D du bras dans le costmap de Nav2: rayon d'encombrement seulement",
     ],
 }
-

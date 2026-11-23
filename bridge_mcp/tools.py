@@ -310,6 +310,36 @@ def register_tools(mcp: MCPServer, state: BridgeState) -> None:
             state.record("safety_stop_execute", {"incident_id": incident_id, "reason": reason})
         return result
 
+    @mcp.tool(name="move_base", annotations=DESTRUCTIVE,
+              description="Déplace la base à vitesse bornée pendant une durée bornée, "
+                          "puis s'arrête (REQ-MCP-008).")
+    def move_base(
+        linear_x: float = 0.0,
+        angular_z: float = 0.0,
+        duration_s: float = 1.0,
+        linear_y: float = 0.0,
+        justification: str = "",
+        incident_id: str | None = None,
+    ) -> Any:
+        # Un déplacement sans justification n'est pas traçable : même refus que safety_stop
+        # sans reason. Le verrou d'arrêt passe avant tout le reste.
+        if not justification:
+            return error_result("MCP-E-ARG", "justification est obligatoire pour un déplacement")
+        if state.stop_latched:
+            return error_result("MCP-E-MODE",
+                                "verrou d'arrêt actif : déplacement refusé jusqu'au réarmement")
+        state.record("move_base_demande", {"incident_id": incident_id,
+                                           "linear_x": linear_x, "angular_z": angular_z,
+                                           "duration_s": duration_s,
+                                           "justification": justification})
+        result = _ros_call("move_base", _ros().move_base,
+                           linear_x, angular_z, duration_s, linear_y)
+        if not (isinstance(result, dict) and result.get("status") == "refused"):
+            state.record("move_base_execute", {"incident_id": incident_id,
+                                               "linear_x": linear_x, "angular_z": angular_z,
+                                               "duration_s": duration_s})
+        return result
+
     @mcp.tool(name="spec_propose", description="Écrit une proposition de modification de spécification, sans exécution.", annotations=DESTRUCTIVE)
     def spec_propose(
         incident_id: str | None = None,

@@ -40,13 +40,14 @@ MUTATION_TOOLS: tuple[str, ...] = (
     "start_skill",
     "cancel_task",
     "safety_stop",
+    "move_base",
     "spec_propose",
     "patch_propose",
     "test_run",
     "escalate",
 )
 
-#: Les 25 outils attendus (exigences MCP-02, plan de tests §7.3, + surface directeur §6).
+#: Les 26 outils attendus (MCP-02, plan de tests §7.3, surface directeur §6, + REQ-MCP-008).
 EXPECTED_TOOLS: tuple[str, ...] = READ_ONLY_TOOLS + MUTATION_TOOLS
 
 #: Outils prioritaires, hors file des mutations (exigence MCP-15).

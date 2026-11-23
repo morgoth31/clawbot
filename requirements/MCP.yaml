@@ -145,3 +145,35 @@ requirements:
     status: implemented
     approved_by: null
     prompt: P10
+
+  - id: REQ-MCP-008
+    title: Primitive de déplacement bornée et autolimitée dans le temps
+    statement: >
+      Le pont expose un outil déplaçant la base à vitesse bornée : vitesse linéaire
+      |vx| <= 0,06 m/s, vitesse angulaire |wz| <= 0,25 rad/s, durée 0,2 à 3,0 s,
+      publiée sur /cmd_vel à 20 Hz pendant la durée demandée puis ramenée à zéro ;
+      toute valeur hors bornes, toute durée hors bornes et toute vitesse latérale
+      non nulle sont refusées avec leur raison, avant tout appel au graphe ROS.
+    rationale: >
+      Sans primitive bornée, un agent ne peut ni conduire un essai de calibration ni
+      appliquer un correctif de cartographie : il ne lui reste que la publication
+      directe sur /cmd_vel, interdite. Les bornes reprennent celles déjà appliquées
+      par l'arbitre (0,06 m/s, 0,25 rad/s, chien de garde 1,5 s). Le robot est
+      différentiel : la vitesse latérale est refusée, pas ignorée.
+    sources: [SLAM-M01, INV-02, Q06]
+    safety: true
+    method: test
+    level: unit
+    criterion: >
+      tests/mcp_bridge/test_move_base.py : commande générée (-r 20, -t 20*duree, Twist
+      conforme), zéro publié après la rafale, et refus MCP-E-ARG avec raison pour
+      |vx| = 0,2 m/s, |wz| = 0,5 rad/s, durée 0,1 s, durée 5 s et vy = 0,05 m/s.
+    evidence: null
+    status: approved
+    approved_by: "opérateur 2026-11-23"
+    approval_note: >
+      Approuvée sur la présentation faite en séance (bornes, autolimitation, refus motivés,
+      changement d'invariant : le pont devient éditeur de /cmd_vel en amont de l'arbitre).
+      Réponse de l'opérateur : « fait le », 2026-11-23. Le plafond de 0,25 rad/s reste
+      inchangé : il n'a pas été relevé.
+    prompt: SLAM-M01

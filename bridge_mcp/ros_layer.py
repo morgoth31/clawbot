@@ -15,6 +15,7 @@ Sécurité : aucun argument n'est concaténé sans validation ; les noms doivent
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import selectors
@@ -279,6 +280,58 @@ class RosLayer:
             published += 1
         return {"cmd_vel_zero_published": published,
                 "arm_note": "aucun arrêt matériel du bras : couper l'alimentation si nécessaire",
+                "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+
+    # ── déplacement borné (REQ-MCP-008) ───────────────────────────────────
+    def move_base(self, linear_x: float, angular_z: float = 0.0,
+                  duration_s: float = 1.0, linear_y: float = 0.0) -> dict:
+        """Publie une consigne de vitesse bornée pendant une durée bornée, puis remet à zéro.
+
+        La rafale est produite par `ros2 topic pub -r 20 -t N`, qui s'arrête seul : si le pont
+        meurt pendant l'appel, le robot cesse d'être commandé. Un Twist nul est publié ensuite,
+        pour ne pas laisser de consigne derrière soi.
+
+        Refus (avant tout appel au graphe) : bornes de vitesse, vitesse latérale sur une base
+        différentielle, durée hors [0,2 ; 3,0] s, consigne nulle, valeur non finie.
+        """
+        for nom, valeur in (("linéaire", linear_x), ("angulaire", angular_z),
+                            ("latérale", linear_y)):
+            if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) \
+                    or not math.isfinite(float(valeur)):
+                raise RosInvalid(f"vitesse {nom} invalide : {valeur!r}")
+        pas = 1e-9
+        if abs(float(linear_y)) > pas:
+            raise RosInvalid(
+                "vitesse latérale non nulle refusée : la base est différentielle, "
+                f"aucune translation en y n'est possible (reçu {linear_y!r})")
+        if abs(float(linear_x)) > 0.06 + pas:
+            raise RosInvalid(
+                f"vitesse linéaire hors bornes [-0,06 ; 0,06] m/s : {linear_x!r}")
+        if abs(float(angular_z)) > 0.25 + pas:
+            raise RosInvalid(
+                f"vitesse angulaire hors bornes [-0,25 ; 0,25] rad/s : {angular_z!r}")
+        if abs(float(linear_x)) <= pas and abs(float(angular_z)) <= pas:
+            raise RosInvalid("consigne nulle : ce n'est pas un déplacement")
+        if isinstance(duration_s, bool) or not isinstance(duration_s, (int, float)) \
+                or not math.isfinite(float(duration_s)) \
+                or not 0.2 <= float(duration_s) <= 3.0:
+            raise RosInvalid(
+                f"durée hors bornes [0,2 ; 3,0] s : {duration_s!r}")
+
+        rate = 20
+        repetitions = max(1, int(round(rate * float(duration_s))))
+        twist = ("{linear: {x: %.6f, y: 0.0, z: 0.0}, "
+                 "angular: {x: 0.0, y: 0.0, z: %.6f}}" % (float(linear_x), float(angular_z)))
+        self._run(["ros2", "topic", "pub", "-r", str(rate), "-t", str(repetitions),
+                   "/cmd_vel", "geometry_msgs/msg/Twist", twist],
+                  timeout=float(duration_s) + 10.0)
+        self._run(["ros2", "topic", "pub", "--once", "/cmd_vel", "geometry_msgs/msg/Twist",
+                   "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"],
+                  timeout=10.0)
+        return {"linear_x_m_s": float(linear_x), "linear_y_m_s": 0.0,
+                "angular_z_rad_s": float(angular_z), "duration_s": float(duration_s),
+                "messages": repetitions, "rate_hz": rate,
+                "stopped_after": True,
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
 
     def goal_send(self, action: str, goal: dict, timeout_s: float | None = None) -> dict:
