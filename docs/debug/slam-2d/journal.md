@@ -380,7 +380,39 @@ vitesses : arrêt, ≈0,3 rad/s, ≈0,8 rad/s.
 - local entre 1,3 et 2 → non concluant ; **règle d'arrêt déjà consommée sur H5**, donc rapport et
   arrêt de l'enquête SLAM, pas de troisième variante.
 
-**Résultat.** *(à compléter après la séance)*
+**Résultat — séance du 2026-11-23, robot au sol, gestes commandés par Hermes.**
+
+Neuf gestes exécutés par la primitive bornée (REQ-MCP-008), bag de 130 s, 1 308 scans à l'arrêt
+(référence + pauses), 24 scans « lent » (0,05–0,15 rad/s) et 51 « rapide » (≥0,15 rad/s).
+
+| G1 global (droite figée) | arrêt | lent | rapide | rapport |
+|---|---|---|---|---|
+| R1 (3,38 m) | 3,16 cm | 3,61 cm | 7,59 cm | **2,40** |
+| R2 (3,39 m) | 5,16 cm | 5,00 cm | 4,60 cm | 0,89 |
+| R3 (2,41 m) | 3,63 cm | 3,62 cm | 3,71 cm | 1,02 |
+| **poolé** | **4,24** | **4,20** | **4,96** | **1,17** |
+
+| G1 local (fenêtre 30 cm) | arrêt | lent | rapide | rapport |
+|---|---|---|---|---|
+| R1 | 0,25 cm | 0,25 cm | 0,27 cm | 1,06 |
+| R2 | 1,17 cm | 1,19 cm | 0,87 cm | 0,74 |
+| R3 | 0,45 cm | 0,46 cm | 0,46 cm | 1,04 |
+
+**Conclusion.** La prédiction est tenue sur un point et pas sur l'autre :
+- G1 **local** est plat sur les trois murs (0,74 à 1,06) : aucune dégradation de la mesure
+  à l'échelle de 30 cm quand le robot tourne. C'est la réfutation de « vibration / portée ».
+- G1 **global** ne dépasse pas 1,17 en poolé, alors que J5 exigeait > 2 : **la séance n'a pas
+  atteint le régime où l'effet apparaît**. Le plafond de la primitive est 0,25 rad/s ; le bag de
+  référence, où le conducteur atteignait 0,78 rad/s, donnait 1,78 en global et 0,59–0,99 en local.
+- Le mur R1 montre 2,40 en global, R2 et R3 rien : l'effet global dépend du mur, donc de la
+  portion de paroi échantillonnée — ce qui va dans le sens de H6 (glissement le long d'une paroi
+  non plane) plutôt que d'un défaut uniforme du capteur.
+
+**Ce qui manque pour conclure au sens de la fiche :** le régime 0,5–0,8 rad/s. Il n'est atteignable
+ni par la primitive (0,25 rad/s, limite de sécurité que je ne relève pas) ni par un geste que je
+commande. Deux voies, à trancher par l'opérateur : relever `max_angular_rs` (décision de sécurité),
+ou refaire la séance au stick dans le régime rapide — c'est le seul geste que je ne peux pas faire
+seul.
 
 ---
 

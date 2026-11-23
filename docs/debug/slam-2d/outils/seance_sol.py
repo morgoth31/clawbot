@@ -130,9 +130,13 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
                and abs(c["rho"] - m["rho"]) < 0.10 for m in murs):
             continue
         r = mr.raffiner(nuage, a_, b_, gate)
-        r["id"] = "R%d" % (len(murs) + 1)
         if r["longueur_m"] < 1.0:
             continue
+        # doublon ? la même paroi peut sortir deux fois du Hough à quelques centimètres près
+        if any(abs(abs(np.dot(np.array(m["normale"]), np.array(r["normale"]))) - 1) < 0.02
+               and abs(r["rho"] - m["rho"]) < 0.15 for m in murs):
+            continue
+        r["id"] = "R%d" % (len(murs) + 1)
         murs.append(r)
     if len(murs) < 3:
         print("REFUS : %d mur(s) seulement — séance inexploitable" % len(murs), file=sys.stderr)
@@ -142,9 +146,34 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
                    indent=1), encoding="utf-8")
 
     # ── G1 global (droite figée) et G1 local (fenêtre dans un même scan) ──────────────
+    tranches = (("arret", 0.0, 0.05), ("lent", 0.05, 0.15), ("rapide", 0.15, 9.0))
+    mm.TRANCHES = tranches          # même découpage pour les deux mesures
     compteur, _ = mm.mesure(z, p, murs, 0.0, "none", "croissant", 180.0, 0.15, "all", 0.4, None)
     res_global = mm.resume(compteur)
-    glob = mm.agreger(res_global)
+
+    def pooler(res, tranches):
+        """Écart-type poolé par tranche, pondéré par le nombre d'impacts."""
+        out = {}
+        for nom, _lo, _hi in tranches:
+            poids, somme, carre = 0, 0.0, 0.0
+            for tr in res.values():
+                v = tr[nom]
+                if v["n"] < 3 or v["g1_cm"] is None:
+                    continue
+                n = v["n"]
+                poids += n
+                somme += n * v["biais_cm"]
+                carre += n * (v["g1_cm"] ** 2 + v["biais_cm"] ** 2)
+            if poids:
+                moy = somme / poids
+                out[nom] = {"n": poids,
+                            "g1_cm": float(np.sqrt(max(0.0, carre / poids - moy ** 2))),
+                            "biais_cm": float(moy)}
+            else:
+                out[nom] = {"n": 0, "g1_cm": None, "biais_cm": None}
+        return out
+
+    glob = pooler(res_global, tranches)
 
     t_scan = z["stamps"]
     wz = np.abs(np.interp(t_scan, p[:, 0], p[:, 4]))
@@ -152,7 +181,6 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
     pxo = np.interp(t_scan, p[:, 0], p[:, 1])
     pyo = np.interp(t_scan, p[:, 0], p[:, 2])
     thetas = float(z["angle_min"]) + float(z["angle_increment"]) * np.arange(z["ranges"].shape[1])
-    tranches = (("arret", 0.0, 0.05), ("lent", 0.05, 0.15), ("rapide", 0.15, 9.0))
     locaux = {m["id"]: {n: [] for n, _, _ in tranches} for m in murs}
     for k in range(t_scan.size):
         r = z["ranges"][k]
@@ -177,13 +205,14 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
 
     lignes = ["# Séance au sol — G1 local contre G1 global", "",
               "## G1 global (droite figée, gate 15 cm)", "",
-              "| mur | arrêt | moyen | rotation |", "|---|---|---|---|"]
+              "| mur | arrêt | lent | rapide |", "|---|---|---|---|"]
     for mid, tr in res_global.items():
         lignes.append("| %s | %s | %s | %s |" % (
             mid, *[("%.2f cm" % tr[n]["g1_cm"]) if tr[n]["g1_cm"] is not None else "—"
-                   for n in ("arret", "moyen", "rotation")]))
-    lignes += ["", "| **poolé** | %.2f | %.2f | %.2f |" % (
-        glob["arret"]["g1_cm"] or 0, glob["moyen"]["g1_cm"] or 0, glob["rotation"]["g1_cm"] or 0),
+                   for n in ("arret", "lent", "rapide")]))
+    lignes += ["", "| **poolé** | %s | %s | %s |" % tuple(
+        ("%.2f" % glob[n]["g1_cm"]) if glob[n]["g1_cm"] is not None else "—"
+        for n in ("arret", "lent", "rapide")),
         "", "## G1 local (fenêtre %.2f m dans un même scan)" % fenetre, "",
         "| mur | arrêt | lent | rapide |", "|---|---|---|---|"]
     for mid, tr in res_local.items():
@@ -199,9 +228,10 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
         r = rapport(tr, "arret", "rapide")
         lignes.append("- G1 **local** %s : arrêt -> rapide = %s"
                       % (mid, ("%.2f" % r) if r else "—"))
-    lignes.append("- G1 **global** poolé : arrêt -> rotation = %s"
-                  % (("%.2f" % glob["rapport_rotation_sur_arret"])
-                     if glob["rapport_rotation_sur_arret"] else "—"))
+    ra = glob["arret"]["g1_cm"]
+    rp = glob["rapide"]["g1_cm"]
+    lignes.append("- G1 **global** poolé : arrêt -> rapide = %s"
+                  % (("%.2f" % (rp / ra)) if (ra and rp) else "—"))
     lignes += ["", "Rappel de la fiche J5 : local < 1,3 et global > 2 -> H6 confirmée "
                    "(glissement sur un mur non plan) ; local > 2 -> mesure dégradée sous rotation."]
 
@@ -218,6 +248,8 @@ def analyser(dossier: Path, fenetre: float, gate: float) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sortie")
+    ap.add_argument("--enregistrer", action="store_true",
+                    help="enregistre et joue le plan de gestes (comportement par défaut)")
     ap.add_argument("--analyser", nargs="?", const="", default=None)
     ap.add_argument("--domaine", default="28")
     ap.add_argument("--pause", type=float, default=3.0)
