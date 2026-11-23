@@ -5,7 +5,7 @@ comprendre **où en est le problème**, **ce qui a déjà été éliminé et pou
 données**, et **quelle mesure faire ensuite**. Tout ce qui est écrit ici est mesuré ; les
 raisonnements non vérifiés sont explicitement marqués « hypothèse ».
 
-Dernière mise à jour : 2026-11-23 12:55 CET.
+Dernière mise à jour : 2026-11-23 13:45 CET — session SLAM-M01 (§13).
 
 ---
 
@@ -345,3 +345,101 @@ chemin absolu (P14b). Aucun des deux n'affecte la qualité de la carte.
     (commits `9424350`, `6f00b87`, `7b81196`).
 - `REQ-DRV-012` est en production **sans preuve solide** (§6). Ne pas la considérer comme
   acquise, ne pas la retirer non plus avant d'avoir la mesure à deux passes.
+
+---
+
+## 13. Session SLAM-M01 — banc déterministe, indicateurs géométriques, hypothèse H5
+
+Journal détaillé, fiche par fiche : `docs/debug/slam-2d/journal.md`. Ce qui suit en est le
+résumé opposable.
+
+### 13.1 Le banc (§1) — `outils/banc_sync.sh` + `outils/compteur_slam.py`
+
+Ce que le banc corrige par rapport à `scripts/ab_slam_toolbox.sh` (branche
+`docs/REQ-DRV-012-ab-slam-2d`), qui a produit la dispersion 45 / 120 :
+
+| Défaut du harnais précédent | Correction |
+|---|---|
+| `async_slam_toolbox_node` + `-r 1.0` : scans sautés différemment à chaque passe | `sync_slam_toolbox_node`, `--rate 0.5` |
+| `timeout … ros2 run … &` puis `kill $PID` : le nœud enfant survit | exécutable lancé directement, `setsid`, arrêt par `kill -TERM -- -<pgid>` puis `-KILL` après 5 s, vérification `/proc` |
+| `sleep 3/6/285` : dépend de la charge | attente d'événements (« Using solver plugin », « pret » du compteur), carte écrite à **chaque** `/map` |
+| EKF relancé à chaque rejeu | aucun EKF : le bag porte déjà `/odom` et `/tf` |
+
+**Piège nouveau, coûteux** : le bag publie `/scan` en frame **`laser`**, pas `laser_link`. Sans
+relais statique `laser_link → laser`, **100 % des scans** sont jetés par le Message Filter avec
+26 lignes identiques et aucune autre erreur — `/pose` reste muet et le compteur refuse de
+conclure. Le banc publie donc ce relais.
+
+**Mesure de « scans traités »** : `/pose`, publié une fois par scan effectivement intégré au
+graphe (`publishPose` n'est appelé que si `processed == true`).
+
+### 13.2 Ce que le banc a mesuré — la porte du §1 est franchie
+
+Trois passes, trois domaines (91/92/93), un seul rejeu à la fois :
+
+| Passe | scans traités (`/pose`) | mises à jour `/map` | cadre | md5 du `.pgm` |
+|---|---|---|---|---|
+| 1 | 154 | 300 | 167 × 210 | `57189579896e0e895c40a4c9fd2f7097` |
+| 2 | 154 | 300 | 167 × 210 | `57189579896e0e895c40a4c9fd2f7097` |
+| 3 | 154 | 300 | 167 × 210 | `57189579896e0e895c40a4c9fd2f7097` |
+
+**Dispersion nulle** : même carte, au bit près, sur trois passes indépendantes. Cellules isolées :
+44 (1,30 %) sur les trois, contre **47 / 45 / 120 / 118** pour la même configuration en mode
+asynchrone dans le dossier du 23/11.
+
+**Conclusion : la dispersion du §6 était un artefact du mode asynchrone.** Aucune mesure à passe
+unique en mode asynchrone n'est interprétable — y compris l'A/B 108 → 47 qui a mis les réglages
+denses en production.
+
+Point de lecture de la carte : **3 014 scans publiés, 154 traités**. Le filtre
+`shouldProcessScan` exige `minimum_time_interval` **et** un déplacement de 5 cm ou une rotation de
+5° ; le bag est presque statique (90 % des poses à `|ω| < 0,1 rad/s`), et le dernier scan intégré
+tombe à **t+67 s** sur 298 s. Le contenu de la carte se joue sur 154 nœuds — le mode asynchrone
+avait 3 014 occasions de choisir lesquels.
+
+### 13.3 Indicateurs (§2) — `outils/mesure_murs.py`
+
+G1 = écart-type perpendiculaire des impacts autour de la droite du mur, calculé **sur les scans et
+les poses**, par mur et par tranche de `|ω|`. Le même outil donne la décomposition
+**intra-scan** (dispersion à l'intérieur d'un scan : insensible aux erreurs de pose) et
+**inter-scans**, un balayage de `delta` (horodatage) et la compensation point par point.
+
+Murs figés (repère `odom`, choix documenté dans `outils/murs_choisis.json`, raffinés par
+moindres carrés totaux) : R1 4,51 m, R2 2,41 m, R3 2,99 m.
+
+**G2 et G3 ne sont pas mesurables hors robot** : G2 exige le mètre ruban, G3 le retour sur marque
+au sol. Aucune valeur de G2/G3 n'est publiée dans ce dossier.
+
+### 13.4 Résultats sur H5 (distorsion en rotation)
+
+1. **L'effet existe** : G1 augmente avec `|ω|`, ×1,9 à ×2,9 selon le seuil d'appartenance au mur
+   (`gate`) et la longueur de mur retenue par scan. Sur le seul mur bien échantillonné (R2), le
+   signal est intra-scan : 2,51 → 6,28 cm (`gate` 15 cm), 1,30 → 3,14 cm (`gate` 6 cm).
+2. **Mais ce n'est pas la distorsion intra-scan classique** : recalage point par point (rotation
+   seule, puis rotation + translation), deux sens, quatre coutures → **5 à 10 %** de l'excès
+   retirés. L'auto-test `outils/test_mesure_murs.py` garantit que l'instrument sait retirer une
+   distorsion quand elle a la forme prévue (0,00 cm sur le modèle synthétique).
+3. **Pas de décalage d'horodatage détectable** : G1(delta) décroît de façon monotone sur
+   ±0,15 s, sans minimum intérieur.
+4. **G1 n'est pas un indicateur spécifié** : sa valeur à l'arrêt va de 1,30 à 4,16 cm selon le
+   `gate`, et le rapport rotation/arrêt de 1,38 à 2,41. Tout G1 publié doit porter son `gate`.
+
+**Règle d'arrêt atteinte** : E2 (décalage) et E3 (compensation) non concluantes sur H5 → arrêt,
+rapport à l'opérateur, pas de troisième variante. Prochaine mesure proposée (fiche à écrire avant
+de lancer) : droiture **locale** du mur dans un seul scan (ajustement sur 30 cm) et suivi du point
+d'intersection de deux murs, invariants au glissement de l'échantillonnage le long d'un mur.
+
+### 13.5 Outils ajoutés
+
+| Fichier | Rôle |
+|---|---|
+| `outils/banc_sync.sh` | une passe de rejeu déterministe (domaine, sortie, paramètres) |
+| `outils/compteur_slam.py` | compte `/scan`, `/pose`, `/map` ; écrit la carte ; refuse de conclure |
+| `outils/extraire_bag.py` | bag → `scan.npz`, `poses.csv`, `imu.csv` |
+| `outils/murs_reference.py` | raffine les murs choisis, écrit le JSON figé + figure |
+| `outils/mesure_murs.py` | G1 par mur et par tranche, décomposition, balayage `delta`, compensation |
+| `outils/test_mesure_murs.py` | auto-test du modèle de distorsion et du signe de la correction |
+
+Artefacts de la session (`clawbot_fonctions/slam_debug/2026-11-23/`) : `gel_1315/` (gel du
+23/11), `donnees/` (extraction du bag, murs, figures), `resultats/` (E1, E2, E3, courbe
+G1(delta)), `banc_sync/` (trois passes).

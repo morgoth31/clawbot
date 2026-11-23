@@ -1,0 +1,9 @@
+{
+ "repere": "odom",
+ "note": "Choix documente sur la figure nuage_complet.png (nuage des scans a |w| < 0,1 rad/s, repere odom). Trois segments de pourtour, mutuellement non paralleles, les plus longs et les plus nets. Les extremites sont des estimations de lecture graphique (+-0,3 m) ; le raffinement par moindres carres totaux est fait par outils/murs_reference.py.",
+ "murs": [
+  {"id": "R1", "nom": "mur droit (pente negative raide)", "extremites": [[-0.7, 4.3], [0.9, 0.2]]},
+  {"id": "R2", "nom": "mur haut (pente positive)", "extremites": [[-3.4, 2.8], [-0.7, 4.3]]},
+  {"id": "R3", "nom": "mur bas-gauche (pente negative)", "extremites": [[-2.5, 0.5], [-1.0, -2.0]]}
+ ]
+}
