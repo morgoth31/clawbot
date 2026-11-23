@@ -326,6 +326,64 @@ l'opérateur, pas de troisième variante.
 
 ---
 
+## J5 — Droiture locale contre droiture globale, à position constante
+
+**Pourquoi cette fiche existe.** E1 montre que G1 global augmente avec `|ω|`, E3 montre que le
+recalage point par point n'en retire que 5 à 10 %. Deux causes restent, et le bag de référence ne
+les sépare pas : ses épisodes de rotation ont lieu à des endroits particuliers (confondant de
+distance et de portion de mur).
+
+Indice déjà acquis, sur le bag de référence, avec `outils/droiture_locale.py` (ajustement sur 30 cm
+à l'intérieur d'un même scan) :
+
+| mur | arrêt | rotation | rapport |
+|---|---|---|---|
+| R2 | 0,62 cm | 0,55 cm | 0,89 |
+| R3 | 0,44 cm | 0,38 cm | 0,86 |
+| R1 | 0,62 cm | 1,73 cm | 2,80 |
+
+Sur les deux murs propres, la droiture **locale** est plate alors que G1 global double. La
+prédiction de cette fiche découle de là, mais elle doit être vérifiée sans confondant.
+
+**Hypothèse (H6).** L'excès d'épaisseur en rotation n'est pas une dégradation locale de la mesure
+(vibration, portée) mais l'effet d'un **glissement de l'échantillonnage le long d'un mur non
+plan** : en tournant, chaque scan prélève des points ailleurs sur un mur qui n'est pas rectiligne
+à l'échelle du centimètre sur plusieurs mètres.
+
+**Prédiction chiffrée.** Robot **immobile** (position constante, rotation sur place seule), trois
+vitesses : arrêt, ≈0,3 rad/s, ≈0,8 rad/s.
+- G1 **local** (fenêtre 30 cm) : rapport arrêt → rotation **< 1,3**, quelle que soit la vitesse ;
+- G1 **global** (droite figée) : rapport **> 2** entre l'arrêt et 0,8 rad/s ;
+- et les deux mesures doivent être stables d'une vitesse à l'autre (pas de tendance monotone en
+  local).
+
+**Protocole.**
+- OP : robot au **centre de la pièce**, bras au repos, arrêt d'urgence à portée, personne d'autre
+  dans la zone.
+- OP : au stick, **rotations sur place** : ~45 s lent (≈0,3 rad/s), ~45 s rapide (≈0,8 rad/s),
+  puis 30 s immobile sans toucher aux sticks. Un seul geste continu, pas de position à viser.
+- Hermes : enregistrement `/scan /odom /imu/data_raw /tf /tf_static` en domaine 28 (abonné
+  seulement, aucune publication), vérification qu'un premier message arrive avant de laisser
+  tourner, arrêt propre.
+- Analyse hors ligne : `outils/extraire_bag.py`, murs de la séance extraits du segment immobile,
+  puis `outils/droiture_locale.py` (local) et `outils/mesure_murs.py` (global).
+
+**Nombre de passes.** 1 séance, mais **3 vitesses** dans la même séance : c'est la variable
+étudiée, et chaque vitesse fournit plusieurs centaines de scans.
+
+**Règle de décision.**
+- local plat (< 1,3) **et** global > 2 → H6 confirmée : le correctif n'est pas un nœud de
+  recalage ; il reste (i) plafonner la vitesse de rotation pendant la cartographie, ou (ii)
+  accepter l'épaisseur et changer l'indicateur de qualité.
+- local qui croît aussi (> 2) → H6 réfutée : la mesure se dégrade réellement sous rotation
+  (vibration) ; le correctif est mécanique ou cinématique, pas logiciel.
+- local entre 1,3 et 2 → non concluant ; **règle d'arrêt déjà consommée sur H5**, donc rapport et
+  arrêt de l'enquête SLAM, pas de troisième variante.
+
+**Résultat.** *(à compléter après la séance)*
+
+---
+
 ## Ce que la session établit, et ce qu'elle ne permet pas de conclure
 
 **Établi par la mesure (hors robot) :**
