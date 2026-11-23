@@ -48,6 +48,42 @@ def nuage_odom(z, p, wmax: float, pas: int) -> np.ndarray:
     return np.vstack(pts)
 
 
+def hough(nuage: np.ndarray, dtheta_deg: float = 0.5, drho: float = 0.01, rmax: float = 25.0):
+    """Transformée de Hough : propositions de droites, à vérifier sur figure.
+
+    Elle ne sert plus à *choisir* les murs (ses pics sont tangents aux amas denses du robot),
+    mais à proposer des candidats quand aucune décision humaine n'est disponible, notamment
+    pour une séance de calibration où l'important est la comparaison local/global sur les mêmes
+    droites.
+    """
+    thetas = np.deg2rad(np.arange(0.0, 180.0, dtheta_deg))
+    accum = np.zeros((thetas.size, int(2 * rmax / drho) + 1), dtype=np.int32)
+    for i, th in enumerate(thetas):
+        rho = nuage[:, 0] * np.cos(th) + nuage[:, 1] * np.sin(th)
+        idx = ((rho + rmax) / drho).astype(np.int32)
+        idx = idx[(idx >= 0) & (idx < accum.shape[1])]
+        accum[i] = np.bincount(idx, minlength=accum.shape[1])
+    return thetas, accum, rmax
+
+
+def pics(thetas, accum, rmax, drho, n_max: int = 400):
+    """Pics du Hough, voisins supprimés : un pic s'étale sur ses cellules voisines."""
+    plat = accum.ravel()
+    ordre = np.argsort(plat)[::-1][:n_max]
+    out = []
+    for k in ordre:
+        i, j = divmod(int(k), accum.shape[1])
+        th = float(thetas[i])
+        rho = float(j * drho - rmax)
+        if plat[k] < 300:
+            break
+        if any(min(abs(th - c["theta"]), np.pi - abs(th - c["theta"])) < np.deg2rad(3.0)
+               and abs(rho - c["rho"]) < 0.08 for c in out):
+            continue
+        out.append({"theta": th, "rho": rho, "support": int(plat[k])})
+    return out
+
+
 def raffiner(nuage, a, b, gate, marge=0.30):
     """Moindres carrés totaux sur les impacts proches du segment, itéré 3 fois."""
     a = np.asarray(a, dtype=float)
