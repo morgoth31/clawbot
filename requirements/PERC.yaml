@@ -248,3 +248,49 @@ requirements:
     approval_note: >
       Procédure à exécuter par l'opérateur après le déploiement.
     prompt: P12
+
+  - id: REQ-PERC-017
+    title: Le défloutage d'un scan en rotation redresse les murs
+    statement: >
+      Le nœud clawbot_scan_deskew doit corriger chaque rayon d'un LaserScan de sa date
+      d'acquisition propre (time_increment) et de la pose odométrique interpolée à cette date,
+      de sorte que la part non rigide d'un scan pris en rotation revienne au plancher mesuré au
+      repos : résidu moyen <= 4 mm à 0,36 rad/s, contre 7,0 mm sans correction.
+    rationale: >
+      Mesuré le 2026-11-24 en appariant deux scans consécutifs puis en retirant la
+      transformation rigide : la part non rigide vaut 3,6 mm au repos, 7,0 mm en moyenne entre
+      0,20 et 0,45 rad/s, 12,9 mm au-delà de 0,45 rad/s. Un premier indicateur de 87 mm avait
+      été retenu par erreur : il mesurait une fenêtre angulaire fixe qui changeait de décor
+      pendant la rotation, pas la distorsion. Voir docs/debug/2026-11-24-derive-rotation/.
+    sources: [S16, Q03]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      clawbot_scan_deskew/test/test_defloutage.py : mur à 2 m tourné à 0,36 rad/s, résidu
+      moyen déflouté <= 4 mm et résidu brut >= 6 mm dans le même test (cas négatif).
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P17
+
+  - id: REQ-PERC-018
+    title: La carte obtenue en rotation rapide ne se dédouble plus
+    statement: >
+      Avec le défloutage actif, une carte produite par un tour continu à 0,8 rad/s doit
+      présenter des murs dont l'épaisseur mesurée reste sous 6 cm, et un nombre de cellules
+      occupées isolées inférieur à celui de la même passe sans défloutage.
+    rationale: >
+      Le défloutage ne se juge que sur la carte produite : c'est l'artefact que l'opérateur
+      regarde. Un résidu de scan n'est qu'un indicateur intermédiaire.
+    sources: [S16]
+    safety: false
+    method: demonstration
+    level: hardware
+    criterion: >
+      Procédure HW-PERC-003 : deux tours identiques à 0,8 rad/s, défloutage inactif puis
+      actif, deux cartes sauvegardées, épaisseur des murs et cellules isolées comparées.
+    evidence: tests/hardware/HW-PERC-003.md
+    status: draft
+    approved_by: null
+    prompt: P17
