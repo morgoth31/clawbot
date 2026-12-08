@@ -1,0 +1,10 @@
+# Carte de reference du robot — lue par launch/slam_mapping.launch.py.
+#
+# `carte` designe le couple maps/<carte>.pgm/.yaml utilise par Nav2 (P20).
+# `posegraph` designe la carte serialisee maps/<posegraph>.posegraph/.data que
+# slam_toolbox recharge au demarrage si le fichier existe.
+#
+# Retention : seule la carte de reference courante est versionnee. Les anciennes
+# sauvegardes datees vivent hors depot, dans ~/clawbot_maps/.
+carte: maison_20261208
+posegraph: maison_20261208
