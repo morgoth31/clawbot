@@ -5,16 +5,20 @@ premiere mise en service, et ce cas ne doit pas empecher SLAM de demarrer.
 """
 from __future__ import annotations
 
-import sys
+import importlib.util
 from pathlib import Path
 
 import pytest
 import yaml
 
 RACINE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RACINE / "clawbot_common"))
-
-from clawbot_common.carte_reference import construire_parametres  # noqa: E402
+# Import direct du fichier : dans la suite complète, `clawbot_common` peut déjà être
+# chargé depuis l'overlay installé, qui ne contient pas encore ce module.
+CHEMIN_MODULE = RACINE / "clawbot_common" / "clawbot_common" / "carte_reference.py"
+_spec = importlib.util.spec_from_file_location("carte_reference_p15", CHEMIN_MODULE)
+carte_reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(carte_reference)
+construire_parametres = carte_reference.construire_parametres
 
 UNITES = RACINE / "services" / "clawbot-slam.service"
 

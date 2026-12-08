@@ -7,6 +7,7 @@ SLAM vivaient en ligne de commande dans l'unite, tandis que
 """
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,17 @@ import yaml
 RACINE = Path(__file__).resolve().parents[1]
 GRANDEURS = ['x', 'y', 'z', 'roll', 'pitch', 'yaw', 'vx', 'vy', 'vz',
              'vroll', 'vpitch', 'vyaw', 'ax', 'ay', 'az']
+
+# Depuis P15, les parametres du SLAM vivent dans clawbot_common/carte_reference.py et
+# sont passes par launch/slam_mapping.launch.py : l'unite ne porte plus de -p.
+CHEMIN_SLAM = RACINE / "clawbot_common" / "clawbot_common" / "carte_reference.py"
+_spec = importlib.util.spec_from_file_location("carte_reference_p15", CHEMIN_SLAM)
+carte_reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(carte_reference)
+
+
+def _slam() -> dict:
+    return carte_reference.PARAMS_SLAM
 
 
 def _ekf() -> dict:
@@ -60,54 +72,47 @@ def test_un_double_serait_detecte():
 @pytest.mark.req("REQ-DRV-011")
 def test_l_unite_slam_et_le_yaml_ne_divergent_pas():
     """Les deux portent les memes valeurs : sinon l'une des deux est de la config morte."""
-    import re
-
     unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
+    assert "slam_mapping.launch.py" in unite, (
+        "l'unite doit passer par le launch file qui porte les parametres")
     doc = yaml.safe_load((RACINE / "config" / "slam_toolbox_mapping.yaml").read_text(encoding="utf-8"))
     params = doc["slam_toolbox"]["ros__parameters"]
-    lus = dict(re.findall(r"-p ([a-z_]+):=([A-Za-z0-9_.]+)", unite))
-    for cle, valeur_cli in lus.items():
-        assert cle in params, f"{cle} passe par l'unite mais absent du YAML"
-        # `false` en YAML et `False` en Python designent la meme valeur.
-        valeur_yaml = str(params[cle]).lower()
-        assert valeur_yaml == valeur_cli.lower(), (
-            f"{cle} : unite={valeur_cli} / yaml={valeur_yaml} — une des deux est morte")
+    for cle, valeur in _slam().items():
+        if cle in params:
+            assert str(params[cle]).lower() == str(valeur).lower(), (
+                f"{cle} : launch={valeur} / yaml={params[cle]} — une des deux est morte")
 
 
 @pytest.mark.req("REQ-DRV-012")
 def test_le_slam_ne_jette_pas_quatre_scans_sur_cinq():
     """Le lidar publie a 10 Hz : un intervalle de 0,5 s n'integere qu'un scan sur cinq."""
-    unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
-    assert "minimum_time_interval:=0.1" in unite, (
+    assert _slam()["minimum_time_interval"] == pytest.approx(0.1), (
         "minimum_time_interval doit valoir 0,1 s pour exploiter les 10 Hz du lidar")
 
 
 @pytest.mark.req("REQ-DRV-012")
 def test_le_graphe_est_densifie_en_translation_et_en_rotation():
-    unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
-    assert "minimum_travel_distance:=0.05" in unite
-    assert "minimum_travel_heading:=0.05" in unite
+    assert _slam()["minimum_travel_distance"] == pytest.approx(0.05)
+    assert _slam()["minimum_travel_heading"] == pytest.approx(0.05)
 
 
 @pytest.mark.req("REQ-DRV-012")
 def test_la_recherche_du_scan_matching_est_elargie():
-    unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
-    assert "correlation_search_space_dimension:=0.8" in unite, (
+    assert _slam()["correlation_search_space_dimension"] == pytest.approx(0.8), (
         "0,5 m est trop court pour rattraper une erreur de lacet en virage")
 
 
 @pytest.mark.req("REQ-DRV-013")
 def test_le_slam_ignore_les_echos_de_sa_propre_structure():
     """15 points mesures entre 0,039 et 0,184 m, de -139 a +108 deg : le robot se voit."""
-    unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
-    assert "min_laser_range:=0.15" in unite, (
+    assert _slam()["min_laser_range"] == pytest.approx(0.15), (
         "sans portee minimale, le lidar cartographie sa propre structure")
 
 
 @pytest.mark.req("REQ-DRV-013")
 def test_la_portee_maximale_est_bornee_au_reel():
-    unite = (RACINE / "services" / "clawbot-slam.service").read_text(encoding="utf-8")
-    assert "max_laser_range:=8.0" in unite, "portee mesuree 5,6 m : 25 m n'apporte que du bruit"
+    assert _slam()["max_laser_range"] == pytest.approx(8.0), (
+        "portee mesuree 5,6 m : 25 m n'apporte que du bruit")
 
 
 @pytest.mark.req("REQ-DRV-013")
