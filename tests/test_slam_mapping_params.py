@@ -19,11 +19,11 @@ from clawbot_common.carte_reference import construire_parametres  # noqa: E402
 UNITES = RACINE / "services" / "clawbot-slam.service"
 
 
-def _racine(tmp_path: Path, posegraph: bool) -> Path:
+def _racine(tmp_path: Path, posegraph: bool, pose: str = "pose_initiale: [0.055, 0.011, 0.976]\n") -> Path:
     (tmp_path / "config").mkdir()
     (tmp_path / "maps").mkdir()
     (tmp_path / "config" / "carte_reference.yaml").write_text(
-        "carte: maison_20261208\nposegraph: maison_20261208\n",
+        "carte: maison_20261208\nposegraph: maison_20261208\n" + pose,
         encoding="utf-8",
     )
     if posegraph:
@@ -36,6 +36,14 @@ def test_charge_la_carte_serialisee_quand_elle_existe(tmp_path):
     racine = _racine(tmp_path, posegraph=True)
     params = construire_parametres(racine)
     assert params["map_file_name"] == str(racine / "maps" / "maison_20261208")
+    assert params["map_start_pose"] == pytest.approx([0.055, 0.011, 0.976])
+
+
+@pytest.mark.req("REQ-OPS-059")
+def test_refuse_un_graphe_sans_pose_initiale(tmp_path):
+    racine = _racine(tmp_path, posegraph=True, pose="")
+    with pytest.raises(ValueError, match="pose_initiale"):
+        construire_parametres(racine)
 
 
 @pytest.mark.req("REQ-OPS-059")

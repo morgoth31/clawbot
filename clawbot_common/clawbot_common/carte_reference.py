@@ -62,4 +62,10 @@ def construire_parametres(racine: Path) -> dict:
             if len(pose) != 3:
                 raise ValueError("pose_initiale doit contenir [x, y, yaw]")
             parametres["map_start_pose"] = [float(valeur) for valeur in pose]
+        elif reference.get("map_start_at_dock") is True:
+            parametres["map_start_at_dock"] = True
+        else:
+            raise ValueError(
+                f"{posegraph} existe mais ni pose_initiale ni map_start_at_dock : "
+                "slam_toolbox refuserait de charger le graphe")
     return parametres

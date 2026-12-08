@@ -379,9 +379,9 @@ requirements:
     level: unit
     criterion: >
       tests/test_slam_mapping_params.py : le constructeur de parametres ajoute
-      map_file_name quand maps/maison_20261208.posegraph existe, l'omet quand il est
-      absent, et conserve base_frame, odom_frame, map_frame, resolution et
-      map_update_interval.
+      map_file_name et map_start_pose quand maps/maison_20261208.posegraph existe,
+      refuse un graphe sans pose initiale, l'omet quand le graphe est absent, et
+      conserve base_frame, odom_frame, map_frame, resolution et map_update_interval.
     evidence: null
     status: implemented
     approved_by: null
