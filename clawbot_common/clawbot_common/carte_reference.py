@@ -61,6 +61,7 @@ def construire_parametres(racine: Path) -> dict:
         if pose:
             if len(pose) != 3:
                 raise ValueError("pose_initiale doit contenir [x, y, yaw]")
+            # slam_toolbox attend map -> odom, pas la pose du robot dans map.
             parametres["map_start_pose"] = [float(valeur) for valeur in pose]
         elif reference.get("map_start_at_dock") is True:
             parametres["map_start_at_dock"] = True

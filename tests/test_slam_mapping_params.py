@@ -23,7 +23,7 @@ construire_parametres = carte_reference.construire_parametres
 UNITES = RACINE / "services" / "clawbot-slam.service"
 
 
-def _racine(tmp_path: Path, posegraph: bool, pose: str = "pose_initiale: [0.055, 0.011, 0.976]\n") -> Path:
+def _racine(tmp_path: Path, posegraph: bool, pose: str = "pose_initiale: [0.023, 0.008, -0.090]\n") -> Path:
     (tmp_path / "config").mkdir()
     (tmp_path / "maps").mkdir()
     (tmp_path / "config" / "carte_reference.yaml").write_text(
@@ -40,7 +40,7 @@ def test_charge_la_carte_serialisee_quand_elle_existe(tmp_path):
     racine = _racine(tmp_path, posegraph=True)
     params = construire_parametres(racine)
     assert params["map_file_name"] == str(racine / "maps" / "maison_20261208")
-    assert params["map_start_pose"] == pytest.approx([0.055, 0.011, 0.976])
+    assert params["map_start_pose"] == pytest.approx([0.023, 0.008, -0.090])
 
 
 @pytest.mark.req("REQ-OPS-059")
