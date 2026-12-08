@@ -52,11 +52,13 @@ La carte reste dans `maps/` et `~/clawbot_maps/` : un retour arrière ne la supp
 |---|---|---|
 | 2026-12-08 20:34 | check.sh unit avec télépération arrêtée | 917 passés, 2 échecs préexistants acceptés |
 | 2026-12-08 20:38 | télépération redémarrée | active |
-| | fusion dans main et tag `rel-P15` | |
-| | sauvegarde | |
-| | checkout production et construction `clawbot_common` | |
-| | `daemon-reload` et redémarrage `clawbot-slam` | |
-| | contrôles | |
+| 2026-12-08 20:39 | fusion dans main et tag `rel-P15` | 650f341 |
+| 2026-12-08 20:40 | sauvegarde | `~/clawbot_backups/20261208-204002` (149 Mo) |
+| 2026-12-08 20:40 | checkout production, tag `prod-20261208-p15-carte`, build `clawbot_common` | HEAD 650f341, module installé |
+| 2026-12-08 20:40 | `daemon-reload` et redémarrage `clawbot-slam` | active, `Load From File` |
+| 2026-12-08 20:41 | carte mesurée après rechargement | **169 x 187** au lieu de 169 x 87 |
+| 2026-12-08 20:42 | mesure en domaine 99 de la sémantique de `map_start_pose` | map -> odom requis ; pose du robot donne 169 x 187 |
+| 2026-12-08 20:43 | correction de `pose_initiale` et redéploiement | à vérifier |
 
 ## Conclusion
 

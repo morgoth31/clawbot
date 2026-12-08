@@ -4,15 +4,19 @@
 # `posegraph` designe la carte serialisee maps/<posegraph>.posegraph/.data que
 # slam_toolbox recharge au demarrage si le fichier existe.
 #
-# `pose_initiale` est la pose du robot dans le repere `map` au moment de la
-# sauvegarde, relevee par TF map -> base_link le 2026-12-08 a 19:20 :
-#   x = 0,055 m, y = 0,011 m, lacet = 0,976 rad (55,9 deg)
-# slam_toolbox exige cette pose pour recharger un graphe (sinon il refuse avec
-# « Map starting pose not specified »). Si le robot est deplace avant le
-# redemarrage, mettre cette valeur a jour ou renseigner map_start_at_dock: true.
+# `pose_initiale` est la pose de la CARTE dans le repere `odom` (map -> odom) au
+# moment de la sauvegarde, pas la pose du robot dans `map`. Mesure du 2026-12-08 :
+#   map  -> base_link : [0,055 ; 0,011 ; 0,976 rad]
+#   odom -> base_link : [0,020 ; -0,025 ; 1,066 rad]
+#   donc map -> odom  : [0,023 ; 0,008 ; -0,090 rad]  (correction SLAM +5,2 deg)
+# Avec cette valeur, le .posegraph recharge rend exactement la grille 169 x 87.
+# Avec la pose du robot dans map ([0,055 ; 0,011 ; 0,976]) a la place, slam_toolbox
+# applique la correction deux fois et rend une grille 169 x 187 : c'est l'erreur
+# mesuree au premier redemarrage du 2026-12-08. Si le robot est deplace avant le
+# redemarrage, recalculer map -> odom ou renseigner map_start_at_dock: true.
 #
 # Retention : seule la carte de reference courante est versionnee. Les anciennes
 # sauvegardes datees vivent hors depot, dans ~/clawbot_maps/.
 carte: maison_20261208
 posegraph: maison_20261208
-pose_initiale: [0.055, 0.011, 0.976]
+pose_initiale: [0.023, 0.008, -0.090]
