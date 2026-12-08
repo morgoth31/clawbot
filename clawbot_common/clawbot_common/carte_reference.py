@@ -57,6 +57,13 @@ def construire_parametres(racine: Path) -> dict:
     posegraph = racine / DOSSIER_CARTES / f"{reference['posegraph']}.posegraph"
     if posegraph.is_file():
         parametres["map_file_name"] = str(posegraph.with_suffix(""))
+        # En mapping, le premier scan est replace dans le graphe et le matcher derive
+        # (169 x 187 mesure le 2026-12-08) ; en localization, la grille chargee reste
+        # celle du .posegraph (169 x 87).
+        mode = reference.get("mode", "localization")
+        if mode not in ("mapping", "localization"):
+            raise ValueError(f"mode inconnu : {mode!r}")
+        parametres["mode"] = mode
         pose = reference.get("pose_initiale")
         if pose:
             if len(pose) != 3:

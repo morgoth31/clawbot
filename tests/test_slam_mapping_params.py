@@ -23,7 +23,8 @@ construire_parametres = carte_reference.construire_parametres
 UNITES = RACINE / "services" / "clawbot-slam.service"
 
 
-def _racine(tmp_path: Path, posegraph: bool, pose: str = "pose_initiale: [0.023, 0.008, -0.090]\n") -> Path:
+def _racine(tmp_path: Path, posegraph: bool,
+            pose: str = "mode: localization\npose_initiale: [0.055, 0.011, 0.976]\n") -> Path:
     (tmp_path / "config").mkdir()
     (tmp_path / "maps").mkdir()
     (tmp_path / "config" / "carte_reference.yaml").write_text(
@@ -40,7 +41,8 @@ def test_charge_la_carte_serialisee_quand_elle_existe(tmp_path):
     racine = _racine(tmp_path, posegraph=True)
     params = construire_parametres(racine)
     assert params["map_file_name"] == str(racine / "maps" / "maison_20261208")
-    assert params["map_start_pose"] == pytest.approx([0.023, 0.008, -0.090])
+    assert params["mode"] == "localization"
+    assert params["map_start_pose"] == pytest.approx([0.055, 0.011, 0.976])
 
 
 @pytest.mark.req("REQ-OPS-059")
@@ -55,6 +57,7 @@ def test_demarre_sans_carte_quand_le_fichier_est_absent(tmp_path):
     racine = _racine(tmp_path, posegraph=False)
     params = construire_parametres(racine)
     assert "map_file_name" not in params
+    assert params["mode"] == "mapping"
 
 
 @pytest.mark.req("REQ-OPS-059")
@@ -64,7 +67,7 @@ def test_les_parametres_valides_du_robot_ne_changent_pas(tmp_path):
     assert params["odom_frame"] == "odom"
     assert params["map_frame"] == "map"
     assert params["scan_topic"] == "/scan"
-    assert params["mode"] == "mapping"
+    assert params["mode"] == "localization"
     assert params["resolution"] == pytest.approx(0.05)
     assert params["map_update_interval"] == pytest.approx(2.0)
     assert params["minimum_travel_distance"] == pytest.approx(0.05)
