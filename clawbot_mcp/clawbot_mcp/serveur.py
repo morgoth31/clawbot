@@ -264,6 +264,10 @@ def _classe_serveur():
         return FastMCP, "FastMCP"
 
 
+# Transport effectif, renseigne par main() avant la construction du serveur.
+_TRANSPORT = {"transport": "stdio"}
+
+
 def construire_serveur(ctx: Contexte):
     """Enregistre les douze outils avec leur signature explicite (schéma pour le LLM).
 
@@ -368,7 +372,13 @@ def main(argv=None) -> int:
     fil.start()
     mcp, _ = construire_serveur(Contexte(noeud))
     try:
-        mcp.run(**transport)
+        # mcp 2.3 : les noms de transport sont "stdio", "sse" et "streamable-http", et
+        # l'hote/le port passent par les kwargs de run(), pas par le constructeur.
+        if transport["transport"] == "http":
+            mcp.run(transport="streamable-http",
+                    host=transport["host"], port=transport["port"])
+        else:
+            mcp.run(transport="stdio")
     finally:
         executeur.shutdown(timeout_sec=2.0)
         noeud.destroy_node()
