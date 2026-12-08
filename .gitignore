@@ -17,6 +17,11 @@ __pycache__/
 *.egg-info/
 *.egg
 
+# Cartes : le graphe serialise et les metriques vivent sous /var/lib/clawbot/maps
+maps/*.posegraph
+maps/*.data
+maps/*.metriques.json
+
 # Pytest / CI
 .pytest_cache/
 .coverage

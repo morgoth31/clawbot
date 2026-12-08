@@ -1,6 +1,17 @@
 # maps
 
-**Saved SLAM Maps (Cartographer)**
+**Saved SLAM Maps**
+
+## Rangement depuis P15b (addendum A7)
+
+Le graphe serialise et les metadonnees ne sont plus versionnes dans `maps/` :
+
+- `/var/lib/clawbot/maps/<nom>/` contient `map.posegraph`, `map.data`,
+  `map.pgm`, `map.yaml` et `meta.json` (date, mission, `map_base_link`,
+  `odom_base_link`, metriques) ;
+- le depot ne garde que `maps/<nom>.pgm` et `maps/<nom>.yaml`, pour Nav2 ;
+- slam_toolbox **ne recharge pas** le graphe au demarrage : il repart en mapping
+  sur une grille neuve. Voir `docs/debug/2026-12-08-rechargement-carte/`.
 
 ## Purpose
 Contains `.yaml` configuration files and map metadata for saved 2D SLAM maps. Each map represents a scanned environment that the robot can navigate in autonomously.

@@ -1,8 +1,9 @@
-"""Lance slam_toolbox en rechargeant la carte serialisee de reference si elle existe.
+"""Lance slam_toolbox avec les parametres valides, sans recharger de graphe.
 
-Le fichier ne fixe aucun reglage en propre : il delegue a
-clawbot_common.carte_reference, teste par tests/test_slam_mapping_params.py. Une
-premiere mise en service, sans .posegraph, demarre donc sur une grille vide.
+Depuis P15b, aucun map_file_name, map_start_pose ni map_start_at_dock n'est transmis :
+le noeud demarre en mapping sur une grille neuve. Le fichier ne fixe aucun reglage en
+propre ; il delegue a clawbot_common.carte_reference, teste par
+tests/test_slam_sans_rechargement.py.
 """
 from __future__ import annotations
 

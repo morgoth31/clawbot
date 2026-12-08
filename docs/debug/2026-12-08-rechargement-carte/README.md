@@ -291,6 +291,10 @@ le rechargement automatique par SLAM n'est pas activé.
 
 ## 10. Artefacts
 
+Depuis P15b, le graphe et les métadonnées sont rangés hors dépôt, sous
+`/var/lib/clawbot/maps/maison_20261208/` (`map.posegraph`, `map.data`, `map.pgm`,
+`map.yaml`, `meta.json`). Le dépôt ne garde que `maps/maison_20261208.pgm/.yaml`.
+
 Dossier externe : `~/debug-artifacts/2026-12-08-rechargement-carte/`.
 
 | Fichier | Contenu |

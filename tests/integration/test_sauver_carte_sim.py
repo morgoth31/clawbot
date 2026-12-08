@@ -96,8 +96,9 @@ def test_une_carte_simulee_est_sauvee_et_verifiee(tmp_path):
         resultat = subprocess.run(
             [sys.executable, str(RACINE / "scripts" / "sauver_carte.py"),
              "--nom", "simule", "--dossier", str(tmp_path / "maps"),
-             "--backup-racine", str(tmp_path / "backups"),
-             "--attendu", str(attendu)],
+             "--stockage", str(tmp_path / "var" / "maps"),
+             "--attendu", str(attendu),
+             "--pose-map", "0,0,0", "--pose-odom", "0,0,0"],
             capture_output=True, text=True, timeout=120,
             env=dict(os.environ, ROS_DOMAIN_ID="99"),
         )
@@ -107,8 +108,14 @@ def test_une_carte_simulee_est_sauvee_et_verifiee(tmp_path):
         rclpy.shutdown()
 
     assert resultat.returncode == 0, resultat.stderr
-    base = tmp_path / "maps" / "simule"
-    for suffixe in (".pgm", ".yaml", ".posegraph", ".data"):
-        assert Path(f"{base}{suffixe}").is_file(), suffixe
-    obtenu = sauver_carte.metriques(base.with_suffix(".pgm"), base.with_suffix(".yaml"))
+    dossier = tmp_path / "var" / "maps" / "simule"
+    for nom in ("map.pgm", "map.yaml", "map.posegraph", "map.data", "meta.json"):
+        assert (dossier / nom).is_file(), nom
+    assert (tmp_path / "maps" / "simule.pgm").is_file()
+    assert (tmp_path / "maps" / "simule.yaml").is_file()
+    assert not (tmp_path / "maps" / "simule.posegraph").exists()
+    obtenu = sauver_carte.metriques(dossier / "map.pgm", dossier / "map.yaml")
     assert obtenu == reference
+    meta = json.loads((dossier / "meta.json").read_text(encoding="utf-8"))
+    assert meta["poses"]["map_base_link"] == [0.0, 0.0, 0.0]
+    assert meta["poses"]["odom_base_link"] == [0.0, 0.0, 0.0]

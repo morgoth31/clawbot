@@ -1,24 +1,11 @@
-# Carte de reference du robot — lue par launch/slam_mapping.launch.py.
+# Carte de reference du robot — lue par launch/slam_mapping.launch.py et l'outil
+# de sauvegarde.
 #
-# `carte` designe le couple maps/<carte>.pgm/.yaml utilise par Nav2 (P20).
-# `posegraph` designe la carte serialisee maps/<posegraph>.posegraph/.data que
-# slam_toolbox recharge au demarrage si le fichier existe.
+# Depuis P15b, slam_toolbox ne recharge plus de graphe au demarrage : ce fichier ne
+# porte volontairement ni posegraph, ni mode, ni pose_initiale. Le graphe serialise
+# vit sous /var/lib/clawbot/maps/<nom>/ (addendum A7), le depot ne garde que
+# maps/<nom>.pgm et maps/<nom>.yaml.
 #
-# `mode` vaut `localization` quand la carte serialisee existe : le graphe charge
-# n'est plus modifie par les scans suivants, ce qui conserve la grille exacte.
-# En mode `mapping`, slam_toolbox replace le premier scan dans le graphe et le
-# matcher derive (mesure du 2026-12-08 : 169 x 187 au lieu de 169 x 87). Le mode
-# `mapping` reste le defaut pour une premiere mise en service, sans .posegraph.
-#
-# `pose_initiale` est la pose du robot dans `map` au moment de la sauvegarde,
-# relevee par TF map -> base_link le 2026-12-08 a 19:20 :
-#   x = 0,055 m, y = 0,011 m, lacet = 0,976 rad (55,9 deg)
-# En mode localization, cette pose fixe la recherche du noeud le plus proche dans
-# le graphe. Elle est obligatoire des qu'un .posegraph est charge.
-#
-# Retention : seule la carte de reference courante est versionnee. Les anciennes
-# sauvegardes datees vivent hors depot, dans ~/clawbot_maps/.
+# Le rechargement du .posegraph reste une enquete ouverte :
+# docs/debug/2026-12-08-rechargement-carte/README.md.
 carte: maison_20261208
-posegraph: maison_20261208
-mode: localization
-pose_initiale: [0.055, 0.011, 0.976]

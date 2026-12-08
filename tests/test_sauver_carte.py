@@ -1,10 +1,12 @@
 """L'outil de sauvegarde verifie ses artefacts, compare les metriques et borne la retention."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE / "scripts"))
@@ -73,3 +75,45 @@ def test_retention_ne_garde_que_les_n_plus_recentes(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "2026-12-03", "2026-12-04", "2026-12-05", "notes",
     ]
+
+
+@pytest.mark.req("REQ-OPS-061")
+def test_la_sauvegarde_range_la_carte_selon_a7(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "synthetique.pgm").write_bytes(_carte(tmp_path)[0].read_bytes())
+    (source / "synthetique.yaml").write_text(
+        "image: synthetique.pgm\nresolution: 0.05\norigin: [0.0, 0.0, 0.0]\n",
+        encoding="utf-8",
+    )
+    (source / "synthetique.posegraph").write_bytes(b"graphe")
+    (source / "synthetique.data").write_bytes(b"donnees")
+
+    resultat = sauver_carte.ranger_carte(
+        source / "synthetique",
+        stockage=tmp_path / "var" / "maps",
+        depot=tmp_path / "depot",
+        nom="essai",
+        mission="P15b",
+        poses={"map_base_link": [0.055, 0.011, 0.976],
+               "odom_base_link": [0.020, -0.025, 1.066]},
+    )
+
+    dossier = tmp_path / "var" / "maps" / "essai"
+    for nom in ("map.posegraph", "map.data", "map.pgm", "map.yaml", "meta.json"):
+        assert (dossier / nom).is_file(), nom
+    meta = json.loads((dossier / "meta.json").read_text(encoding="utf-8"))
+    assert meta["nom"] == "essai"
+    assert meta["mission"] == "P15b"
+    assert meta["poses"]["map_base_link"] == pytest.approx([0.055, 0.011, 0.976])
+    assert meta["poses"]["odom_base_link"] == pytest.approx([0.020, -0.025, 1.066])
+    assert meta["metriques"]["largeur"] == 6
+    assert resultat["stockage"] == str(dossier)
+    assert yaml.safe_load((dossier / "map.yaml").read_text())["image"] == "map.pgm"
+
+    assert (tmp_path / "depot" / "essai.pgm").is_file()
+    assert (tmp_path / "depot" / "essai.yaml").is_file()
+    assert yaml.safe_load(
+        (tmp_path / "depot" / "essai.yaml").read_text())["image"] == "essai.pgm"
+    assert not (tmp_path / "depot" / "essai.posegraph").exists()
+    assert not (tmp_path / "depot" / "essai.data").exists()

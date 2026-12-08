@@ -364,29 +364,30 @@ requirements:
     prompt: P15
 
   - id: REQ-OPS-059
-    title: SLAM redemarre sur la carte serialisee si elle existe
+    title: SLAM redemarre sur une grille neuve, sans charger de graphe
     statement: >
-      Au demarrage, la configuration de slam_toolbox doit charger la carte serialisee de
-      reference ( .posegraph/.data ) quand elle existe, et demarrer sans carte quand elle
-      est absente, sans modifier les cadres ni les seuils valides.
+      Au demarrage, slam_toolbox ne doit recevoir ni map_file_name, ni map_start_pose,
+      ni map_start_at_dock : il demarre en mode mapping sur une grille vide et ne
+      modifie jamais la carte de reference versionnee.
     rationale: >
-      Une carte sauvegardee sur disque ne protege de rien si le service repart d'une
-      grille vide. Le chargement doit etre conditionnel : une premiere mise en service ne
-      doit pas echouer faute de fichier.
-    sources: [BILAN-2026-12-08, P15]
+      Le rechargement du .posegraph a ete mesure le 2026-12-08 : 169 x 187 au lieu de
+      169 x 87 sur le robot, avec map -> base_link a 35,7 deg au lieu de 55,9, en
+      mapping comme en localization. La carte .pgm/.yaml est fidele ; c'est le
+      rechargement qui n'est pas deployable. P15b separe la livraison de la carte de
+      l'enquete sur le rechargement (docs/debug/2026-12-08-rechargement-carte).
+    sources: [BILAN-2026-12-08, P15b]
     safety: false
     method: test
     level: unit
     criterion: >
-      tests/test_slam_mapping_params.py : le constructeur de parametres ajoute
-      map_file_name, passe en mode localization et fixe map_start_pose quand
-      maps/maison_20261208.posegraph existe, refuse un graphe sans pose initiale,
-      demarre en mapping sans graphe, et conserve base_frame, odom_frame, map_frame,
-      resolution et map_update_interval.
+      tests/test_slam_sans_rechargement.py : le constructeur de parametres ne produit
+      aucune des trois cles de rechargement, meme quand un .posegraph existe ; le
+      fichier de reference ne les porte pas ; l'unite lance le launch file et le mode
+      effectif est mapping.
     evidence: null
     status: implemented
     approved_by: null
-    prompt: P15
+    prompt: P15b
 
   - id: REQ-OPS-060
     title: Sauvegarde a chaud verifiee et retention bornee
@@ -412,3 +413,29 @@ requirements:
     status: implemented
     approved_by: null
     prompt: P15
+
+  - id: REQ-OPS-061
+    title: Les cartes sont rangees selon A7 avec leurs deux poses
+    statement: >
+      Chaque carte sauvegardee doit etre rangee dans /var/lib/clawbot/maps/<nom>/ avec
+      map.posegraph, map.data, map.pgm, map.yaml et meta.json ; meta.json porte la date,
+      la mission, map -> base_link et odom -> base_link au moment de la sauvegarde ;
+      le depot ne garde que map.pgm et map.yaml.
+    rationale: >
+      L'addendum A7 fixe le stockage des donnees hors depot. La carte du 2026-12-08 a
+      montre que la pose dans map et la pose dans odom different de 5,2 deg : les deux
+      doivent etre nommees sans ambiguite pour qu'une enquete ulterieure ne les confonde
+      pas.
+    sources: [ADDENDUM-A7, P15b]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      tests/test_sauver_carte.py : le rangement produit map.posegraph, map.data,
+      map.pgm, map.yaml et meta.json dans <racine>/<nom>/, meta.json contient
+      map_base_link et odom_base_link, et le depot ne recoit que <nom>.pgm et
+      <nom>.yaml.
+    evidence: null
+    status: implemented
+    approved_by: null
+    prompt: P15b

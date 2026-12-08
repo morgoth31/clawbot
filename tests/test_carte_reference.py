@@ -1,7 +1,8 @@
 """La carte de reference sauvegardee est celle que le robot avait en memoire.
 
 Mesures du bilan 2026-12-08 : 169 x 87 cellules a 0,05 m, origine (-1,2256 ; -2,3356),
-5705 cellules connues, 5223 libres, 482 occupees, 19 isolees.
+5705 cellules connues, 5223 libres, 482 occupees, 19 isolees. Depuis P15b, le depot ne
+garde que .pgm/.yaml ; le graphe serialise vit sous /var/lib/clawbot/maps/.
 """
 from __future__ import annotations
 
@@ -72,3 +73,10 @@ def test_les_metriques_sauvegardees_sont_celles_de_la_carte_en_memoire():
         "occupees": 482,
         "isolees": 19,
     }
+
+
+@pytest.mark.req("REQ-OPS-058")
+def test_le_depot_ne_garde_que_pgm_et_yaml():
+    for suffixe in (".posegraph", ".data", ".metriques.json"):
+        assert not (RACINE / "maps" / f"maison_20261208{suffixe}").exists(), (
+            f"le graphe ou les metriques ne doivent pas rester dans maps/ : {suffixe}")
