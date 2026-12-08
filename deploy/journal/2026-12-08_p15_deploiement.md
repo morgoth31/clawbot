@@ -18,12 +18,12 @@
 
 | Contrôle | Commande | Attendu | Obtenu |
 |---|---|---|---|
-| Unité SLAM active | `systemctl is-active clawbot-slam` | active | |
-| Graphe rechargé | `journalctl -u clawbot-slam -n 30` | `Load From File …posegraph` | |
-| Carte identique | `analyse_carte_live.py 15` | 169 x 87, 5705/5223/482/19 | |
-| TF complète | `tf_snapshot` | map -> odom -> base_link -> laser_link | |
-| Cadences C12 | `smoke_check.sh` | ≥ 90 % des références | |
-| Service de sauvegarde | `ros2 service list` | `/slam_toolbox/serialize_map` | |
+| Unité SLAM active | `systemctl is-active clawbot-slam` | active | active (après retour arrière) |
+| Graphe rechargé | `journalctl -u clawbot-slam -n 30` | `Load From File …posegraph` | OK, deux fois |
+| Carte identique | `analyse_carte_live.py 15` | 169 x 87, 5705/5223/482/19 | **ÉCHEC : 169 x 187, 8382/655** |
+| TF complète | `tf_snapshot` | map -> odom -> base_link -> laser_link | chaîne présente, mais `map -> base` à 35,7° au lieu de 55,9° |
+| Cadences C12 | `smoke_check.sh` | ≥ 90 % des références | conforme |
+| Service de sauvegarde | `ros2 service list` | `/slam_toolbox/serialize_map` | présent avant retour arrière |
 
 ## Retour arrière
 
@@ -57,9 +57,20 @@ La carte reste dans `maps/` et `~/clawbot_maps/` : un retour arrière ne la supp
 | 2026-12-08 20:40 | checkout production, tag `prod-20261208-p15-carte`, build `clawbot_common` | HEAD 650f341, module installé |
 | 2026-12-08 20:40 | `daemon-reload` et redémarrage `clawbot-slam` | active, `Load From File` |
 | 2026-12-08 20:41 | carte mesurée après rechargement | **169 x 187** au lieu de 169 x 87 |
-| 2026-12-08 20:42 | mesure en domaine 99 de la sémantique de `map_start_pose` | map -> odom requis ; pose du robot donne 169 x 187 |
-| 2026-12-08 20:43 | correction de `pose_initiale` et redéploiement | à vérifier |
+| 2026-12-08 20:42 | essais de pose en domaine 99, sans scans | 169 x 87 avec 0,0,0 et avec la correction |
+| 2026-12-08 20:43 | correction de `pose_initiale` et redéploiement | 169 x 105, puis 179 x 105 : matcher divergent |
+| 2026-12-08 20:48 | test du mode `localization` en domaine 99 | 169 x 87 exact |
+| 2026-12-08 20:49 | redéploiement en mode `localization` | **169 x 187 sur le robot**, `map -> base` 35,7° |
+| 2026-12-08 20:49 | retour arrière vers `prod-20261123-c05a-rel` | 94eea8f, SLAM actif, smoke conforme |
+| 2026-12-08 20:50 | tag `prod-20261208-p15-carte` supprimé | ne correspond plus à ce qui tourne |
 
 ## Conclusion
 
-À compléter après les contrôles.
+Revenu en arrière. Le `.posegraph` recharge bien le graphe, mais la grille rendue sur le
+robot n'est pas celle de la carte sauvegardée : 169 x 187 au lieu de 169 x 87, avec
+`map -> base_link` à 35,7° au lieu de 55,9°. Le même fichier, la même configuration et la
+même pose rendent 169 x 87 en domaine 99 sans scans : c'est l'arrivée des scans réels qui
+fait diverger le repère, en `mapping` comme en `localization`. La carte `.pgm/.yaml` reste
+sauvegardée et versionnée, mais le rechargement automatique n'est pas déployable en l'état.
+La production est revenue sur `prod-20261123-c05a-rel` ; SLAM est reparti sur une grille
+fraîche et `smoke_check.sh` est conforme.
