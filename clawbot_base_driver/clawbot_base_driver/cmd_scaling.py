@@ -53,9 +53,14 @@ def scale_cmd_vel(vx: float, vy: float, wz: float) -> tuple[float, float, float]
 FEEDBACK_SIGN = 1.0
 
 
-def feedback(value: float) -> float:
-    """Vitesse mesurée remise dans la convention ROS (avance = +x)."""
-    return _finite(value) * FEEDBACK_SIGN
+def feedback(value: float, sign: float = FEEDBACK_SIGN) -> float:
+    """Vitesse mesurée remise dans la convention ROS (avance = +x).
+
+    Le paramètre `sign` doit valoir strictement +1.0 (car_type=2 X3 Plus) ou -1.0.
+    """
+    if sign not in (-1.0, 1.0):
+        raise ValueError(f"sign invalide ({sign!r}) : attendu -1.0 ou +1.0")
+    return _finite(value) * sign
 
 
 #: pas de rampe par appel de commande (m/s). À 10-20 Hz, cela borne l'accélération demandée
