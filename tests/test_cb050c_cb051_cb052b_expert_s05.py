@@ -70,3 +70,13 @@ def test_cb052b_deadline_monitor_degrades_then_inhibits():
     s3 = mon.record_tick(1.15, 136.2)
     assert s3.status == TimingStatus.INHIBIT
     assert s3.max_callback_ms == 136.2
+
+    tok = mon.begin_callback()
+    mon.end_callback("on_scan", tok)
+    mon.record_publication(1.00)
+    mon.record_publication(1.05)
+    rep = mon.summary()
+    assert rep["pub_interval_ms"]["p50_ms"] == 50.0
+    assert "on_scan" in rep["callbacks"]
+    assert rep["callbacks"]["on_scan"]["thread_cpu_ms"] is not None
+    assert rep["instrumentation_overhead_ms"]["count"] == 1
