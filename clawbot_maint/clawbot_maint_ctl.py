@@ -22,6 +22,8 @@ sys.path.insert(0, str(ROOT / "clawbot_safety"))
 
 from clawbot_safety.evolution_classifier import build_dependency_graph, classify_change  # noqa: E402
 
+from clawbot_maint.s05_commands import cmd_diagnose, cmd_evidence, cmd_snapshot  # noqa: E402
+
 CI_WRAPPER = pathlib.Path("/usr/local/sbin/clawbot-ci-run")
 
 
@@ -64,12 +66,24 @@ def main() -> int:
     p_cls.add_argument("--base", default="94eea8f")
     p_tst = sub.add_parser("test", help="Lance le runner CI isolé E_READY")
     p_tst.add_argument("--mode", choices=("isolation", "verified"), default="verified")
+    p_snap = sub.add_parser("snapshot", help="Assemble un RobotStateSnapshot en lecture seule")
+    p_snap.add_argument("--out", default=None)
+    p_diag = sub.add_parser("diagnose", help="Autodiagnostic passif (aucun effet de bord)")
+    p_diag.add_argument("--out", default=None)
+    p_ev = sub.add_parser("evidence", help="Collecte un dossier de preuves nettoyees")
+    p_ev.add_argument("--out", required=True)
     args = parser.parse_args()
 
     if args.action == "classify":
         return cmd_classify(args.base)
     if args.action == "test":
         return cmd_test(args.mode)
+    if args.action == "snapshot":
+        return cmd_snapshot(args.out)
+    if args.action == "diagnose":
+        return cmd_diagnose(args.out)
+    if args.action == "evidence":
+        return cmd_evidence(args.out)
     return 2
 
 

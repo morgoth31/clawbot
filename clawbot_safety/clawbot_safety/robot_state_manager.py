@@ -68,22 +68,24 @@ class AutoDiagnosticEngine:
     def analyze(self, snap: RobotStateSnapshot) -> List[DiagnosticReport]:
         reports: List[DiagnosticReport] = []
 
-        # 1. Détection servo invalide/inconnu (ex. servo 3 = -1)
+        # 1. Détection servo invalide/inconnu (E-03 : normalisation str(sid) int/str)
         servos = snap.actuators_measured.get("servos", {})
-        bad_servos = [
-            sid for sid, info in servos.items()
-            if info.get("status") in ("INVALID", "STALE", "UNKNOWN")
-        ]
+        bad_servos = sorted(
+            (str(sid) for sid, info in servos.items()
+             if info.get("status") in ("INVALID", "STALE", "UNKNOWN")),
+            key=lambda s: int(s) if s.isdigit() else 999,
+        )
         if bad_servos:
+            by_str = {str(k): v for k, v in servos.items()}
             facts = [
-                f"Servo {sid}: status={servos[sid].get('status')}, reason={servos[sid].get('reason')}"
+                f"Servo {sid}: status={by_str[sid].get('status')}, reason={by_str[sid].get('reason')}"
                 for sid in bad_servos
             ]
             reports.append(DiagnosticReport(
-                anomaly_id=f"DIAG-ARM-{'_'.join(str(s) for s in bad_servos)}",
+                anomaly_id=f"DIAG-ARM-{'_'.join(bad_servos)}",
                 severity="P0",
                 observed_facts=facts,
-                evidence={"servos": {s: servos[s] for s in bad_servos}, "at_mono_s": snap.timestamp_mono_s},
+                evidence={"servos": {s: by_str[s] for s in bad_servos}, "at_mono_s": snap.timestamp_mono_s},
                 hypotheses=[
                     "Câble/connecteur UART du servo desserré ou coupé",
                     "Servo hors ligne ou adresse ID UART modifiée",

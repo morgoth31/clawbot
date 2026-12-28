@@ -337,3 +337,129 @@ requirements:
     status: implemented
     approved_by: null
     prompt: C05
+
+  # ── S05 / CB-052 — collecteur passif et preuves (chaîne d'ingénierie Hermes) ──────────
+  # Cinq exigences ajoutées en préparation : les tests sont écrits mais n'ont pas été
+  # exécutés (jalon E_READY non qualifié). Elles restent `draft` jusqu'au premier passage
+  # vert, conformément au cycle exigence → test rouge → code → test vert.
+  - id: REQ-OPS-070
+    title: Le collecteur passif ne publie jamais sur le graphe
+    statement: >
+      Toute sonde de `clawbot_maint.passive_state` doit se limiter à une lecture :
+      `ros2 topic echo --once`, une lecture de `/proc` ou un appel de `systemd` en
+      consultation. Aucune ne doit publier, appeler un service, écrire un paramètre
+      ni changer l'état d'une unité.
+    rationale: >
+      Le collecteur tourne sur le poste de production, dans le même domaine DDS que
+      l'arbitre (28). Une sonde qui publierait ajouterait un écrivain à une chaîne
+      d'actionnement qui en compte déjà quatre (INV-01), sans passer par l'arbitre.
+    sources: [R-04, S22]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Pour chaque entrée de `SONDES_ROS`, la commande commence par
+      `("ros2", "topic", "echo")`, contient `--once`, et ne contient aucun des
+      termes `pub`, `publish`, `call`, `service`, `param set`, `set_`, `lifecycle`.
+      Le test échoue si une sonde est ajoutée sans satisfaire ces conditions.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-052
+
+  - id: REQ-OPS-071
+    title: Un servo illisible est rendu INVALID et lève un diagnostic P0
+    statement: >
+      Une valeur de relecture égale à -1 sur `/arm/servo_angles` doit produire
+      `status: INVALID` pour ce servo dans `actuators_measured`, avec sa raison,
+      et l'autodiagnostic doit en déduire un rapport P0 nommant le servo.
+    rationale: >
+      -1 est la valeur que renvoie le MCU quand il ne lit pas le servo ; la traiter
+      comme un angle laisserait croire à une position mesurée (R-06, défaut servo 3
+      constaté les 2026-11-11 et 2026-12-28).
+    sources: [R-06, S30]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Sur un relevé de référence `[93, 131, -1, 33, 42, 156]`,
+      `actuators_measured["servos"]["3"]["status"] == "INVALID"`,
+      `data_validity["servo_3"] == "INVALID"`, et `AutoDiagnosticEngine.analyze`
+      rend un rapport d'identifiant `DIAG-ARM-3` avec `side_effects_executed == []`.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-052
+
+  - id: REQ-OPS-072
+    title: Une IMU sans attitude n'est jamais présentée comme valide
+    statement: >
+      Quand `/imu/data_raw` porte `orientation_covariance[0] = -1`, l'état IMU du
+      snapshot doit valoir `UNKNOWN` avec une raison explicite, et l'autodiagnostic
+      doit lever le rapport `DIAG-IMU-ATTITUDE`.
+    rationale: >
+      REP-145 réserve la valeur négative à « orientation non fournie ». Le pilote
+      publie un quaternion identité avec cette covariance : toute inclinaison
+      calculée dessus vaut zéro, ce qui rend le réflexe de basculement inopérant.
+    sources: [R-02, S30]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      `sensors_state["imu"]["status"] == "UNKNOWN"`, la raison contient
+      « attitude non fournie », et l'ensemble des identifiants rendus par
+      `AutoDiagnosticEngine` contient `DIAG-IMU-ATTITUDE`.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-052
+
+  - id: REQ-OPS-073
+    title: Un robot muet produit un état partiel explicite, jamais une exception
+    statement: >
+      Si toutes les sondes échouent, le collecteur doit rendre un snapshot complet
+      dont chaque domaine porte `UNKNOWN` avec sa raison, et dont `system_health`
+      vaut `DEGRADED` en listant les sondes muettes. Aucune valeur ne doit être
+      inventée et aucune exception ne doit remonter.
+    rationale: >
+      Un rapport d'échec vaut mieux qu'une absence de rapport, à condition qu'il ne
+      se présente pas comme un état sain. C'est la règle de la base de connaissances :
+      « une déclaration de disponibilité se dérive de l'observation ».
+    sources: [R-08]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Avec un exécuteur qui ne rend rien : `system_health["status"] == "DEGRADED"`,
+      `"safety"` figure dans `system_health["sondes_muettes"]`,
+      `energy_state["voltage_v"] is None`, `safety_state["global_state"] == "UNKNOWN"`
+      et `available_capabilities == []`.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-052
+
+  - id: REQ-OPS-074
+    title: Les preuves exportées sont nettoyées et scellées par SHA-256
+    statement: >
+      Un dossier de preuves doit être écrit avec un manifeste portant, pour chaque
+      fichier, sa taille et son empreinte SHA-256 ; et aucun jeton, mot de passe,
+      en-tête d'autorisation, empreinte de 64 caractères ni adresse de courriel ne
+      doit y subsister.
+    rationale: >
+      Les preuves sont destinées à être transmises (revue externe, expertise). Une
+      fuite de secret par un dossier d'audit est irréversible ; une preuve non
+      scellée ne vaut pas comme preuve.
+    sources: [R-04]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      `nettoyer()` neutralise au moins cinq motifs sur un texte témoin et rend la
+      liste de ceux qui ont déclenché ; `collecter_preuves()` écrit
+      `len(CONSTATS)` fichiers plus `MANIFESTE.json`, et l'empreinte recalculée de
+      chaque fichier égale celle du manifeste.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-052

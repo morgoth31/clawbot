@@ -66,7 +66,7 @@ class ClawbotMCP(Node):
         from rclpy.action import ActionClient
         from clawbot_interfaces.action import ExecuteMission
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-        from std_msgs.msg import Bool, String
+        from std_msgs.msg import Bool
 
         # nom volontairement distinct : `clients` est une propriété de rclpy.Node
         self.clients_services = {
@@ -82,7 +82,15 @@ class ClawbotMCP(Node):
                                durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub_estop = self.create_publisher(Bool, "/safety/estop", qos_estop)
         self.derniere_sante: dict = {}
-        self.create_subscription(String, "/clawbot/health", self._sur_sante, 10)
+        # Contrat unique : /clawbot/health porte un clawbot_interfaces/msg/RobotHealth.
+        # Un abonnement std_msgs/String ne recevait jamais rien (DDS n'apparie pas deux
+        # types différents) et aurait levé sur `message.data` s'il avait reçu un message.
+        try:
+            from clawbot_interfaces.msg import RobotHealth
+
+            self.create_subscription(RobotHealth, "/clawbot/health", self._sur_sante, 10)
+        except ImportError:                        # pragma: no cover
+            self.get_logger().warn("RobotHealth absent : santé indisponible côté MCP")
         self.actions = {"mission": ActionClient(self, ExecuteMission, "/clawbot/execute_mission")}
         self.missions: dict[str, dict] = {}
         self.handles: dict[str, object] = {}
@@ -131,10 +139,18 @@ class ClawbotMCP(Node):
 
     def _sur_sante(self, message) -> None:
         try:
-            detail = json.loads(message.data) if message.data.startswith("{") else {}
+            detail = json.loads(message.detail_json or "{}")
         except ValueError:
             detail = {}
-        self.derniere_sante = {"raw": message.data, **detail}
+        self.derniere_sante = {
+            "level": int(message.level),
+            "active_capabilities": list(message.active_capabilities),
+            "stale_flows": list(message.stale_flows),
+            "safety_state": message.safety_state,
+            "estop_latched": bool(message.estop_latched),
+            "voltage": float(message.voltage),
+            **detail,
+        }
 
 
 class Contexte:

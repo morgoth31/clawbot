@@ -145,3 +145,30 @@ requirements:
     status: implemented
     approved_by: null
     prompt: P10
+
+  - id: REQ-MCP-030
+    title: Le serveur MCP s'abonne à la santé avec le type publié
+    statement: >
+      Le serveur MCP doit s'abonner à `/clawbot/health` en
+      `clawbot_interfaces/msg/RobotHealth`, type effectivement publié par
+      `health_monitor`, et extraire les champs typés (`level`, `estop_latched`,
+      `safety_state`, `voltage`, `active_capabilities`, `stale_flows`) en fusionnant
+      le détail de `detail_json`.
+    rationale: >
+      L'abonné était déclaré en `std_msgs/msg/String` : DDS n'apparie pas deux types
+      différents, donc le serveur ne recevait jamais la santé, et le rappel aurait
+      levé `AttributeError` sur `message.data` s'il avait reçu un message. Le défaut
+      était silencieux des deux côtés (S30, F10).
+    sources: [S30]
+    safety: false
+    method: test
+    level: unit
+    criterion: >
+      Sur un message de forme `RobotHealth`, le rappel renseigne `level`,
+      `estop_latched`, `safety_state`, `voltage`, `active_capabilities`,
+      `stale_flows` et fusionne `detail_json` ; un `detail_json` illisible ne fait
+      pas perdre les champs typés et ne lève pas.
+    evidence: null
+    status: draft
+    approved_by: null
+    prompt: CB-050
