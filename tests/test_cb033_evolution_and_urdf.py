@@ -39,6 +39,27 @@ def test_classifier_anti_bypass_downgrade_and_self_modification():
     assert classify_change(["mystery_binary/foo.so"]).category == EvolutionCategory.D
 
 
+def test_classifier_indirect_impacts_in_b_and_c_directories():
+    """S04 §6 : fichiers dans clawbot_common/, config/, launch/, tests/, ci/, scripts/ impactant D -> D."""
+    assert classify_change(["clawbot_common/errors.py"]).category == EvolutionCategory.D
+    assert classify_change(["config/arm_poses.yaml"]).category == EvolutionCategory.D
+    assert classify_change(["launch/robot_description.launch.py"]).category == EvolutionCategory.D
+    assert classify_change(["ci/Dockerfile.ci-e"]).category == EvolutionCategory.D
+    assert classify_change(["scripts/gen_capability_auth.py"]).category == EvolutionCategory.D
+    assert classify_change(["tests/test_cb021_bdd01_safety_authority.py"]).category == EvolutionCategory.D
+
+    # Impact indirect par graphe de dépendances (ex. utilitaire clawbot_common importé par clawbot_safety)
+    dep_graph = {"clawbot_common/time_utils.py": {"clawbot_safety/clawbot_safety/safety_core.py"}}
+    res = classify_change(
+        ["clawbot_common/time_utils.py"],
+        dependency_graph=dep_graph,
+        declared_category=EvolutionCategory.B,
+    )
+    assert res.category == EvolutionCategory.D
+    assert res.downgrade_attempt_blocked is True
+    assert res.independent_validation_required is True
+
+
 def test_cb032_urdf_arm_joints_match_arm_controller_yaml():
     """CB-032 : les noms de joints bras + pince dans l'URDF correspondent à arm_controller.yaml."""
     urdf = ET.parse(ROOT / "urdf" / "clawbot_x3plus.urdf").getroot()

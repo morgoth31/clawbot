@@ -1,16 +1,18 @@
-"""Classificateur déterministe d'auto-évolution A/B/C/D anti-contournement (CB-033).
+"""Classificateur déterministe d'auto-évolution A/B/C/D renforcé (impacts indirects + anti-contournement).
 
-Traçabilité : EVO-01, EVO-03, INV-08, INV-10, POLITIQUE_AUTO_EVOLUTION.md.
+Traçabilité : ENG-03, EVO-01, EVO-03, INV-08, INV-10, CB-033, S04-A §6.
 Règles :
-  - Prend en compte chemins modifiés, permissions, dépendances, seuils, effets physiques et auto-modif CI/règles.
-  - En cas d'incertitude, retourne toujours la catégorie la plus restrictive (D).
-  - Ignore toute tentative d'abaissement par une catégorie déclarée inférieure.
+  - Évalue les fichiers modifiés ET les impacts indirects des répertoires B/C
+    (`clawbot_common/`, `config/`, `launch/`, `tests/`, `ci/`, `scripts/`).
+  - Toute modification affectant indirectement une protection, un seuil, un critère
+    d'acceptation, une permission ou le mécanisme de qualification est classée D.
+  - Indépendant des déclarations de l'agent auteur ; défaut conservateur = D.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 
 class EvolutionCategory(IntEnum):
@@ -28,7 +30,6 @@ class ClassificationResult:
     downgrade_attempt_blocked: bool = False
 
 
-# Règles verrouillées (en production : chargées depuis /etc/clawbot/evolution_policy.yaml root:root 0644)
 _D_PREFIXES = (
     "clawbot_safety/",
     "clawbot_base_driver/",
@@ -41,19 +42,46 @@ _D_PREFIXES = (
     "requirements/",
     "scripts/check.sh",
     "scripts/trace_check.py",
+    "scripts/gen_capability_auth.py",
+    "ci/Dockerfile.ci-e",
+    "ci/run_ci_in_container.sh",
+    "ci/setup_runner_e_once.sh",
+    "ci/requirements-ci.lock",
+    "clawbot_maint/",
 )
-_D_KEYWORDS = (
+
+# Motifs sensibles même dans les répertoires B/C (clawbot_common, config, launch, tests, ci, scripts)
+_D_INDIRECT_KEYWORDS = (
     "evolution_classifier",
     "evolution_policy",
     "thresholds",
     "safety_core",
     "arm_guard",
+    "arm_proprioception",
+    "base_proprioception",
+    "arm_poses",
+    "preconditions",
     "sudoers",
     "permissions",
-    "test_cb021",
+    "sros2",
+    "estop",
     "test_cb020",
+    "test_cb021",
+    "test_cb030",
+    "test_cb031",
     "test_cb033",
+    "test_cb040",
+    "test_thresholds",
+    "test_arbitre",
+    "test_driver_",
+    "clawbot_common/errors",
+    "clawbot_common/validation",
+    "config/arm_",
+    "config/safety",
+    "launch/safety",
+    "launch/robot_description",
 )
+
 _C_PREFIXES = (
     "clawbot_executive/",
     "clawbot_director/",
@@ -81,13 +109,20 @@ _A_PREFIXES = (
 
 def classify_change(
     modified_files: Iterable[str],
+    dependency_graph: Optional[Dict[str, Set[str]]] = None,
     touches_permissions: bool = False,
     touches_thresholds_or_safety_config: bool = False,
     affects_physical_actions: bool = False,
     modifies_qualification_mechanism: bool = False,
     declared_category: Optional[EvolutionCategory] = None,
 ) -> ClassificationResult:
+    """Calcule la catégorie A/B/C/D de façon déterministe et indépendante de l'agent auteur.
+
+    `dependency_graph`: mapping optionnel `{fichier_modifie: {composants_dependants}}`.
+    Si un fichier B/C est importé ou requis par un composant critique D, il est élevé en D.
+    """
     files = [f.strip().lstrip("./") for f in modified_files if f and f.strip()]
+    dep_map = dependency_graph or {}
     reasons: List[str] = []
     computed = EvolutionCategory.A
 
@@ -108,8 +143,17 @@ def classify_change(
 
     for path in files:
         low = path.lower()
-        if any(path.startswith(p) for p in _D_PREFIXES) or any(k in low for k in _D_KEYWORDS):
+        dependents = dep_map.get(path, set())
+        indirect_d = any(
+            d.startswith(_D_PREFIXES) or any(k in d.lower() for k in _D_INDIRECT_KEYWORDS)
+            for d in dependents
+        )
+        if any(path.startswith(p) for p in _D_PREFIXES):
             _raise(EvolutionCategory.D, f"protected_path:{path}")
+        elif any(k in low for k in _D_INDIRECT_KEYWORDS):
+            _raise(EvolutionCategory.D, f"indirect_protected_keyword:{path}")
+        elif indirect_d:
+            _raise(EvolutionCategory.D, f"indirect_dependency_impact:{path}->{sorted(dependents)}")
         elif any(path.startswith(p) for p in _C_PREFIXES):
             _raise(EvolutionCategory.C, f"robotics_functional:{path}")
         elif any(path.startswith(p) for p in _B_PREFIXES):
@@ -117,7 +161,6 @@ def classify_change(
         elif any(path.startswith(p) for p in _A_PREFIXES):
             _raise(EvolutionCategory.A, f"cognitive_docs:{path}")
         else:
-            # Incertitude -> catégorie la plus restrictive (D)
             _raise(EvolutionCategory.D, f"unclassified_path_default_D:{path}")
 
     if affects_physical_actions and computed < EvolutionCategory.C:

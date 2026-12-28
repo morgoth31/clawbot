@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 import math
-from typing import Sequence
+from typing import Optional, Sequence
 
 AUTHORIZED_ARM_SOURCES = frozenset({"arm_controller", "skill_server"})
 SERVO_ID_MIN = 1
@@ -69,6 +69,8 @@ class ArmGuard:
         return ArmDecision(True, "OK")
 
     @staticmethod
-    def gripper_safe_action(carrying_object: bool) -> GripperSafeMode:
-        """S1-03 : bras et pince traités séparément ; ne pas lâcher un objet sans évaluation."""
-        return GripperSafeMode.HOLD_GRIP if carrying_object else GripperSafeMode.OPEN_IDLE
+    def gripper_safe_action(carrying_object: Optional[bool]) -> GripperSafeMode:
+        """S1-03 : bras et pince traités séparément ; charge inconnue (None) -> HOLD_GRIP conservateur."""
+        if carrying_object is False:
+            return GripperSafeMode.OPEN_IDLE
+        return GripperSafeMode.HOLD_GRIP

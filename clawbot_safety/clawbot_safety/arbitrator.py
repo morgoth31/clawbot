@@ -1,19 +1,14 @@
-"""Arbitre réflexe du Système 1 : propriétaire unique de la sortie actionneurs.
+"""Arbitre réflexe S1 intégré — autorité unique câblée sur safety_core + proprioception (CB-040).
 
-20 Hz, aucune allocation en boucle, aucune planification. Il reçoit des entrées
-nommées (`/cmd_vel/teleop`, `/cmd_vel/nav`, `/cmd_vel/skill`, `/cmd_vel` en
-héritage), retient la plus prioritaire non expirée, applique les garde-fous de
-`decide()` et publie la consigne réellement exécutable sur `/cmd_vel_safe`.
-Le driver n'écoute plus que ce topic : un seul écrivain par actionneur.
-
-Un arrêt d'urgence (`/safety/estop`) annule la sortie et reste verrouillé ; il ne
-se lève que par `/safety/reset_estop`, et seulement si le signal est retombé.
+Traçabilité : S1-01, S1-02, S1-05, S1-07, S1-08, S1-09, INV-03, INV-04, INV-05, INV-07.
+Élimine toute autorité de sécurité concurrente : `SafetyAuthority`, `ImuAttitudeEstimator`,
+`evaluate_front_scan`, `evaluate_battery` et `ArmProprioception` pilotent directement `/cmd_vel_safe`.
 """
 import json
 import math
 import sys
 import time
-from time import perf_counter
+from time import monotonic, perf_counter
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -25,45 +20,24 @@ from sensor_msgs.msg import Imu, LaserScan
 from std_msgs.msg import Bool, Float32, Int32MultiArray, String
 from std_srvs.srv import Trigger
 
-from .thresholds import STALE_S, battery_state, is_stale, obstacle_stop, tilt_state
+from .arm_proprioception import ArmProprioception
+from .base_proprioception import (
+    ImuAttitudeEstimator,
+    QualityStatus,
+    evaluate_battery,
+    evaluate_front_scan,
+)
+from .safety_core import GlobalState, SafetyAuthority, StopKind
+from .thresholds import STALE_S
 
-CMD_TIMEOUT_S = 0.5   # au-delà, la dernière commande est périmée et remise à zéro
-
-# Table §4 du référentiel : (nom, topic, priorité, expiration).
+CMD_TIMEOUT_S = 0.5
 ENTREES_PAR_DEFAUT = (
     ("teleop", "/cmd_vel/teleop", 100, 0.5),
     ("nav", "/cmd_vel/nav", 50, 0.5),
     ("skill", "/cmd_vel/skill", 40, 0.5),
-    ("legacy", "/cmd_vel", 10, 0.5),
 )
-
 FENETRE_MESURE_S = 10.0
 GARDE_CALLBACK_MS = 20.0
-
-
-def _rpy(q):
-    sinr = 2.0000000 * (q.w * q.x + q.y * q.z)
-    cosr = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
-    roll = math.degrees(math.atan2(sinr, cosr))
-    sinp = max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x)))
-    return roll, math.degrees(math.asin(sinp))
-
-
-def decide(cmd, front_m, roll, pitch, servo2, samples, age_scan, age_imu):
-    """Décision pure : l'état de sécurité et la consigne à publier."""
-    moving = any(abs(v) > 1e-6 for v in (cmd[0], cmd[1], cmd[2]))
-    if is_stale(age_scan) or is_stale(age_imu):
-        return "SENSOR_STALE", (0.0, 0.0, 0.0)
-    if obstacle_stop(front_m, moving):
-        return "STOP", (0.0, 0.0, 0.0)
-    etat = tilt_state(roll, pitch, servo2)
-    if etat != "ok":
-        # HOLD, DROP_TORQUE ou FREEZE : l'aval doit pouvoir distinguer « maintenir » de
-        # « couper le couple », ce ne sont pas les mêmes gestes sur le bras.
-        return etat.upper(), (0.0, 0.0, 0.0)
-    if battery_state(samples, time.time()) == "low":
-        return "BATTERY_LOW", (0.0, 0.0, 0.0)
-    return "OK", cmd
 
 
 def _lecture_seule():
@@ -71,25 +45,34 @@ def _lecture_seule():
 
 
 class Arbitrator(Node):
+    """Nœud ROS 2 autorité unique de la base, câblé sur SafetyAuthority (BOOT_INHIBITED au démarrage)."""
+
     def __init__(self, context=None):
         super().__init__("safety_arbitrator", context=context)
         self._declarer_parametres()
 
-        self.cmd = (0.0, 0.0, 0.0)
-        self.front = float("nan")
-        self.roll = 0.0
-        self.pitch = 0.0
-        self.servo2 = 96.0
-        self.samples = []
-        self.age_scan = 99.0
-        self.age_imu = 99.0
-        self.derniere_sortie = (0.0, 0.0, 0.0)
-        self.etat = {"state": "OK", "source": None, "estop_latched": False,
-                     "max_callback_ms": 0.0}
-        self._durees = []          # (instant, ms) sur la fenêtre glissante
+        stale_s = float(self.get_parameter("stale_s").value)
+        cmd_timeout_s = float(self.get_parameter("cmd_timeout_s").value)
 
-        self._estop_latche = False
-        self._estop_dernier = False
+        self.authority = SafetyAuthority(cmd_timeout_s=cmd_timeout_s, stale_s=stale_s)
+        self.imu_est = ImuAttitudeEstimator(max_age_s=stale_s)
+        self.arm_prop = ArmProprioception(max_age_s=1.5)
+
+        self._last_scan_ranges = []
+        self._last_scan_mono = None
+        self._last_volt_v = None
+        self._last_volt_mono = None
+        self._last_imu = None
+        self._estop_hw_active = False
+        self._durees = []
+        self.derniere_sortie = (0.0, 0.0, 0.0)
+        self.etat = {
+            "state": GlobalState.BOOT_INHIBITED.value,
+            "source": None,
+            "estop_latched": False,
+            "reason": "BOOT_INHIBITED",
+            "max_callback_ms": 0.0,
+        }
 
         self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
         self.pub_hold = self.create_publisher(Bool, "/safety/hold", 10)
@@ -97,23 +80,24 @@ class Arbitrator(Node):
 
         for nom, entree in self._entrees.items():
             qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-            self.create_subscription(Twist, entree["topic"],
-                                     lambda msg, n=nom: self._on_input(n, msg), qos)
+            self.create_subscription(
+                Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
+            )
 
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, "/voltage", self.on_volt, 10)
         self.create_subscription(Imu, "/imu/data_raw", self.on_imu, 20)
         self.create_subscription(Int32MultiArray, "/arm/servo_angles", self.on_arm, 10)
 
-        qos_estop = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                               durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        qos_estop = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         self.create_subscription(Bool, "/safety/estop", self._on_estop, qos_estop)
         self.create_service(Trigger, "/safety/reset_estop", self._sur_reset_estop)
 
-        self.last_scan = self.last_imu = 0.0
         self.create_timer(1.0 / float(self.get_parameter("publish_rate_hz").value), self.tick)
-
-    # ── configuration ────────────────────────────────────────────────────────
 
     def _declarer_parametres(self):
         d = _lecture_seule()
@@ -121,181 +105,152 @@ class Arbitrator(Node):
         self.declare_parameter("stale_s", STALE_S, d)
         self.declare_parameter("cmd_timeout_s", CMD_TIMEOUT_S, d)
         self.declare_parameter("inputs.names", [n for n, *_ in ENTREES_PAR_DEFAUT], d)
+        self._entrees = {}
         for nom, topic, priorite, timeout in ENTREES_PAR_DEFAUT:
             self.declare_parameter(f"inputs.{nom}.topic", topic, d)
             self.declare_parameter(f"inputs.{nom}.priority", priorite, d)
             self.declare_parameter(f"inputs.{nom}.timeout_s", timeout, d)
-        # le YAML peut décrire d'autres entrées que les quatre par défaut
-        for nom in self.get_parameter("inputs.names").value:
-            if nom in [n for n, *_ in ENTREES_PAR_DEFAUT]:
-                continue
-            self.declare_parameter(f"inputs.{nom}.topic", f"/cmd_vel/{nom}", d)
-            self.declare_parameter(f"inputs.{nom}.priority", 1, d)
-            self.declare_parameter(f"inputs.{nom}.timeout_s", CMD_TIMEOUT_S, d)
+            self._entrees[nom] = {"topic": topic, "priority": priorite, "timeout_s": timeout}
 
-        self._entrees = {}
-        for nom in self.get_parameter("inputs.names").value:
-            self._entrees[nom] = {
-                "topic": self.get_parameter(f"inputs.{nom}.topic").value,
-                "priority": int(self.get_parameter(f"inputs.{nom}.priority").value),
-                "timeout_s": float(self.get_parameter(f"inputs.{nom}.timeout_s").value),
-                "twist": None,
-                "stamp": 0.0,
-                "count": 0,
-            }
+    def _now_mono(self) -> float:
+        return monotonic()
 
-    # ── horloge et mesure ────────────────────────────────────────────────────
-
-    def _now(self):
-        """Horloge du nœud, en secondes : simulable dans les tests."""
-        return self.get_clock().now().nanoseconds / 1e9
-
-    def _noter_duree(self, debut):
+    def _noter_duree(self, debut: float) -> None:
         duree_ms = (perf_counter() - debut) * 1000.0
-        maintenant = self._now()
-        self._durees.append((maintenant, duree_ms))
-        while self._durees and maintenant - self._durees[0][0] > FENETRE_MESURE_S:
+        now = self._now_mono()
+        self._durees.append((now, duree_ms))
+        while self._durees and now - self._durees[0][0] > FENETRE_MESURE_S:
             self._durees.pop(0)
-        if duree_ms > GARDE_CALLBACK_MS:
-            self.get_logger().warn(
-                f"callback de {duree_ms:.1f} ms (> {GARDE_CALLBACK_MS:.0f} ms)")
 
-    def max_callback_ms(self):
+    def max_callback_ms(self) -> float:
         return round(max((d for _, d in self._durees), default=0.0), 3)
 
-    # ── entrées nommées ──────────────────────────────────────────────────────
-
-    def _on_input(self, nom, msg):
+    def _on_input(self, nom: str, msg: Twist) -> None:
         debut = perf_counter()
-        entree = self._entrees[nom]
-        entree["twist"] = (msg.linear.x, msg.linear.y, msg.angular.z)
-        entree["stamp"] = self._now()
-        entree["count"] += 1
+        cmd = (msg.linear.x, msg.linear.y, msg.angular.z)
+        moving = any(abs(v) > 1e-6 for v in cmd)
+        self.authority.submit_input(nom, cmd, now_mono=self._now_mono(), deadman=(nom == "teleop" and moving))
         self._noter_duree(debut)
 
-    def entree_retenue(self, maintenant=None):
-        """Nom de l'entrée la plus prioritaire encore fraîche, ou None."""
-        maintenant = self._now() if maintenant is None else maintenant
-        choix = None
-        for nom, entree in self._entrees.items():
-            if entree["twist"] is None:
-                continue
-            if maintenant - entree["stamp"] > entree["timeout_s"]:
-                continue
-            if choix is None or entree["priority"] > self._entrees[choix]["priority"]:
-                choix = nom
-        return choix
-
-    # ── arrêt d'urgence ──────────────────────────────────────────────────────
-
-    def _on_estop(self, msg):
+    def _on_estop(self, msg: Bool) -> None:
         debut = perf_counter()
-        self._estop_dernier = bool(msg.data)
-        if self._estop_dernier and not self._estop_latche:
-            self._estop_latche = True
-            self.get_logger().warn("e-stop recu : sortie annulee, verrou pose")
+        self._estop_hw_active = bool(msg.data)
+        if self._estop_hw_active:
+            self.authority.request_stop(StopKind.SAFETY_LOCK, source="topic_estop", reason="estop_signal")
         self._noter_duree(debut)
 
     def _sur_reset_estop(self, _requete, reponse):
-        if not self._estop_latche:
-            reponse.success = False
-            reponse.message = "aucun verrou actif"
-        elif self._estop_dernier:
-            reponse.success = False
-            reponse.message = "signal d'e-stop encore actif : relacher le bouton d'abord"
-        else:
-            self._estop_latche = False
-            reponse.success = True
-            reponse.message = "verrou leve"
-            self.get_logger().info("e-stop rearme par le tableau de bord")
+        # En production cible : authentification par enclave SROS2 dédiée opérateur T0
+        rep = self.authority.reset_estop(
+            requester="operator_local",
+            hardware_clear=not self._estop_hw_active,
+            sensors_healthy=self._sensors_healthy(self._now_mono()),
+        )
+        reponse.success = rep.accepted
+        reponse.message = rep.reason
         return reponse
 
-    # ── capteurs ─────────────────────────────────────────────────────────────
-
-    def on_scan(self, msg):
+    def on_scan(self, msg: LaserScan) -> None:
         debut = perf_counter()
-        vals = [r for r, a in zip(msg.ranges, [msg.angle_min + msg.angle_increment * i
-                                               for i in range(len(msg.ranges))])
-                if abs(a) < math.radians(20) and msg.range_min < r < msg.range_max]
-        if vals:
-            self.front = min(vals)
-        self.last_scan = self._now()
+        vals = [
+            r
+            for i, r in enumerate(msg.ranges)
+            if abs(msg.angle_min + msg.angle_increment * i) < math.radians(20)
+            and msg.range_min < r < msg.range_max
+        ]
+        self._last_scan_ranges = vals
+        self._last_scan_mono = self._now_mono()
         self._noter_duree(debut)
 
-    def on_volt(self, msg):
+    def on_volt(self, msg: Float32) -> None:
         debut = perf_counter()
-        self.samples.append(float(msg.data))
-        del self.samples[:-100]
+        self._last_volt_v = float(msg.data)
+        self._last_volt_mono = self._now_mono()
         self._noter_duree(debut)
 
-    def on_imu(self, msg):
+    def on_imu(self, msg: Imu) -> None:
         debut = perf_counter()
-        self.roll, self.pitch = _rpy(msg.orientation)
-        self.last_imu = self._now()
+        now = self._now_mono()
+        self._last_imu = {
+            "quat": (msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w),
+            "cov0": float(msg.orientation_covariance[0]) if len(msg.orientation_covariance) > 0 else -1.0,
+            "accel": (msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z),
+            "acq": now,
+            "rx": now,
+        }
         self._noter_duree(debut)
 
-    def on_arm(self, msg):
+    def on_arm(self, msg: Int32MultiArray) -> None:
         debut = perf_counter()
-        if len(msg.data) >= 2 and 0 <= msg.data[1] <= 180:
-            self.servo2 = float(msg.data[1])
+        now = self._now_mono()
+        for idx, raw in enumerate(msg.data[:6], start=1):
+            self.arm_prop.record_measured(idx, float(raw), acquired_mono_s=now, received_mono_s=now)
         self._noter_duree(debut)
 
-    # ── boucle ───────────────────────────────────────────────────────────────
+    def _sensors_healthy(self, now: float) -> bool:
+        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_mono, now)
+        batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
+        return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
 
-    def tick(self):
+    def tick(self) -> None:
         debut = perf_counter()
-        if not getattr(self, "_log_premier", False):
-            self._log_premier = True
-            self.get_logger().info("premier tick de l'arbitre")
-        maintenant = self._now()
-        self.age_scan = maintenant - self.last_scan if self.last_scan else 99.0
-        self.age_imu = maintenant - self.last_imu if self.last_imu else 99.0
+        now = self._now_mono()
 
-        # seuil de péremption configurable, sans toucher à decide()
-        seuil = float(self.get_parameter("stale_s").value)
-        age_scan = float("inf") if self.age_scan > seuil else self.age_scan
-        age_imu = float("inf") if self.age_imu > seuil else self.age_imu
+        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_mono, now)
+        batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
+        arm_ok, _ = self.arm_prop.is_in_transport_envelope(now)
+        s2 = self.arm_prop.get_servo_state(2, now)
+        servo2_deg = s2.value_deg if s2.value_deg is not None else -1.0
 
-        source = self.entree_retenue(maintenant)
-        self.cmd = self._entrees[source]["twist"] if source else (0.0, 0.0, 0.0)
+        if self._last_imu is not None:
+            att = self.imu_est.evaluate(
+                self._last_imu["quat"],
+                self._last_imu["cov0"],
+                self._last_imu["accel"],
+                self._last_imu["acq"],
+                self._last_imu["rx"],
+                now,
+            )
+            roll = att.roll_deg if att.roll_deg is not None else float("nan")
+            pitch = att.pitch_deg if att.pitch_deg is not None else float("nan")
+            age_imu = att.acquisition_age_s if att.acquisition_age_s is not None else 99.0
+        else:
+            roll, pitch, age_imu = float("nan"), float("nan"), 99.0
 
-        etat, (vx, vy, wz) = decide(self.cmd, self.front, self.roll, self.pitch,
-                                    self.servo2, self.samples, age_scan, age_imu)
-        if self._estop_latche:
-            etat, (vx, vy, wz) = "ESTOP_LATCHED", (0.0, 0.0, 0.0)
+        dec = self.authority.step(
+            now_mono=now,
+            front_m=scan.front_m if scan.front_m is not None else float("nan"),
+            roll=roll,
+            pitch=pitch,
+            servo2=servo2_deg,
+            voltage_v=batt.voltage_v if batt.voltage_v is not None else float("nan"),
+            age_scan_s=scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0,
+            age_imu_s=age_imu,
+            age_voltage_s=batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0,
+            arm_at_rest=arm_ok,
+        )
 
         out = Twist()
-        out.linear.x, out.linear.y, out.angular.z = vx, vy, wz
+        out.linear.x, out.linear.y, out.angular.z = dec.cmd
         self.pub_safe.publish(out)
-        self.pub_hold.publish(Bool(data=etat != "OK"))
-        self.derniere_sortie = (vx, vy, wz)
-
+        self.pub_hold.publish(Bool(data=(dec.reason != "OK")))
+        self.derniere_sortie = dec.cmd
         self._noter_duree(debut)
+
         self.etat = {
-            "state": etat,
-            "source": source,
-            "estop_latched": self._estop_latche,
+            "state": dec.state.value,
+            "source": dec.source,
+            "estop_latched": dec.estop_latched,
+            "reason": dec.reason,
             "max_callback_ms": self.max_callback_ms(),
         }
         self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))
 
-        self._n = getattr(self, "_n", 0) + 1
-        if self._n % 100 == 0:
-            self.get_logger().info(
-                f"tick {self._n} etat={etat} source={source} cmd={vx:.3f}")
-
-    def on_shutdown(self):
-        """Laisse trois consignes nulles derrière soi.
-
-        Le pilote n'a aucun arrêt sur silence (P01-M04) : le MCU garde la
-        dernière trame reçue. Un contexte rclpy déjà fermé fait échouer
-        `publish` ; on le journalise sans propager, l'arrêt doit aboutir.
-        """
+    def on_shutdown(self) -> None:
         for _ in range(3):
             try:
                 self.pub_safe.publish(Twist())
-            except Exception as exc:  # contexte invalidé par SIGINT/SIGTERM
-                self.get_logger().warn(f"consigne nulle non publiee : {exc}")
+            except Exception:
                 return
             time.sleep(0.02)
 
@@ -303,7 +258,6 @@ class Arbitrator(Node):
 def main():
     rclpy.init(args=sys.argv[1:])
     node = Arbitrator()
-    node.get_logger().info("arbitre pret, entree dans spin")
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
@@ -311,5 +265,5 @@ def main():
     finally:
         node.on_shutdown()
         node.destroy_node()
-        rclpy.try_shutdown()   # SIGINT a déjà pu fermer le contexte
+        rclpy.try_shutdown()
     return 0

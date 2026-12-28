@@ -40,5 +40,6 @@ arm_trajectory_server:
     # donc impossible de savoir où il est — le commander risquerait un saut.
     passive_joints: []
 
-    servo_topic: /servo_ctrl
+    # CB-040 (S1-03 / INV-02) : les requetes bras passent obligatoirement par arm_guard_node
+    servo_topic: /arm/servo_cmd_req
     joint_states_topic: /arm/joint_states
