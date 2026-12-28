@@ -23,11 +23,11 @@ from sensor_msgs.msg import Imu,MagneticField
 from nav_msgs.msg import Odometry
 import time as _time
 try:
-    from .cmd_scaling import RAMP_STEP, feedback, kick_boost, ramp_cmd, scale_cmd_vel
+    from .cmd_scaling import MAX_ANGULAR, MAX_LINEAR, RAMP_STEP, feedback, kick_boost, ramp_cmd, scale_cmd_vel
     from .imu_covariances import (
         covariance_accel, covariance_gyro, covariance_orientation)
 except ImportError:  # exécution directe du fichier
-    from cmd_scaling import RAMP_STEP, feedback, kick_boost, ramp_cmd, scale_cmd_vel
+    from cmd_scaling import MAX_ANGULAR, MAX_LINEAR, RAMP_STEP, feedback, kick_boost, ramp_cmd, scale_cmd_vel
 from rclpy.clock import Clock
 from rclpy.executors import ExternalShutdownException
 from rcl_interfaces.msg import ParameterDescriptor
@@ -107,13 +107,13 @@ class yahboomcar_driver(Node):
         self.declare_parameter('Prefix', "")
         self.Prefix = self.get_parameter('Prefix').get_parameter_value().string_value
         print (self.Prefix)
-        self.declare_parameter('xlinear_limit', 1.0)
+        self.declare_parameter('xlinear_limit', MAX_LINEAR)
         self.xlinear_limit = self.get_parameter('xlinear_limit').get_parameter_value().double_value
         print (self.xlinear_limit)
-        self.declare_parameter('ylinear_limit', 1.0)
+        self.declare_parameter('ylinear_limit', MAX_LINEAR)
         self.ylinear_limit = self.get_parameter('ylinear_limit').get_parameter_value().double_value
         print (self.ylinear_limit)
-        self.declare_parameter('angular_limit', 5.0)
+        self.declare_parameter('angular_limit', MAX_ANGULAR)
         # Cadence de publication. Le timer valait 0,1 s en dur. Mesure du 2026-11-23 : le
         # MCU rafraichit vers 25 Hz (a 50 Hz demandes, 82 % des messages repetent la valeur
         # precedente ; a 25 Hz, 12 % seulement). Mais la cadence elevee n'a pas ete validee
@@ -131,7 +131,8 @@ class yahboomcar_driver(Node):
         self.sub_cmd_vel = self.create_subscription(Twist,"cmd_vel_safe",self.cmd_vel_callback,1, callback_group=self.groupe_commande)
         self.sub_RGBLight = self.create_subscription(Int32,"RGBLight",self.RGBLightcallback,100)
         self.sub_BUzzer = self.create_subscription(Bool,"Buzzer",self.Buzzercallback,100)
-        self.sub_Servo = self.create_subscription(Int32MultiArray,"servo_ctrl",self.Servocallback,10)
+        # CB-020 / CB-022 (F03 / S1-03) : aucun abonnement direct a /servo_ctrl ; seul /arm/servo_cmd_safe est admis.
+        self.sub_Servo = self.create_subscription(Int32MultiArray, "/arm/servo_cmd_safe", self.Servocallback, 10)
 
         #create publisher
         self.EdiPublisher = self.create_publisher(Float32,"edition",100)

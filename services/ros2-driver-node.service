@@ -1,7 +1,7 @@
 [Unit]
 Description=Clawbot ROS2 Driver Node (clawbot_base_driver — cmd_vel_safe → serial)
-After=network.target ros2-hardware-service.service
-Requires=ros2-hardware-service.service
+After=network.target
+# CB-020 (F15 / DIA-05) : dependance au service legacy hardware-service retiree
 StartLimitIntervalSec=60
 StartLimitBurst=5
 

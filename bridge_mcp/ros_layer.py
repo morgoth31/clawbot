@@ -270,16 +270,27 @@ class RosLayer:
         return reponse
 
     def safety_stop(self) -> dict:
-        """Vitesse nulle publiée sur /cmd_vel ; l'arrêt physique reste requis pour le bras."""
-        published = 0
-        for _ in range(3):
-            self._run(["ros2", "topic", "pub", "--once", "/cmd_vel",
-                       "geometry_msgs/msg/Twist",
-                       "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"])
-            published += 1
-        return {"cmd_vel_zero_published": published,
-                "arm_note": "aucun arrêt matériel du bras : couper l'alimentation si nécessaire",
-                "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+        """Demande de verrouillage d'arrêt vers l'autorité unique `/safety/estop` (F02 / S1-02).
+
+        Ne publie plus sur `/cmd_vel` (priorité 10 dominée par la téléopération) et ne
+        revendique aucun arrêt physique vérifié sans confirmation de S1/S0.
+        """
+        output = self._run([
+            "ros2", "topic", "pub", "--once",
+            "--qos-durability", "transient_local",
+            "--qos-reliability", "reliable",
+            "/safety/estop",
+            "std_msgs/msg/Bool",
+            "{data: true}",
+        ])
+        return {
+            "estop_requested": True,
+            "topic": "/safety/estop",
+            "verified_physical_stop": False,
+            "result": output.strip()[-200:],
+            "arm_note": "verrou logiciel S1 demandé ; arrêt physique S0 indépendant requis si urgence matérielle",
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        }
 
     def goal_send(self, action: str, goal: dict, timeout_s: float | None = None) -> dict:
         """Envoie un objectif FollowJointTrajectory borné à un contrôleur du bras."""
