@@ -7,5 +7,10 @@ setup(
         ("share/clawbot_safety", ["package.xml"]),
         ("share/clawbot_safety/config", ["config/arbitrator.yaml"]),
     ],
-    entry_points={"console_scripts": ["arbitrator = clawbot_safety.arbitrator:main"]},
+    entry_points={
+        "console_scripts": [
+            "arbitrator = clawbot_safety.arbitrator:main",
+            "arm_guard = clawbot_safety.arm_guard_node:main",
+        ]
+    },
 )

@@ -1,11 +1,17 @@
-"""Arbitre réflexe S1 intégré — autorité unique câblée sur safety_core + proprioception (CB-040).
+"""Arbitre réflexe S1 intégré — Revue corrective CB-040 (14 points traités).
 
-Traçabilité : S1-01, S1-02, S1-05, S1-07, S1-08, S1-09, INV-03, INV-04, INV-05, INV-07.
-Élimine toute autorité de sécurité concurrente : `SafetyAuthority`, `ImuAttitudeEstimator`,
-`evaluate_front_scan`, `evaluate_battery` et `ArmProprioception` pilotent directement `/cmd_vel_safe`.
+Traçabilité : S1-01..09, INV-03..07.
+Correctifs clés :
+  - Services ROS 2 complets : /safety/complete_pbit, /safety/arm_manual, /safety/arm_autonomous,
+    /safety/disarm, /safety/reset_estop.
+  - Authentification opérateur fail-closed par jeton lu depuis `operator_token_file` (refus si absent).
+  - Homme-mort explicite via `/teleop/deadman` (std_msgs/Bool), jamais déduit de /cmd_vel/teleop.
+  - Distinction horodatage d'acquisition (header.stamp) vs réception (clock.now) + horloge monotone.
+  - QoS cohérents (`TRANSIENT_LOCAL` + `RELIABLE` sur `/safety/estop` et `/safety/state`).
 """
 import json
 import math
+import pathlib
 import sys
 import time
 from time import monotonic, perf_counter
@@ -37,15 +43,22 @@ ENTREES_PAR_DEFAUT = (
     ("skill", "/cmd_vel/skill", 40, 0.5),
 )
 FENETRE_MESURE_S = 10.0
-GARDE_CALLBACK_MS = 20.0
 
 
 def _lecture_seule():
     return ParameterDescriptor(read_only=True)
 
 
+def _qos_latched() -> QoSProfile:
+    return QoSProfile(
+        depth=1,
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    )
+
+
 class Arbitrator(Node):
-    """Nœud ROS 2 autorité unique de la base, câblé sur SafetyAuthority (BOOT_INHIBITED au démarrage)."""
+    """Autorité unique S1 de la base, câblée sur SafetyAuthority (BOOT_INHIBITED au démarrage)."""
 
     def __init__(self, context=None):
         super().__init__("safety_arbitrator", context=context)
@@ -53,13 +66,22 @@ class Arbitrator(Node):
 
         stale_s = float(self.get_parameter("stale_s").value)
         cmd_timeout_s = float(self.get_parameter("cmd_timeout_s").value)
+        token_file = str(self.get_parameter("operator_token_file").value)
+        expected_token = self._load_operator_token(token_file)
 
-        self.authority = SafetyAuthority(cmd_timeout_s=cmd_timeout_s, stale_s=stale_s)
+        # Fail-closed : si aucun jeton opérateur n'est configuré, sentinelle impossible refusant tout réarmement
+        self._operator_auth_configured = expected_token is not None
+        self.authority = SafetyAuthority(
+            cmd_timeout_s=cmd_timeout_s,
+            stale_s=stale_s,
+            operator_token=expected_token if expected_token is not None else "__UNCONFIGURED_FAIL_CLOSED__",
+            allow_holonomic_unqualified=False,
+        )
         self.imu_est = ImuAttitudeEstimator(max_age_s=stale_s)
         self.arm_prop = ArmProprioception(max_age_s=1.5)
 
         self._last_scan_ranges = []
-        self._last_scan_mono = None
+        self._last_scan_acq_mono = None
         self._last_volt_v = None
         self._last_volt_mono = None
         self._last_imu = None
@@ -70,13 +92,14 @@ class Arbitrator(Node):
             "state": GlobalState.BOOT_INHIBITED.value,
             "source": None,
             "estop_latched": False,
+            "base_speed_zero": True,
             "reason": "BOOT_INHIBITED",
             "max_callback_ms": 0.0,
         }
 
         self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
-        self.pub_hold = self.create_publisher(Bool, "/safety/hold", 10)
-        self.pub_state = self.create_publisher(String, "/safety/state", 10)
+        self.pub_hold = self.create_publisher(Bool, "/safety/hold", _qos_latched())
+        self.pub_state = self.create_publisher(String, "/safety/state", _qos_latched())
 
         for nom, entree in self._entrees.items():
             qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
@@ -84,17 +107,18 @@ class Arbitrator(Node):
                 Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
             )
 
+        self.create_subscription(Bool, "/teleop/deadman", self._on_deadman, 10)
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, "/voltage", self.on_volt, 10)
         self.create_subscription(Imu, "/imu/data_raw", self.on_imu, 20)
         self.create_subscription(Int32MultiArray, "/arm/servo_angles", self.on_arm, 10)
+        self.create_subscription(Bool, "/safety/estop", self._on_estop, _qos_latched())
 
-        qos_estop = QoSProfile(
-            depth=1,
-            reliability=ReliabilityPolicy.RELIABLE,
-            durability=DurabilityPolicy.TRANSIENT_LOCAL,
-        )
-        self.create_subscription(Bool, "/safety/estop", self._on_estop, qos_estop)
+        # Services explicites de cycle de vie sûreté (transitions PBIT / READY / ARM / DISARM / RESET)
+        self.create_service(Trigger, "/safety/complete_pbit", self._sur_complete_pbit)
+        self.create_service(Trigger, "/safety/arm_manual", self._sur_arm_manual)
+        self.create_service(Trigger, "/safety/arm_autonomous", self._sur_arm_autonomous)
+        self.create_service(Trigger, "/safety/disarm", self._sur_disarm)
         self.create_service(Trigger, "/safety/reset_estop", self._sur_reset_estop)
 
         self.create_timer(1.0 / float(self.get_parameter("publish_rate_hz").value), self.tick)
@@ -104,6 +128,7 @@ class Arbitrator(Node):
         self.declare_parameter("publish_rate_hz", 20.0, d)
         self.declare_parameter("stale_s", STALE_S, d)
         self.declare_parameter("cmd_timeout_s", CMD_TIMEOUT_S, d)
+        self.declare_parameter("operator_token_file", "", d)
         self.declare_parameter("inputs.names", [n for n, *_ in ENTREES_PAR_DEFAUT], d)
         self._entrees = {}
         for nom, topic, priorite, timeout in ENTREES_PAR_DEFAUT:
@@ -112,8 +137,25 @@ class Arbitrator(Node):
             self.declare_parameter(f"inputs.{nom}.timeout_s", timeout, d)
             self._entrees[nom] = {"topic": topic, "priority": priorite, "timeout_s": timeout}
 
+    @staticmethod
+    def _load_operator_token(path_str: str):
+        if not path_str:
+            return None
+        p = pathlib.Path(path_str)
+        if not p.is_file():
+            return None
+        tok = p.read_text(encoding="utf-8").strip()
+        return tok if len(tok) >= 16 else None
+
     def _now_mono(self) -> float:
         return monotonic()
+
+    def _estimate_rx_delay(self, header_stamp) -> float:
+        stamp_ns = int(header_stamp.sec) * 1_000_000_000 + int(header_stamp.nanosec)
+        if stamp_ns <= 0:
+            return 0.0
+        now_ns = self.get_clock().now().nanoseconds
+        return (now_ns - stamp_ns) / 1e9
 
     def _noter_duree(self, debut: float) -> None:
         duree_ms = (perf_counter() - debut) * 1000.0
@@ -125,11 +167,13 @@ class Arbitrator(Node):
     def max_callback_ms(self) -> float:
         return round(max((d for _, d in self._durees), default=0.0), 3)
 
+    def _on_deadman(self, msg: Bool) -> None:
+        self.authority.update_deadman(bool(msg.data), self._now_mono())
+
     def _on_input(self, nom: str, msg: Twist) -> None:
         debut = perf_counter()
         cmd = (msg.linear.x, msg.linear.y, msg.angular.z)
-        moving = any(abs(v) > 1e-6 for v in cmd)
-        self.authority.submit_input(nom, cmd, now_mono=self._now_mono(), deadman=(nom == "teleop" and moving))
+        self.authority.submit_input(nom, cmd, now_mono=self._now_mono())
         self._noter_duree(debut)
 
     def _on_estop(self, msg: Bool) -> None:
@@ -139,19 +183,44 @@ class Arbitrator(Node):
             self.authority.request_stop(StopKind.SAFETY_LOCK, source="topic_estop", reason="estop_signal")
         self._noter_duree(debut)
 
-    def _sur_reset_estop(self, _requete, reponse):
-        # En production cible : authentification par enclave SROS2 dédiée opérateur T0
+    def _sur_complete_pbit(self, _req, resp):
+        healthy = self._sensors_healthy(self._now_mono())
+        rep = self.authority.complete_pbit(passed=healthy, reason="" if healthy else "pbit_capteurs_non_sains")
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_arm_manual(self, _req, resp):
+        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        rep = self.authority.arm_operator(requester="operator_t0", mode="manual", auth_token=tok)
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_arm_autonomous(self, _req, resp):
+        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        rep = self.authority.arm_operator(requester="operator_t0", mode="autonomous", auth_token=tok)
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_disarm(self, _req, resp):
+        rep = self.authority.disarm(source="service_disarm")
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_reset_estop(self, _req, resp):
+        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
         rep = self.authority.reset_estop(
-            requester="operator_local",
+            requester="operator_t0",
             hardware_clear=not self._estop_hw_active,
             sensors_healthy=self._sensors_healthy(self._now_mono()),
+            auth_token=tok,
         )
-        reponse.success = rep.accepted
-        reponse.message = rep.reason
-        return reponse
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
 
     def on_scan(self, msg: LaserScan) -> None:
         debut = perf_counter()
+        now = self._now_mono()
+        rx_delay = self._estimate_rx_delay(msg.header.stamp)
         vals = [
             r
             for i, r in enumerate(msg.ranges)
@@ -159,7 +228,7 @@ class Arbitrator(Node):
             and msg.range_min < r < msg.range_max
         ]
         self._last_scan_ranges = vals
-        self._last_scan_mono = self._now_mono()
+        self._last_scan_acq_mono = now - max(0.0, rx_delay)
         self._noter_duree(debut)
 
     def on_volt(self, msg: Float32) -> None:
@@ -171,11 +240,12 @@ class Arbitrator(Node):
     def on_imu(self, msg: Imu) -> None:
         debut = perf_counter()
         now = self._now_mono()
+        rx_delay = self._estimate_rx_delay(msg.header.stamp)
         self._last_imu = {
             "quat": (msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w),
             "cov0": float(msg.orientation_covariance[0]) if len(msg.orientation_covariance) > 0 else -1.0,
             "accel": (msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z),
-            "acq": now,
+            "acq": now - rx_delay,
             "rx": now,
         }
         self._noter_duree(debut)
@@ -188,7 +258,7 @@ class Arbitrator(Node):
         self._noter_duree(debut)
 
     def _sensors_healthy(self, now: float) -> bool:
-        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_mono, now)
+        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
 
@@ -196,7 +266,7 @@ class Arbitrator(Node):
         debut = perf_counter()
         now = self._now_mono()
 
-        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_mono, now)
+        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         arm_ok, _ = self.arm_prop.is_in_transport_envelope(now)
         s2 = self.arm_prop.get_servo_state(2, now)
@@ -241,6 +311,7 @@ class Arbitrator(Node):
             "state": dec.state.value,
             "source": dec.source,
             "estop_latched": dec.estop_latched,
+            "base_speed_zero": dec.base_speed_zero,
             "reason": dec.reason,
             "max_callback_ms": self.max_callback_ms(),
         }

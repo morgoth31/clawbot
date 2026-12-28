@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Politique SROS2 cible (CB-040 / COG-01 / INV-02) : cloisonnement DDS des enclaves S1 vs S2 -->
+<policy version="0.2.0" xmlns:xi="http://www.w3.org/2001/XInclude">
+  <enclaves>
+    <enclave path="/s1/arbitrator">
+      <profiles>
+        <profile ns="/" node="safety_arbitrator">
+          <topics publish="ALLOW">
+            <topic>/cmd_vel_safe</topic>
+            <topic>/safety/state</topic>
+            <topic>/safety/hold</topic>
+          </topics>
+          <topics subscribe="ALLOW">
+            <topic>/cmd_vel/teleop</topic>
+            <topic>/cmd_vel/nav</topic>
+            <topic>/cmd_vel/skill</topic>
+            <topic>/teleop/deadman</topic>
+            <topic>/scan</topic>
+            <topic>/imu/data_raw</topic>
+            <topic>/voltage</topic>
+            <topic>/arm/servo_angles</topic>
+            <topic>/safety/estop</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>/safety/complete_pbit</service>
+            <service>/safety/arm_manual</service>
+            <service>/safety/arm_autonomous</service>
+            <service>/safety/disarm</service>
+            <service>/safety/reset_estop</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/s1/arm_guard">
+      <profiles>
+        <profile ns="/" node="arm_guard_node">
+          <topics publish="ALLOW"><topic>/arm/servo_cmd_safe</topic></topics>
+          <topics subscribe="ALLOW">
+            <topic>/arm/servo_cmd_req</topic>
+            <topic>/arm/servo_angles</topic>
+            <topic>/safety/state</topic>
+          </topics>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/s2/mcp_gateway">
+      <profiles>
+        <profile ns="/" node="clawbot_mcp_server">
+          <!-- S2 : INTERDIT sur /cmd_vel_safe, /arm/servo_cmd_safe, /safety/reset_estop, /safety/arm_* -->
+          <topics publish="ALLOW"><topic>/safety/estop</topic></topics>
+          <topics subscribe="ALLOW">
+            <topic>/safety/state</topic>
+            <topic>/clawbot/health</topic>
+          </topics>
+        </profile>
+      </profiles>
+    </enclave>
+  </enclaves>
+</policy>

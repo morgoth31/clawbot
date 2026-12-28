@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+import ast
+import pathlib
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 
@@ -177,3 +179,39 @@ def classify_change(
         independent_validation_required=(computed == EvolutionCategory.D),
         downgrade_attempt_blocked=downgrade_blocked,
     )
+
+
+def build_dependency_graph(repo_root: pathlib.Path) -> Dict[str, Set[str]]:
+    """Construit statiquement (AST) la carte `{fichier_cible: {fichiers_dependants}}`.
+
+    Permet de détecter qu'un utilitaire dans `clawbot_common/` ou `scripts/` est importé
+    par un composant critique (`clawbot_safety/`, `clawbot_base_driver/`, etc.).
+    """
+    root = pathlib.Path(repo_root)
+    prune = {".git", "build", "install", "log", "__pycache__", "site"}
+    py_files: Dict[str, str] = {}
+    for p in root.rglob("*.py"):
+        if any(part in prune for part in p.relative_to(root).parts):
+            continue
+        rel = str(p.relative_to(root))
+        stem_key = rel.replace("/", ".").removesuffix(".py")
+        py_files[stem_key] = rel
+
+    dep_graph: Dict[str, Set[str]] = {}
+    for rel in py_files.values():
+        try:
+            tree = ast.parse((root / rel).read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        imported_mods: Set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    imported_mods.add(alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported_mods.add(node.module)
+        for mod in imported_mods:
+            for stem_key, target_rel in py_files.items():
+                if target_rel != rel and (stem_key.endswith(mod) or mod in stem_key):
+                    dep_graph.setdefault(target_rel, set()).add(rel)
+    return dep_graph

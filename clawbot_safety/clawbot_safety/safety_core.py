@@ -1,20 +1,25 @@
-"""Noyau d'autorité de sûreté S1 — logique pure sans dépendance rclpy.
+"""Noyau d'autorité de sûreté S1 — logique pure sans dépendance rclpy (Revue corrective S04 / CB-040).
 
-Traçabilité : S1-01, S1-02, S1-05, S1-08, INV-03, INV-04, INV-05, INV-07, BDD-01.
-Utilise exclusivement une horloge monotone injectée (`now_mono`).
+Traçabilité : S1-01, S1-02, S1-05, S1-06, S1-08, INV-03, INV-04, INV-05, INV-07, BDD-01.
+Correctifs S04 :
+  - Authentification fail-closed par jeton opérateur côté serveur (jamais simple chaîne auto-déclarée).
+  - Homme-mort séparé (`update_deadman`) : jamais déduit d'une vitesse non nulle.
+  - Perte téléop -> `SAFE_IDLE` + purge des commandes autonomes (aucune reprise auto de mission).
+  - Protection omnidirectionnelle conservatrice : marche arrière et translation latérale inhibées
+    par défaut tant que la couverture LiDAR 360° n'est pas qualifiée en T4 (`S1-06`).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import hmac
 import math
 from typing import Dict, Optional, Tuple
 
-from .thresholds import STALE_S, is_stale, obstacle_stop, tilt_state
+from .thresholds import BATTERY_FLOOR, STALE_S, is_stale, obstacle_stop, tilt_state
 
 CMD_ZERO: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 FORBIDDEN_RESET_REQUESTERS = frozenset({"", "hermes", "s2", "mcp", "voice", "teleop", "llm"})
-VOLTAGE_MIN_V = 10.5  # Seuil protecteur minimal provisoire (à qualifier ENE-01)
 
 
 class GlobalState(str, Enum):
@@ -43,6 +48,7 @@ class CommandDecision:
     source: Optional[str]
     estop_latched: bool
     reason: str
+    base_speed_zero: bool = True
 
 
 @dataclass(frozen=True)
@@ -56,14 +62,34 @@ class SafetyAuthority:
 
     PRIORITIES = {"teleop": 100, "nav": 50, "skill": 40}
 
-    def __init__(self, cmd_timeout_s: float = 0.5, stale_s: float = STALE_S) -> None:
+    def __init__(
+        self,
+        cmd_timeout_s: float = 0.5,
+        stale_s: float = STALE_S,
+        operator_token: Optional[str] = None,
+        allow_holonomic_unqualified: bool = False,
+    ) -> None:
         self.cmd_timeout_s = float(cmd_timeout_s)
         self.stale_s = float(stale_s)
+        self._operator_token: Optional[str] = operator_token
+        self.allow_holonomic_unqualified: bool = bool(allow_holonomic_unqualified)
+
         self.global_state: GlobalState = GlobalState.BOOT_INHIBITED
         self.estop_latched: bool = False
         self.latch_reason: str = ""
         self._inputs: Dict[str, dict] = {}
-        self._teleop_active: bool = False
+        self._deadman_held: bool = False
+        self._deadman_stamp: Optional[float] = None
+        self._teleop_was_active: bool = False
+
+    def _authenticate_operator(self, requester: str, auth_token: Optional[str]) -> Tuple[bool, str]:
+        req = (requester or "").strip().lower()
+        if req in FORBIDDEN_RESET_REQUESTERS:
+            return False, f"demandeur interdit: {requester!r}"
+        if self._operator_token is not None:
+            if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
+                return False, "jeton operateur invalide ou absent"
+        return True, "ok"
 
     def complete_pbit(self, passed: bool, reason: str = "") -> AuthorityReply:
         if self.estop_latched:
@@ -77,10 +103,10 @@ class SafetyAuthority:
         self._inputs.clear()
         return AuthorityReply(True, "READY_DISARMED")
 
-    def arm_operator(self, requester: str, mode: str) -> AuthorityReply:
-        req = (requester or "").strip().lower()
-        if req in FORBIDDEN_RESET_REQUESTERS:
-            return AuthorityReply(False, f"demandeur non autorise pour armement: {requester!r}")
+    def arm_operator(self, requester: str, mode: str, auth_token: Optional[str] = None) -> AuthorityReply:
+        ok, msg = self._authenticate_operator(requester, auth_token)
+        if not ok:
+            return AuthorityReply(False, f"armement refuse: {msg}")
         if self.estop_latched or self.global_state in (
             GlobalState.BOOT_INHIBITED,
             GlobalState.FAULT_LATCHED,
@@ -94,12 +120,15 @@ class SafetyAuthority:
         else:
             return AuthorityReply(False, f"mode inconnu: {mode!r}")
         self._inputs.clear()
-        self._teleop_active = False
+        self._teleop_was_active = False
         return AuthorityReply(True, self.global_state.value)
+
+    def disarm(self, source: str = "operator") -> AuthorityReply:
+        return self.request_stop(StopKind.OP_STOP, source=source, reason="disarm")
 
     def request_stop(self, kind: StopKind, source: str, reason: str = "") -> AuthorityReply:
         self._inputs.clear()
-        self._teleop_active = False
+        self._teleop_was_active = False
         if kind in (StopKind.SAFETY_LOCK, StopKind.S0_ESTOP):
             self.estop_latched = True
             self.latch_reason = f"{kind.value}:{source}:{reason or 'unspecified'}"
@@ -111,10 +140,16 @@ class SafetyAuthority:
             return AuthorityReply(True, f"{kind.value}:{source}")
         return AuthorityReply(False, f"type d'arret inconnu: {kind!r}")
 
-    def reset_estop(self, requester: str, hardware_clear: bool, sensors_healthy: bool) -> AuthorityReply:
-        req = (requester or "").strip().lower()
-        if req in FORBIDDEN_RESET_REQUESTERS:
-            return AuthorityReply(False, f"rearmement interdit depuis {requester!r}")
+    def reset_estop(
+        self,
+        requester: str,
+        hardware_clear: bool,
+        sensors_healthy: bool,
+        auth_token: Optional[str] = None,
+    ) -> AuthorityReply:
+        ok, msg = self._authenticate_operator(requester, auth_token)
+        if not ok:
+            return AuthorityReply(False, f"rearmement interdit: {msg}")
         if not self.estop_latched:
             return AuthorityReply(False, "aucun verrou actif")
         if not hardware_clear:
@@ -124,46 +159,68 @@ class SafetyAuthority:
         self.estop_latched = False
         self.latch_reason = ""
         self._inputs.clear()
-        self._teleop_active = False
+        self._teleop_was_active = False
         self.global_state = GlobalState.READY_DISARMED
         return AuthorityReply(True, "READY_DISARMED")
+
+    def update_deadman(self, held: bool, now_mono: float) -> None:
+        """Met à jour l'état explicite de l'homme-mort (séparé de /cmd_vel/teleop)."""
+        self._deadman_held = bool(held)
+        self._deadman_stamp = float(now_mono)
+        if not self._deadman_held and self._teleop_was_active:
+            self._inputs.clear()
+            self._teleop_was_active = False
+            if not self.estop_latched and self.global_state not in (
+                GlobalState.BOOT_INHIBITED,
+                GlobalState.FAULT_LATCHED,
+            ):
+                self.global_state = GlobalState.SAFE_IDLE
+
+    def _deadman_is_fresh_and_held(self, now_mono: float) -> bool:
+        if not self._deadman_held or self._deadman_stamp is None:
+            return False
+        age = now_mono - self._deadman_stamp
+        return 0.0 <= age <= self.cmd_timeout_s
 
     def submit_input(
         self,
         source: str,
         cmd: Tuple[float, float, float],
         now_mono: float,
-        deadman: bool = False,
+        deadman: Optional[bool] = None,
     ) -> None:
         if source not in self.PRIORITIES:
             return
-        if source == "teleop" and not deadman:
-            # Relâchement homme-mort : arrêt immédiat et suspension sans reprise auto de la mission
-            if self._teleop_active or self.global_state in (
-                GlobalState.ARMED_MANUAL,
-                GlobalState.ARMED_AUTONOMOUS,
-            ):
-                self._inputs.clear()
-                self._teleop_active = False
-                if not self.estop_latched and self.global_state != GlobalState.BOOT_INHIBITED:
-                    self.global_state = GlobalState.SAFE_IDLE
+        if source == "teleop" and deadman is not None:
+            self.update_deadman(deadman, now_mono)
+        if source == "teleop" and not self._deadman_is_fresh_and_held(now_mono):
             return
-        if source == "teleop" and deadman:
-            self._teleop_active = True
+        if source == "teleop":
+            self._teleop_was_active = True
         self._inputs[source] = {
             "cmd": tuple(float(v) for v in cmd),
             "stamp": float(now_mono),
-            "deadman": bool(deadman),
         }
 
     def _select_source(self, now_mono: float) -> Tuple[Optional[str], Tuple[float, float, float]]:
+        # Si la téléop était active et l'homme-mort expire -> arrêt sans reprise auto de la mission
+        if self._teleop_was_active and not self._deadman_is_fresh_and_held(now_mono):
+            self._inputs.clear()
+            self._teleop_was_active = False
+            if not self.estop_latched and self.global_state in (
+                GlobalState.ARMED_MANUAL,
+                GlobalState.ARMED_AUTONOMOUS,
+            ):
+                self.global_state = GlobalState.SAFE_IDLE
+            return None, CMD_ZERO
+
         best_src: Optional[str] = None
         best_prio = -1
         for src, data in list(self._inputs.items()):
             age = now_mono - data["stamp"]
             if age < 0.0 or age > self.cmd_timeout_s:
                 continue
-            if src == "teleop" and not data.get("deadman", False):
+            if src == "teleop" and not self._deadman_is_fresh_and_held(now_mono):
                 continue
             if self.global_state == GlobalState.ARMED_MANUAL and src != "teleop":
                 continue
@@ -190,31 +247,40 @@ class SafetyAuthority:
     ) -> CommandDecision:
         if self.estop_latched or self.global_state == GlobalState.FAULT_LATCHED:
             return CommandDecision(
-                GlobalState.FAULT_LATCHED, CMD_ZERO, None, True, f"FAULT_LATCHED:{self.latch_reason}"
+                GlobalState.FAULT_LATCHED, CMD_ZERO, None, True, f"FAULT_LATCHED:{self.latch_reason}", True
             )
         if self.global_state not in (GlobalState.ARMED_MANUAL, GlobalState.ARMED_AUTONOMOUS):
             return CommandDecision(
-                self.global_state, CMD_ZERO, None, False, self.global_state.value
+                self.global_state, CMD_ZERO, None, False, self.global_state.value, True
             )
 
         src, cmd = self._select_source(now_mono)
-        if any(not math.isfinite(v) for v in cmd):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "NON_FINITE_CMD")
+        if self.global_state not in (GlobalState.ARMED_MANUAL, GlobalState.ARMED_AUTONOMOUS):
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, self.global_state.value, True)
 
+        if any(not math.isfinite(v) for v in cmd):
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "NON_FINITE_CMD", True)
+
+        vx, vy, wz = cmd
         moving = any(abs(v) > 1e-6 for v in cmd)
+
+        # S1-06 : mobilité omnidirectionnelle non couverte (arrière/latéral) inhibée tant que non qualifiée
+        if not self.allow_holonomic_unqualified and (vx < -1e-6 or abs(vy) > 1e-6):
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "HOLONOMIC_UNQUALIFIED_DIR", True)
+
         if (
             is_stale(age_scan_s, self.stale_s)
             or is_stale(age_imu_s, self.stale_s)
             or is_stale(age_voltage_s, self.stale_s)
         ):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "SENSOR_STALE")
-        if not math.isfinite(voltage_v) or voltage_v < VOLTAGE_MIN_V:
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "BATTERY_LOW")
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "SENSOR_STALE", True)
+        if not math.isfinite(voltage_v) or voltage_v < BATTERY_FLOOR:
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "BATTERY_LOW", True)
         if not arm_at_rest and moving:
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "ARM_NOT_AT_REST")
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "ARM_NOT_AT_REST", True)
         if obstacle_stop(front_m, moving):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "OBSTACLE_STOP")
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, "OBSTACLE_STOP", True)
         t_state = tilt_state(roll, pitch, servo2)
         if t_state != "ok":
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, t_state.upper())
-        return CommandDecision(self.global_state, cmd, src, False, "OK")
+            return CommandDecision(self.global_state, CMD_ZERO, None, False, t_state.upper(), True)
+        return CommandDecision(self.global_state, cmd, src, False, "OK", not moving)

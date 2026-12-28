@@ -20,7 +20,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "clawbot_safety"))
 
-from clawbot_safety.evolution_classifier import classify_change  # noqa: E402
+from clawbot_safety.evolution_classifier import build_dependency_graph, classify_change  # noqa: E402
 
 CI_WRAPPER = pathlib.Path("/usr/local/sbin/clawbot-ci-run")
 
@@ -30,7 +30,8 @@ def cmd_classify(base_ref: str) -> int:
         ["git", "-C", str(ROOT), "diff", "--name-only", f"{base_ref}..HEAD"], text=True
     )
     files = [line.strip() for line in out.splitlines() if line.strip()]
-    res = classify_change(files)
+    dep_graph = build_dependency_graph(ROOT)
+    res = classify_change(files, dependency_graph=dep_graph)
     payload = {
         "base_ref": base_ref,
         "files_count": len(files),

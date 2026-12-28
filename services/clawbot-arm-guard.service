@@ -1,0 +1,22 @@
+[Unit]
+Description=Clawbot S1 Arm Guard Node (/arm/servo_cmd_req -> /arm/servo_cmd_safe)
+After=network.target clawbot-safety-arbitrator.service ros2-driver-node.service
+Requires=clawbot-safety-arbitrator.service ros2-driver-node.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=jetson
+Group=jetson
+WorkingDirectory=/home/jetson/clawbot
+ExecStart=/bin/bash -c "source /opt/ros/humble/setup.bash && \
+  source /home/jetson/clawbot/install/setup.bash && \
+  exec ros2 run clawbot_safety arm_guard"
+Restart=on-failure
+RestartSec=2
+Environment=ROS_DOMAIN_ID=28
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
