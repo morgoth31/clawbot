@@ -418,9 +418,15 @@ class ServeurSkills(Node):
         # terminal exact, aucun autre goal n'est admis — même si son exécuteur a
         # disparu. Un refus explicite vaut mieux qu'un succès par défaut.
         if cle is not None and not self._bail.reserve(cle):
+            # Concurrence vivante : conserver le code historique CAPABILITY_CONFLICT.
+            # Bail retenu sans exécution en cours : orphelin ou exécution incertaine.
+            occupe = self._en_cours is not None and demandee != "stop"
             return self._terminer(goal_handle, resultat, Resultat(
-                REJECTED, "GOAL_LEASE_HELD",
-                "un goal occupe encore le bail : statut terminal non obtenu"), skill=demandee)
+                REJECTED,
+                "CAPABILITY_CONFLICT" if occupe else "GOAL_LEASE_HELD",
+                ("un skill s'exécute déjà : un seul à la fois" if occupe else
+                 "un goal occupe encore le bail : statut terminal non obtenu")),
+                skill=demandee)
 
         if demandee not in self.definitions:
             return self._refuser(goal_handle, resultat, Resultat(
