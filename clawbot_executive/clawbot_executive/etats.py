@@ -16,6 +16,12 @@ class Etats:
     capacites: dict[str, dict] = field(default_factory=dict)
     safety_state: str = "UNKNOWN"
     estop_latched: bool = False
+    # Motif de l'écrasement de consigne quand S1 arrête pour une raison transitoire
+    # (obstacle, bascule, tension). Sans ces deux champs, un skill ne voit que `state`
+    # = ARMED_AUTONOMOUS et croit que rien ne s'oppose au mouvement : en LAB-03, la
+    # base était écrasée par OBSTACLE_STOP et le skill tournait jusqu'à NO_PROGRESS.
+    protective_stop: str | None = None
+    safety_reason: str = ""
     x: float = 0.0
     y: float = 0.0
     yaw: float = 0.0
@@ -49,6 +55,9 @@ class Etats:
             return
         self.safety_state = str(document.get("state", "UNKNOWN"))
         self.estop_latched = bool(document.get("estop_latched", False))
+        motif = document.get("protective_stop")
+        self.protective_stop = str(motif) if motif else None
+        self.safety_reason = str(document.get("reason") or "")
 
     # ── odométrie ────────────────────────────────────────────────────────────
     def maj_odom(self, x: float, y: float, yaw: float,

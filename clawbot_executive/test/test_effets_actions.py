@@ -82,3 +82,24 @@ def test_la_cible_et_le_parcours_ne_se_confondent_pas():
     boucle = Deplacement(cible_m=0.4, max_speed=0.1)
     boucle.pas(0.0, None, 1.0)
     assert math.isclose(boucle.cible, 0.4)
+
+
+# ── état protecteur transitoire ──────────────────────────────────────────────────
+def test_arret_protecteur_transitoire_est_vu_meme_si_l_etat_reste_arme():
+    """S1 garde `state = ARMED_AUTONOMOUS` et publie le motif à part : le skill doit
+    voir l'arrêt protecteur, sinon il publie dans le vide jusqu'au délai."""
+    assert code_safety("ARMED_AUTONOMOUS", False, "OBSTACLE_STOP") == "SAFETY_OBSTACLE"
+    assert code_safety("ARMED_AUTONOMOUS", False, None, "OBSTACLE_STOP") == "SAFETY_OBSTACLE"
+    assert code_safety("ARMED_AUTONOMOUS", False, None, "OK") is None
+
+
+def test_etats_lit_le_motif_protecteur():
+    etats = Etats()
+    etats.maj_safety('{"state": "ARMED_AUTONOMOUS", "estop_latched": false, '
+                     '"protective_stop": "OBSTACLE_STOP", "reason": "OBSTACLE_STOP"}')
+    assert etats.protective_stop == "OBSTACLE_STOP"
+    assert code_safety(etats.safety_state, etats.estop_latched,
+                       etats.protective_stop, etats.safety_reason) == "SAFETY_OBSTACLE"
+    etats.maj_safety('{"state": "ARMED_AUTONOMOUS", "estop_latched": false, '
+                     '"protective_stop": null, "reason": "OK"}')
+    assert etats.protective_stop is None

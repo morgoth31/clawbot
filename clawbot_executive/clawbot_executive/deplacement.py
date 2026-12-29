@@ -23,10 +23,21 @@ CODES_SAFETY = {
 }
 
 
-def code_safety(safety_state: str, estop_latched: bool) -> str | None:
-    """Code à rendre si l'état de sûreté interdit le mouvement, sinon None."""
+def code_safety(safety_state: str, estop_latched: bool,
+                protective_stop: str | None = None,
+                safety_reason: str = "") -> str | None:
+    """Code à rendre si la sûreté interdit le mouvement, sinon None.
+
+    `protective_stop` est le motif d'écrasement publié par S1 : il est TRANSITOIRE et
+    n'apparaît pas dans `state` (qui reste ARMED_AUTONOMOUS). L'ignorer revenait à
+    traiter un arrêt protecteur comme un silence et à laisser le skill publier une
+    consigne que S1 annulait — constaté en LAB-03 sur obstacle.
+    """
     if estop_latched:
         return "ESTOP_LATCHED"
+    for motif in (protective_stop, safety_reason):
+        if motif and CODES_SAFETY.get(str(motif).upper()):
+            return CODES_SAFETY[str(motif).upper()]
     if not safety_state:
         return None
     return CODES_SAFETY.get(str(safety_state).upper())
