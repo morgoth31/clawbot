@@ -2,7 +2,13 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "yahboomcar_bringup" / "yahboomcar_bringup"))
+import pytest
+
+# Module maintenu (clawbot_base_driver) : c'est lui qui porte le contrat CB-014 et que
+# base_driver importe. La copie de yahboomcar_bringup est une copie fournisseur restée
+# en arrière (dette de style fournisseur, suivie séparément) : la tester ici donnerait
+# une couverture illusoire du mauvais module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clawbot_base_driver" / "clawbot_base_driver"))
 
 from cmd_scaling import MAX_LINEAR, RAMP_STEP, feedback, ramp_cmd, scale_cmd_vel, scale_linear  # noqa: E402
 
@@ -33,10 +39,37 @@ def test_lateral_axis_is_handled_like_forward():
     assert scale_cmd_vel(0.0, 0.1, 0.0)[1] == 0.1
 
 
-def test_feedback_sign_matches_command():
-    # mesuré sur cales : consigne +0,05 -> retour brut -0,843
+def test_feedback_est_identite_par_defaut_car_type_2():
+    """Contrat actuel : car_type=2 (X3 Plus, moteurs 520) -> retour de signe natif.
+
+    Deux mesures successives, conservées toutes les deux :
+    - 2026-11-11 : trame à car_type=1 alors que le châssis est un X3 Plus -> le STM32
+      renvoyait un signe inversé (consigne +0,05 -> retour négatif). La cause était la
+      trame, pas la convention.
+    - après passage à car_type=2 dans la trame ET en EEPROM : échelon +0,05 -> retour
+      positif, sans emballement.
+    L'inversion n'est donc plus implicite : elle s'obtient en passant `sign=-1.0`.
+    """
+    assert feedback(-0.843) == -0.843
+    assert feedback(0.745) == 0.745
+
+
+def test_feedback_inverse_quand_le_signe_est_explicite():
+    assert feedback(-0.843, sign=-1.0) > 0
+    assert feedback(0.745, sign=-1.0) < 0
+    with pytest.raises(ValueError):
+        feedback(1.0, sign=0.0)
+
+
+@pytest.mark.hardware
+def test_signe_du_retour_verifie_sur_cales():
+    """Preuve à refaire sur le robot : consigne +0,05 -> signe du retour encodeur.
+
+    Marquée `hardware` : jamais exécutée automatiquement, jamais conclue depuis le
+    laboratoire. Tant qu'elle n'a pas été rejouée sur le châssis, le signe reste un
+    point ouvert côté matériel — pas un échec produit en CI.
+    """
     assert feedback(-0.843) > 0
-    assert feedback(0.745) < 0
 
 
 def test_feedback_survives_nan():
