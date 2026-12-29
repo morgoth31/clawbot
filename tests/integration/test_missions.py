@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -25,6 +26,7 @@ import rclpy  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
 from rclpy.executors import SingleThreadedExecutor  # noqa: E402
 from rclpy.node import Node  # noqa: E402
+from rclpy.parameter import Parameter  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
 from sensor_msgs.msg import Image  # noqa: E402
 from std_msgs.msg import Int32MultiArray, String  # noqa: E402
@@ -44,10 +46,32 @@ pytestmark = [pytest.mark.integration, pytest.mark.req("REQ-EXEC-010"),
               pytest.mark.req("REQ-EXEC-012")]
 
 
+
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    return str(_Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
 class Banc:
     def __init__(self, journal_dir: Path):
         self.executeur = SingleThreadedExecutor()
+        # Armement réel de S1 avec un jeton connu des deux extrémités : `code_safety`
+        # est fail-closed, un arbitre en BOOT_INHIBITED refuse le mouvement.
+        self.jeton = "jeton-banc-integration-0002"
+        fichier_jeton = Path(tempfile.mkdtemp(prefix="jeton-s1-")) / "operator_token"
+        fichier_jeton.write_text(self.jeton, encoding="utf-8")
         self.arbitre = Arbitrator()
+        from clawbot_safety.safety_core import SafetyAuthority
+
+        self.arbitre.set_parameters([Parameter("operator_token_file",
+                                               value=str(fichier_jeton))])
+        self.arbitre.authority = SafetyAuthority(
+            cmd_timeout_s=float(self.arbitre.get_parameter("cmd_timeout_s").value),
+            stale_s=float(self.arbitre.get_parameter("stale_s").value),
+            operator_token=self.jeton,
+            allow_holonomic_unqualified=False)
         self.base = FakeBase()
         self.entrees = FakeInputs()
         self.espion = Node("espion_p09")
@@ -63,7 +87,8 @@ class Banc:
         for noeud in (self.arbitre, self.base, self.entrees, self.espion):
             self.executeur.add_node(noeud)
 
-        self.skills = ServeurSkills(registre=REGISTRE, demarrer=True)
+        self.skills = ServeurSkills(registre=REGISTRE, demarrer=True,
+                                    bail_state=_bail_isole(), operator_token="jeton-test")
         self.executif = MissionExecutive(registre=REGISTRE, journal_dir=journal_dir,
                                          demarrer=True)
         self.client_mission = ActionClient(self.espion, ExecuteMission,
@@ -72,6 +97,17 @@ class Banc:
                                                        "/clawbot/mission/decide")
         self.client_report = self.espion.create_client(GetMissionReport,
                                                        "/clawbot/mission/report")
+
+    def armer(self) -> None:
+        """Arme S1 : seul `ARMED_AUTONOMOUS` autorise le mouvement (fail-closed)."""
+        self.tourner(0.4)
+        rep = self.arbitre.authority.complete_pbit(passed=True)
+        assert rep.accepted, rep.reason
+        rep = self.arbitre.authority.arm_operator(requester="operator_t0",
+                                                 mode="autonomous", auth_token=self.jeton)
+        assert rep.accepted, rep.reason
+        self.tourner(0.3)
+        assert self.arbitre.etat["state"] == "ARMED_AUTONOMOUS", self.arbitre.etat
 
     def tourner(self, duree_s: float) -> None:
         fin = time.monotonic() + duree_s
@@ -197,6 +233,7 @@ def test_echec_decision_puis_relance_aboutit(banc):
 
 def test_base_bloquee_mene_a_un_timeout_et_une_decision_attendue(banc):
     """Chaîne de sûreté : le skill échoue (TIMEOUT), la mission attend une décision."""
+    banc.armer()
     banc.base.bloque = True
     handle = banc.envoyer([("move_relative", {"dx_m": 0.5})], timeout_s_etape=1.5)
     assert handle.accepted

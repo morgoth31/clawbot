@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -13,6 +14,9 @@ if os.environ.get("ROS_DOMAIN_ID") != "98":
 
 RACINE = Path(__file__).resolve().parents[2]
 REGISTRE = RACINE / "clawbot_executive" / "config" / "skills.yaml"
+# Journal de bail isolé par processus : la persistance DEC-LAB-14 relirait sinon
+# l'état laissé par un test précédent.
+BAIL_ISOLE = Path(tempfile.mkdtemp(prefix="bail-l10-")) / "goal_lease.json"
 
 import rclpy  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
@@ -44,10 +48,13 @@ def banc():
     etats = Etats()
     etats.capacites = {nom: {"name": nom, "state": "ACTIVE"}
                        for nom in ("base", "lidar", "wrist_vision", "navigation", "mapping")}
-    etats.safety_state = "OK"
+    etats.safety_state = "ARMED_AUTONOMOUS"   # seul état autorisant (liste blanche)
     etats.estop_latched = False
     publieur = PublieurFactice()
-    serveur = ServeurSkills(registre=REGISTRE, etats=etats, editeur=publieur, demarrer=True)
+    # Journal de bail isolé : un état laissé par une exécution précédente ne doit pas
+    # se relire ici (persistance DEC-LAB-14).
+    serveur = ServeurSkills(registre=REGISTRE, etats=etats, editeur=publieur, demarrer=True,
+                            bail_state=BAIL_ISOLE, operator_token="jeton-test")
 
     client_node = Node("client_skills_98")
     client = ActionClient(client_node, ExecuteSkill, "/clawbot/execute_skill")
@@ -114,9 +121,12 @@ def test_deuxieme_goal_rejete(banc):
     assert long_handle.accepted
     time.sleep(0.4)
     second = envoyer(client, "wait", {"seconds": 0.2})
-    if second.accepted:
-        resultat = _resultat(noeud, second)
-        assert resultat.outcome == ExecuteSkill.Result.OUTCOME_REJECTED
+    # Pas d'échappatoire : un test qui passe que le goal soit refusé ou non ne mesure
+    # rien. Le serveur accepte le transport puis refuse le goal avec un code.
+    assert second.accepted, "le second goal doit être accepté au transport puis refusé"
+    resultat = _resultat(noeud, second)
+    assert resultat.outcome == ExecuteSkill.Result.OUTCOME_REJECTED, resultat.outcome
+    assert resultat.error_code == "CAPABILITY_CONFLICT", resultat.error_code
     _resultat(noeud, long_handle)
 
 
@@ -127,9 +137,14 @@ def test_stop_preempte(banc):
     time.sleep(0.4)
     stop_handle = envoyer(client, "stop", {})
     assert stop_handle.accepted
-    assert _resultat(noeud, stop_handle).outcome == ExecuteSkill.Result.OUTCOME_SUCCEEDED
-    assert _resultat(noeud, long_handle).outcome in (
-        ExecuteSkill.Result.OUTCOME_CANCELED, ExecuteSkill.Result.OUTCOME_FAILED)
+    resultat_stop = _resultat(noeud, stop_handle)
+    # Un stop refusé ne doit jamais passer pour un stop : sans ces deux assertions,
+    # un serveur qui répond REJECTED/CAPABILITY_CONFLICT laissait le test vert.
+    assert resultat_stop.outcome == ExecuteSkill.Result.OUTCOME_SUCCEEDED, resultat_stop.message
+    assert resultat_stop.error_code == "", resultat_stop.error_code
+    # La mission préemptée doit terminer en CANCELED, pas « annulée ou échouée » :
+    # tolérer FAILED masquait un stop qui n'avait rien préempté.
+    assert _resultat(noeud, long_handle).outcome == ExecuteSkill.Result.OUTCOME_CANCELED
 
 
 def test_annulation_arrete_et_consigne_nulle(banc):

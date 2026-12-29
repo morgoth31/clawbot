@@ -152,6 +152,14 @@ class FauxMoveGroup(Node):
         return future.result() if future.done() else None
 
 
+
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    return str(_Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
 class Banc:
     def __init__(self):
         if not rclpy.ok():
@@ -161,7 +169,8 @@ class Banc:
         self.controleur = ArmTrajectoryServer()
         self.move_group = FauxMoveGroup()
         self.serveur = ServeurSkills(registre=REGISTRE, preconditions=PRECONDITIONS,
-                                     poses=POSES, nom="skill_server_p13")
+                                     poses=POSES, nom="skill_server_p13",
+                                     bail_state=_bail_isole(), operator_token="jeton-test")
         for noeud in (self.pilote, self.controleur, self.move_group, self.serveur):
             self.executeur.add_node(noeud)
         self._fil = threading.Thread(target=self.executeur.spin, daemon=True)

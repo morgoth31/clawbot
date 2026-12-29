@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -27,6 +28,7 @@ from geometry_msgs.msg import Twist  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
 from rclpy.executors import SingleThreadedExecutor  # noqa: E402
 from rclpy.node import Node  # noqa: E402
+from rclpy.parameter import Parameter  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
 from std_msgs.msg import Bool, Int32MultiArray, String  # noqa: E402
 
@@ -43,10 +45,37 @@ pytestmark = [pytest.mark.integration, pytest.mark.req("REQ-EXEC-007"),
               pytest.mark.req("REQ-EXEC-004")]
 
 
+
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    return str(_Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
 class Banc:
     def __init__(self):
         self.executeur = SingleThreadedExecutor()
+        # Jeton opérateur exigé par S1, et armement réel : `code_safety` est
+        # fail-closed, donc un arbitre laissé en BOOT_INHIBITED refuse désormais le
+        # mouvement (c'est le comportement correct ; l'ancien passage venait d'une
+        # liste noire d'états).
+        self.jeton = "jeton-banc-integration-0001"
+        fichier_jeton = Path(tempfile.mkdtemp(prefix="jeton-s1-")) / "operator_token"
+        fichier_jeton.write_text(self.jeton, encoding="utf-8")
         self.arbitre = Arbitrator()
+        # `Arbitrator` lit le jeton à la construction : le banc reconstruit son
+        # autorité avec un jeton connu des deux extrémités (jamais en désactivant
+        # l'authentification), puis déclare le fichier pour les services.
+        from clawbot_safety.safety_core import SafetyAuthority
+
+        self.arbitre.set_parameters([Parameter("operator_token_file",
+                                               value=str(fichier_jeton))])
+        self.arbitre.authority = SafetyAuthority(
+            cmd_timeout_s=float(self.arbitre.get_parameter("cmd_timeout_s").value),
+            stale_s=float(self.arbitre.get_parameter("stale_s").value),
+            operator_token=self.jeton,
+            allow_holonomic_unqualified=False)
         self.base = FakeBase()
         self.entrees = FakeInputs()
         self.espion = Node("espion_p08")
@@ -70,8 +99,22 @@ class Banc:
         for noeud in (self.arbitre, self.base, self.entrees, self.espion):
             self.executeur.add_node(noeud)
 
-        self.serveur = ServeurSkills(registre=REGISTRE, demarrer=True)
+        self.serveur = ServeurSkills(registre=REGISTRE, demarrer=True,
+                                     bail_state=_bail_isole(), operator_token="jeton-test")
         self.client = ActionClient(self.espion, ExecuteSkill, "/clawbot/execute_skill")
+
+    def armer(self) -> None:
+        """Arme S1 : seul `ARMED_AUTONOMOUS` autorise le mouvement (fail-closed)."""
+        self.tourner(0.4)                      # capteurs frais, capacités publiées
+        rep = self.arbitre.authority.complete_pbit(passed=True)
+        assert rep.accepted, rep.reason
+        rep = self.arbitre.authority.arm_operator(requester="operator_t0",
+                                                 mode="autonomous", auth_token=self.jeton)
+        assert rep.accepted, rep.reason
+        self.tourner(0.3)
+        assert self.arbitre.etat["state"] == "ARMED_AUTONOMOUS", self.arbitre.etat
+        assert self.serveur.etats.safety_state == "ARMED_AUTONOMOUS", \
+            self.serveur.etats.safety_state
 
     def publier_capacites(self) -> None:
         message = String()
@@ -139,6 +182,7 @@ def _resultat(banc, handle, limite_s=60.0):
 
 
 def test_move_relative_atteint_la_cible(banc):
+    banc.armer()
     depart = (banc.base.x, banc.base.y)
     handle = _envoyer(banc, "move_relative", {"dx_m": 0.5, "max_speed_mps": 0.2})
     assert handle.accepted
@@ -149,6 +193,7 @@ def test_move_relative_atteint_la_cible(banc):
 
 
 def test_rotate_atteint_l_angle(banc):
+    banc.armer()
     depart = banc.base.yaw
     handle = _envoyer(banc, "rotate", {"angle_rad": 1.5708, "max_speed_rps": 0.8})
     assert handle.accepted
@@ -159,6 +204,7 @@ def test_rotate_atteint_l_angle(banc):
 
 
 def test_estop_pendant_le_deplacement(banc):
+    banc.armer()
     handle = _envoyer(banc, "move_relative", {"dx_m": 1.5, "max_speed_mps": 0.2})
     assert handle.accepted
     banc.tourner(1.0)                       # le robot avance
