@@ -128,10 +128,10 @@ def test_stop_ne_prend_pas_le_creneau_de_la_mission(banc):
 
     # Concurrence vivante : code historique attendu par les clients.
     troisieme = envoyer(client, "wait", {"seconds": 0.1})
-    if troisieme.accepted:
-        resultat = _resultat(noeud, troisieme)
-        assert resultat.outcome == ExecuteSkill.Result.OUTCOME_REJECTED
-        assert resultat.error_code == "CAPABILITY_CONFLICT", resultat.error_code
+    assert troisieme.accepted, "refus au transport : le code d'erreur ne serait pas observable"
+    resultat = _resultat(noeud, troisieme)
+    assert resultat.outcome == ExecuteSkill.Result.OUTCOME_REJECTED, resultat.outcome
+    assert resultat.error_code == "CAPABILITY_CONFLICT", resultat.error_code
 
     # La mission ne sonde pas la préemption : elle va jusqu'à son échéance propre.
     resultat_mission = _resultat(noeud, mission)
