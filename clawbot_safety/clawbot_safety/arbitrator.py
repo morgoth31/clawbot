@@ -326,7 +326,14 @@ class Arbitrator(Node):
         for _ in range(3):
             try:
                 self.pub_safe.publish(Twist())
-            except Exception:
+            except Exception as exc:
+                # Un arrêt nul qui n'est pas publié est un fait de sécurité : il doit
+                # laisser une trace. On journalise sans relever (le contexte rclpy peut
+                # déjà être fermé) et sans boucler, pour ne pas retarder l'extinction.
+                try:
+                    self.get_logger().warn(f"publication d'arret nulle impossible : {exc}")
+                except Exception:
+                    pass
                 return
             time.sleep(0.02)
 

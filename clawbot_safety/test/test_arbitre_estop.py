@@ -20,7 +20,12 @@ def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
     node._now = lambda: 1000.0          # horloge simulée dès la construction
-    armer(node)                         # démarrage inhibé : armement explicite
+    armer(node, "manual")               # démarrage inhibé : armement explicite
+    # Banc sans authentification opérateur : la sentinelle fail-closed n'est pas
+    # installée (aucun fichier de jeton). Le service de réarmement présente alors un
+    # jeton absent ; on retire l'authentification pour tester la logique de verrou.
+    # Le refus en l'absence de jeton est vérifié séparément (test plus bas).
+    node.authority._operator_token = None
     yield node
     fermer(node, ctx)
 
@@ -43,7 +48,10 @@ def test_estop_annule_au_tick_suivant(arbitre):
 
     assert sortie == (0.0, 0.0, 0.0)
     assert arbitre.etat["estop_latched"] is True
-    assert arbitre.etat["state"] == "ESTOP_LATCHED"
+    # L'état de verrou a été renommé lors de la refonte : un arrêt d'urgence verrouille
+    # désormais FAULT_LATCHED (l'énumération GlobalState n'a plus ESTOP_LATCHED). Le
+    # comportement exigé — sortie annulée, verrou maintenu — est inchangé.
+    assert arbitre.etat["state"] == "FAULT_LATCHED"
 
 
 @pytest.mark.req("REQ-SAFETY-012")
@@ -86,6 +94,12 @@ def test_rearmement_accepte_apres_retour_a_false(arbitre):
     arbitre._sur_reset_estop(Trigger.Request(), reponse)
     assert reponse.success is True
 
+    # Après levée du verrou, l'autorité repasse par READY_DISARMED : il faut réarmer
+    # avant que la moindre consigne passe. C'est une exigence de la refonte (aucune
+    # reprise automatique du mouvement après un arrêt), pas un défaut.
+    assert arbitre.authority.global_state.value == "READY_DISARMED"
+    armer(arbitre, "manual")
+
     arbitre._on_input("teleop", twist(0.20))
     assert tick_a(arbitre, t + 0.20) == (0.20, 0.0, 0.0)
     assert arbitre.etat["estop_latched"] is False
@@ -97,3 +111,23 @@ def test_service_sans_estop_actif_repond_false(arbitre):
     reponse = Trigger.Response()
     arbitre._sur_reset_estop(Trigger.Request(), reponse)
     assert reponse.success is False
+
+
+@pytest.mark.req("REQ-SAFETY-013")
+def test_rearmement_refuse_sans_jeton_operateur_configure():
+    """Fail-closed : sans fichier de jeton, la sentinelle interdit tout réarmement.
+
+    C'est l'assertion de sécurité à conserver : un banc nu ne doit pas pouvoir lever
+    un verrou d'arrêt d'urgence. On construit un nœud neuf, sans toucher à la sentinelle.
+    """
+    ctx = contexte()
+    node = arbitrator.Arbitrator(context=ctx)
+    try:
+        node._now = lambda: 1000.0
+        node._on_estop(Bool(data=True))
+        reponse = Trigger.Response()
+        node._sur_reset_estop(Trigger.Request(), reponse)
+        assert reponse.success is False
+        assert "jeton operateur" in reponse.message
+    finally:
+        fermer(node, ctx)

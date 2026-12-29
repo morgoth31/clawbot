@@ -96,7 +96,11 @@ def test_etat_contient_les_champs_anciens_et_nouveaux(arbitre):
     tick_a(arbitre, t)
 
     charge = arbitre.etat          # la charge exacte publiée sur /safety/state
-    assert charge["state"] == "OK", "la valeur d'état doit rester celle d'avant"
+    # Depuis la refonte, `state` porte l'état de l'autorité (GlobalState) et non plus
+    # le verdict de garde-fou : c'est `reason` qui vaut OK / HOLD / STOP. Le sens
+    # d'origine est conservé — un tick nominal ne signale aucune retenue.
+    assert charge["state"] == "ARMED_AUTONOMOUS"
+    assert charge["reason"] == "OK"
     assert charge["source"] == "teleop"
     assert charge["estop_latched"] is False
     assert isinstance(charge["max_callback_ms"], float)

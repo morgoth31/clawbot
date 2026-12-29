@@ -72,7 +72,7 @@ def twist(vx):
     return msg
 
 
-def armer(arb, mode="manual"):
+def armer(arb, mode="autonomous"):
     """Amène l'autorité de BOOT_INHIBITED à ARMED_*, comme le ferait l'opérateur.
 
     Depuis la refonte P04, l'arbitre démarre inhibé et n'émet aucune consigne avant

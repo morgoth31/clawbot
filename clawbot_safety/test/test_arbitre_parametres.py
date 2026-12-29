@@ -23,7 +23,9 @@ NOMS = [
     "inputs.teleop.topic", "inputs.teleop.priority", "inputs.teleop.timeout_s",
     "inputs.nav.topic", "inputs.nav.priority", "inputs.nav.timeout_s",
     "inputs.skill.topic", "inputs.skill.priority", "inputs.skill.timeout_s",
-    "inputs.legacy.topic", "inputs.legacy.priority", "inputs.legacy.timeout_s",
+    # L'entrée « legacy » (/cmd_vel brut) a été retirée de la table par la refonte :
+    # une seule voie de commande par source, plus de topic fourre-tout. Elle n'est pas
+    # réintroduite ici : REQ-OPS-020 porte sur la table courante (teleop/nav/skill).
 ]
 
 
@@ -52,8 +54,11 @@ def test_valeurs_par_defaut_de_la_table(arbitre):
     assert arbitre.get_parameter("inputs.teleop.priority").value == 100
     assert arbitre.get_parameter("inputs.nav.priority").value == 50
     assert arbitre.get_parameter("inputs.skill.priority").value == 40
-    assert arbitre.get_parameter("inputs.legacy.topic").value == "/cmd_vel"
-    assert arbitre.get_parameter("inputs.legacy.priority").value == 10
+    assert arbitre.get_parameter("inputs.skill.topic").value == "/cmd_vel/skill"
+    # La table ne contient plus d'entrée « legacy » : la vérifier absente est une
+    # assertion, pas une omission — un retour silencieux de /cmd_vel non arbitré
+    # serait une régression de cloisonnement (CB-020).
+    assert not arbitre.has_parameter("inputs.legacy.topic")
 
 
 @pytest.mark.req("REQ-OPS-020")
