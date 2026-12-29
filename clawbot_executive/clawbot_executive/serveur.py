@@ -33,10 +33,35 @@ from .executeur_bras import ExecuteurMoveIt
 from .registre import Definition, charger, valider_parametres
 from .skills import (CANCELED, FAILED, REJECTED, SUCCEEDED, Resultat, construire)
 
-REGISTRE_PAR_DEFAUT = "/home/jetson/clawbot/install/clawbot_executive/share/clawbot_executive/config/skills.yaml"
+# Chemins par défaut sans référence à une machine : un /home/jetson en dur rend le
+# paquet inutilisable hors du Jetson (et fait échouer les tests sur un simple
+# problème d'emplacement). Ordre : variable d'environnement, partagé installé, dépôt.
+def _partage(nom: str) -> str:
+    """Chemin d'un fichier de configuration, sans dépendre d'une machine.
+
+    Cherche : partagé installé (ament), puis config/ du dépôt. Le premier chemin
+    existant gagne ; sinon on renvoie celui du partagé (le message d'erreur reste
+    explicite côté appelant).
+    """
+    candidats = []
+    try:
+        from ament_index_python.packages import get_package_share_directory
+
+        candidats.append(Path(get_package_share_directory("clawbot_executive")) / "config" / nom)
+    except Exception:
+        pass
+    racine = Path(__file__).resolve().parents[2]
+    candidats += [racine / "config" / nom, racine / "clawbot_executive" / "config" / nom]
+    for candidat in candidats:
+        if candidat.is_file():
+            return str(candidat)
+    return str(candidats[0])
+
+
+REGISTRE_PAR_DEFAUT = _partage("skills.yaml")
 SNAPSHOTS_PAR_DEFAUT = "/var/lib/clawbot/snapshots"
-POSES_PAR_DEFAUT = "/home/jetson/clawbot/config/arm_poses.yaml"
-PRECONDITIONS_PAR_DEFAUT = "/home/jetson/clawbot/config/preconditions.yaml"
+POSES_PAR_DEFAUT = str(bras.chemin_par_defaut())
+PRECONDITIONS_PAR_DEFAUT = os.environ.get("CLAWBOT_PRECONDITIONS") or _partage("preconditions.yaml")
 
 
 def _liste_detections(message) -> list:

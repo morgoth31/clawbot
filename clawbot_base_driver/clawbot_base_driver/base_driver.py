@@ -9,7 +9,14 @@ import random
 import threading
 from math import pi
 from time import sleep
-from Rosmaster_Lib import Rosmaster
+# Rosmaster_Lib est le SDK du fournisseur, distribué en ARM64 pour le Jetson. Son
+# import inconditionnel rendait le paquet — et ses tests — incollectables sur toute
+# autre machine. On le rend optionnel : seul le chemin matériel réel en dépend, et
+# un pilote de test injecte sa propre fabrique (voir le paramètre rosmaster_factory).
+try:
+    from Rosmaster_Lib import Rosmaster
+except ImportError:                       # hors Jetson : SDK absent, mode simulé/factice
+    Rosmaster = None
 
 #ros lib
 import threading
@@ -79,6 +86,10 @@ class yahboomcar_driver(Node):
         # type ; avec le type par défaut (1 = X3, moteurs 370) le PID interne du STM32 recevait
         # les encodeurs à l'envers et partait en contre-réaction positive (ERR-010).
         fabrique = rosmaster_factory or Rosmaster
+        if fabrique is None:
+            raise RuntimeError(
+                "Rosmaster_Lib absent : SDK fournisseur indisponible sur cette machine. "
+                "Injecter rosmaster_factory en simulation, ou installer le SDK sur le Jetson.")
         self.car = fabrique(car_type=2, com=self.device_path)
         # Séquence validée sur le matériel : le fil de réception doit tourner et le report
         # automatique doit être armé AVANT set_car_type, sinon le STM32 ignore la trame.
