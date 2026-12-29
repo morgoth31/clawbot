@@ -100,7 +100,10 @@ class HardwareNode(Node):
         # Entrée dédiée du multiplexeur (P04, §4) : la téléopération ne partage
         # plus /cmd_vel avec le pont LLM et la sentinelle.
         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel/teleop", 10)
-        self.cli_reset_estop = self.create_client(Trigger, "/safety/reset_estop")
+        # Pas de client vers /safety/reset_estop : la faculté de réarmer un arrêt
+        # d'urgence est retirée du pont (décision opérateur du 29/12). Ce n'est pas
+        # seulement l'endpoint qui est fermé — le client n'existe plus, donc aucun
+        # futur code de ce fichier ne peut le réutiliser par inadvertance.
         # Capacités (P07) : le service HTTP délègue le pilotage, il ne tue plus de
         # processus lui-même (INV-08, REQ-OPS-030).
         self.cli_capacite = (self.create_client(SetCapability, "/clawbot/capabilities/set")
@@ -350,25 +353,24 @@ async def set_motion(req: MotionRequest) -> dict:
 
 @app.post("/estop/reset")
 def reset_estop() -> dict:
-    """Réarme l'arrêt d'urgence — c'est le geste humain du tableau de bord.
+    """RETIRÉ — le pont n'a plus la faculté de réarmer un arrêt d'urgence.
 
-    Le verrou ne se lève que si le signal /safety/estop est retombé à false ;
-    l'arbitre refuse sinon, et ce refus est renvoyé tel quel (REQ-SAFETY-013).
+    Décision opérateur du 29/12 (livraison 002, arbitrage n°1) : un pont HTTP/LLM ne
+    doit pas pouvoir effacer un verrou d'arrêt d'urgence, même quand le signal matériel
+    est retombé. Les préconditions vérifiées par l'arbitre sont des ÉTATS, pas une
+    autorisation : ce chemin contournait la politique des requérants interdits.
+
+    L'endpoint reste présent pour que le tableau de bord et les scripts existants
+    reçoivent un refus explicite au lieu d'une 404 silencieuse. Il n'appelle plus ROS
+    et ne transmet aucun jeton. L'affichage de l'état de sûreté reste disponible via
+    /system/status et /telemetry.
     """
-    if ros_node is None:
-        raise HTTPException(503, "ROS 2 node not ready.")
-    client = ros_node.cli_reset_estop
-    if not client.wait_for_service(timeout_sec=1.0):
-        raise HTTPException(503, "service /safety/reset_estop indisponible")
-    futur = client.call_async(Trigger.Request())
-    limite = time.time() + 2.0
-    while not futur.done() and time.time() < limite:
-        time.sleep(0.02)
-    if not futur.done():
-        raise HTTPException(504, "pas de reponse de l'arbitre")
-    reponse = futur.result()
-    return {"status": "ok" if reponse.success else "refuse",
-            "message": reponse.message}
+    logger.warning("refus: /estop/reset appelé par le pont, faculté retirée")
+    raise HTTPException(
+        403,
+        "réarmement d'arrêt d'urgence retiré du pont : utiliser la console opérateur "
+        "authentifiée (/safety/reset_estop avec preuve d'identité).",
+    )
 
 
 @app.post("/motion/stop")
