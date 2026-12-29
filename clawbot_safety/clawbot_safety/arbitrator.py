@@ -9,6 +9,7 @@ Correctifs clés :
   - Distinction horodatage d'acquisition (header.stamp) vs réception (clock.now) + horloge monotone.
   - QoS cohérents (`TRANSIENT_LOCAL` + `RELIABLE` sur `/safety/estop` et `/safety/state`).
 """
+import functools
 import json
 import math
 import pathlib
@@ -40,6 +41,30 @@ from .safety_core import GlobalState, SafetyAuthority, StopKind, decision_verrou
 # dérive pas silencieusement lors des refontes.
 from .thresholds import STALE_S
 from .thresholds import decide  # noqa: F401
+
+
+def _garde_service(methode):
+    """Aucun service de sûreté ne peut tuer la boucle d'arbitrage (revue 003, constat 1).
+
+    Une exception d'invariant levée dans un `Trigger` faisait sortir `rclpy.spin()` : le
+    robot restait alors sans arbitre et la dernière consigne pouvait survivre côté
+    pilote. Ici l'exception verrouille et répond un échec explicite.
+    """
+    @functools.wraps(methode)
+    def enveloppe(self, req, resp):
+        try:
+            return methode(self, req, resp)
+        except Exception as exc:                          # noqa: BLE001
+            self._verrouiller(f"service:{methode.__name__}:{exc}")
+            try:
+                resp.success = False
+                resp.message = f"defaut interne : {exc}"
+            except Exception:
+                pass
+            return resp
+    return enveloppe
+
+
 
 CMD_TIMEOUT_S: float = 0.5
 # DEC-LAB-09 : au-delà de cette valeur, un écart entre horodatage et horloge n'est pas
@@ -99,6 +124,8 @@ class Arbitrator(Node):
         self._estop_hw_active = False
         self._durees = []
         self.derniere_sortie = (0.0, 0.0, 0.0)
+        # Verrou local : une fois posé, la consigne reste nulle sans dépendre du noyau.
+        self._verrou_local = ""
         self.etat = {
             "state": GlobalState.BOOT_INHIBITED.value,
             "source": None,
@@ -221,16 +248,32 @@ class Arbitrator(Node):
             return self._verrouiller(f"invariant:{exc}")
 
     def _verrouiller(self, motif: str):
-        """Verrouille S1 et rend une décision nulle, quoi qu'il arrive."""
+        """Verrouille S1, publie immédiatement zéro, et rend une décision nulle.
+
+        Trois garanties indépendantes, parce qu'une seule ne suffit pas (revue 003) :
+          1. un verrou LOCAL (`_verrou_local`) que `tick()` respecte même si le noyau est
+             inaccessible : la consigne reste nulle sans dépendre de `SafetyAuthority` ;
+          2. une publication immédiate de `Twist()` sur `/cmd_vel_safe` et de `hold=True`,
+             sans attendre le prochain tick (50 ms, c'est long à 0,2 m/s) ;
+          3. la demande de `SAFETY_LOCK` au noyau, dont l'échec est journalisé mais ne
+             empêche ni (1) ni (2).
+        """
+        self._verrou_local = motif
         try:
             self.get_logger().fatal(f"surete : {motif} ; verrouillage et consigne nulle")
+        except Exception:
+            pass
+        try:
+            self.pub_safe.publish(Twist())
+            self.pub_hold.publish(Bool(data=True))
+            self.derniere_sortie = (0.0, 0.0, 0.0)
         except Exception:
             pass
         try:
             self.authority.request_stop(StopKind.SAFETY_LOCK, source="arbitre", reason=motif)
         except Exception as exc:                          # noqa: BLE001
             try:
-                self.get_logger().error(f"verrouillage impossible ({exc}) : decision nulle seule")
+                self.get_logger().error(f"verrouillage noyau impossible ({exc}) : consigne nulle locale")
             except Exception:
                 pass
         return decision_verrouillee(motif)
@@ -254,11 +297,16 @@ class Arbitrator(Node):
 
     def _on_estop(self, msg: Bool) -> None:
         debut = perf_counter()
-        self._estop_hw_active = bool(msg.data)
-        if self._estop_hw_active:
-            self.authority.request_stop(StopKind.SAFETY_LOCK, source="topic_estop", reason="estop_signal")
+        try:
+            self._estop_hw_active = bool(msg.data)
+            if self._estop_hw_active:
+                self.authority.request_stop(StopKind.SAFETY_LOCK, source="topic_estop",
+                                            reason="estop_signal")
+        except Exception as exc:                          # noqa: BLE001
+            self._verrouiller(f"callback_estop:{exc}")
         self._noter_duree(debut)
 
+    @_garde_service
     def _sur_complete_pbit(self, _req, resp):
         healthy = self._sensors_healthy(self._now_mono())
         rep = self.authority.complete_pbit(
@@ -266,23 +314,27 @@ class Arbitrator(Node):
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_arm_manual(self, _req, resp):
         tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
         rep = self.authority.arm_operator(requester="operator_t0", mode="manual", auth_token=tok)
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_arm_autonomous(self, _req, resp):
         tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
         rep = self.authority.arm_operator(requester="operator_t0", mode="autonomous", auth_token=tok)
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_disarm(self, _req, resp):
         rep = self.authority.disarm(source="service_disarm")
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_cancel_mission(self, _req, resp):
         """Abandon explicite : clôt la suspension, ne relance jamais la mission."""
         rep = self.authority.request_stop(StopKind.MISSION_CANCEL,
@@ -290,6 +342,7 @@ class Arbitrator(Node):
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_resume_mission(self, _req, resp):
         """DEC-LAB-08 : reprise de mission après arrêt protecteur.
 
@@ -306,6 +359,7 @@ class Arbitrator(Node):
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
+    @_garde_service
     def _sur_reset_estop(self, _req, resp):
         tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
         rep = self.authority.reset_estop(
@@ -387,18 +441,24 @@ class Arbitrator(Node):
         else:
             roll, pitch, age_imu = float("nan"), float("nan"), 99.0
 
-        dec = self._appeler_autorite(
-            now_mono=now,
-            front_m=scan.front_m if scan.front_m is not None else float("nan"),
-            roll=roll,
-            pitch=pitch,
-            servo2=servo2_deg,
-            voltage_v=batt.voltage_v if batt.voltage_v is not None else float("nan"),
-            age_scan_s=scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0,
-            age_imu_s=age_imu,
-            age_voltage_s=batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0,
-            arm_at_rest=arm_ok,
-        )
+        if self._verrou_local:
+            # Verrou local posé par `_verrouiller` : le noyau n'est plus consulté. C'est
+            # le seul moyen de garantir zéro quand on ne sait plus ce qu'il contient
+            # (revue externe 003, constat 1).
+            dec = decision_verrouillee(self._verrou_local)
+        else:
+            dec = self._appeler_autorite(
+                now_mono=now,
+                front_m=scan.front_m if scan.front_m is not None else float("nan"),
+                roll=roll,
+                pitch=pitch,
+                servo2=servo2_deg,
+                voltage_v=batt.voltage_v if batt.voltage_v is not None else float("nan"),
+                age_scan_s=scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0,
+                age_imu_s=age_imu,
+                age_voltage_s=batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0,
+                arm_at_rest=arm_ok,
+            )
 
         out = Twist()
         out.linear.x, out.linear.y, out.angular.z = dec.cmd

@@ -171,7 +171,7 @@ class SafetyAuthority:
         # Fail-closed : sans jeton configuré, AUCUNE transition authentifiée n'est
         # possible. Une autorité construite par défaut sans jeton n'est pas une
         # autorité permissive, c'est une autorité qui refuse (revue externe 002, constat 3).
-        if not self._operator_token:
+        if self._operator_token is None or not str(self._operator_token).strip():
             return False, "aucun jeton operateur configure : transitions authentifiees refusees"
         if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
             return False, "jeton operateur invalide ou absent"
@@ -367,6 +367,10 @@ class SafetyAuthority:
         # concerne la mission : une gâchette qu'on n'a jamais tenue n'interrompt rien.
         if self.global_state == GlobalState.ARMED_AUTONOMOUS and not self._teleop_was_active:
             return
+        # Asymétrie assumée (revue 003, constat 3) : en autonome, une gâchette tenue SANS
+        # consigne téléop qui expire suspend la mission (fail-safe) alors qu'un relâchement
+        # explicite est ignoré (aucune intervention n'a eu lieu). Ce n'est pas un
+        # mouvement dangereux : c'est une suspension de trop, jamais une de moins.
         if tenue_fraiche or self._teleop_was_active:
             self._enter_protective_stop(f"{StopKind.PROTECTIVE_STOP.value}:DEADMAN_RELEASED")
 
