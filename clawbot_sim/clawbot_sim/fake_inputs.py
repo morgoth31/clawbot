@@ -17,6 +17,11 @@ from sensor_msgs.msg import Imu, LaserScan
 from std_msgs.msg import Float32, Int32MultiArray
 
 
+# Pose de repos du bras, en degrés de servo (config/arm_poses.yaml :: poses.repos).
+# L'ordre est celui de /arm/servo_angles : servo 1 à 6.
+REST_POSE_ARM = (90, 180, 0, 0, 90, 149)
+
+
 class FakeInputs(Node):
     def __init__(self, context=None):
         super().__init__("fake_inputs", context=context)
@@ -24,13 +29,18 @@ class FakeInputs(Node):
         self.declare_parameter("voltage", 11.9)
         self.declare_parameter("roll_deg", 0.0)
         self.declare_parameter("pitch_deg", 0.0)
-        self.declare_parameter("servo2_deg", 96)
+        # 180 = pose de repos (config/arm_poses.yaml). Un banc qui veut simuler un
+        # bras relevé passe explicitement servo2_deg:=96 : le défaut doit être le
+        # robot réel au repos, sinon l'enveloppe INV-07 bloque tout déplacement.
+        self.declare_parameter("servo2_deg", 180)
 
         self.front = float(self.get_parameter("front_m").value)
         self.voltage = float(self.get_parameter("voltage").value)
         self.roll = math.radians(float(self.get_parameter("roll_deg").value))
         self.pitch = math.radians(float(self.get_parameter("pitch_deg").value))
         self.servo2 = int(self.get_parameter("servo2_deg").value)
+        self._servo_courant = 0
+        self._angles = list(REST_POSE_ARM)
 
         self.pub_scan = self.create_publisher(LaserScan, "/scan", qos_profile_sensor_data)
         self.pub_imu = self.create_publisher(Imu, "/imu/data_raw", 10)
@@ -67,7 +77,16 @@ class FakeInputs(Node):
         self.pub_volt.publish(Float32(data=self.voltage))
 
     def _arm(self):
-        self.pub_arm.publish(Int32MultiArray(data=[2, self.servo2]))
+        # Même schéma que le pilote réel (`base_driver._arm`) : un servo est
+        # interrogé par cycle, mais le message publie TOUJOURS le vecteur complet des
+        # six angles. Publier une seule paire (id, valeur) faisait interpréter le
+        # message comme un vecteur d'angles : servo 1 = id, servo 2 = valeur. Les
+        # servos 3 à 6 restaient donc jamais mesurés et l'enveloppe de transport
+        # (INV-07) refusait tout déplacement de la base.
+        idx = self._servo_courant % 6                       # 0..5
+        self._angles[idx] = self.servo2 if idx == 1 else REST_POSE_ARM[idx]
+        self._servo_courant = idx + 1
+        self.pub_arm.publish(Int32MultiArray(data=list(self._angles)))
 
 
 def main():

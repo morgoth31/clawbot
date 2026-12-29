@@ -34,10 +34,15 @@ def params():
 def test_la_carte_chargee_est_celle_du_catalogue(params):
     catalogue = waypoints.charger()
     chargee = Path(params["map_server"]["ros__parameters"]["yaml_filename"])
-    assert chargee == RACINE / "maps" / f"{catalogue.carte}.yaml"
-    assert chargee.is_file(), f"carte absente : {chargee}"
+    # Le préfixe absolu du paramètre est propre au déploiement (/home/jetson sur le
+    # robot) : ce qui doit être vérifié ici, c'est l'IDENTITÉ de la carte chargée et
+    # sa présence dans le dépôt, pas le chemin de la machine qui exécute le test.
+    assert chargee.name == f"{catalogue.carte}.yaml"
+    assert chargee.parent.name == "maps"
+    copie_repo = RACINE / "maps" / chargee.name
+    assert copie_repo.is_file(), f"carte absente du dépôt : {copie_repo}"
     # la résolution retenue pour les waypoints doit être celle du fichier de carte
-    meta = yaml.safe_load(chargee.read_text(encoding="utf-8"))
+    meta = yaml.safe_load(copie_repo.read_text(encoding="utf-8"))
     assert meta["resolution"] == pytest.approx(0.05)
 
 

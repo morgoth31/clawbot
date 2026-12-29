@@ -72,9 +72,25 @@ def directeur():
         # contexte partagé : ne pas l'éteindre (cf. conftest.py)
 
 
+def _prefixe_workspace() -> Path:
+    """Répertoire d'installation du workspace (install/setup.bash).
+
+    L'arborescence classique `src/` + `install/` au même niveau n'est qu'une
+    convention : dans le laboratoire, les sources vivent dans `robot/` et
+    l'installation dans `/lab-work/install`. On demande donc à l'environnement
+    courant où il a été installé, au lieu de le supposer.
+    """
+    for var in ("COLCON_PREFIX_PATH", "AMENT_PREFIX_PATH"):
+        for entree in (os.environ.get(var) or "").split(os.pathsep):
+            if entree and (Path(entree) / "setup.bash").is_file():
+                return Path(entree)
+    candidat = RACINE / "install"
+    return candidat if (candidat / "setup.bash").is_file() else RACINE
+
+
 def _client(charge: dict, timeout=10.0):
     commande = ("source /opt/ros/humble/setup.bash && "
-                f"cd {RACINE} && source install/setup.bash && "
+                f"cd {RACINE} && source {_prefixe_workspace()}/setup.bash && "
                 "exec python3 -m bridge_mcp.director_client")
     env = dict(os.environ, ROS_DOMAIN_ID='99', DIRECTOR_CLIENT_TIMEOUT_S='8')
     proc = subprocess.run(["bash", "-c", commande], input=json.dumps(charge),
@@ -98,7 +114,7 @@ def test_client_round_trip_through_the_real_service(directeur):
 
 def test_client_reports_an_absent_service_without_hanging():
     commande = ("source /opt/ros/humble/setup.bash && "
-                f"cd {RACINE} && source install/setup.bash && "
+                f"cd {RACINE} && source {_prefixe_workspace()}/setup.bash && "
                 "exec python3 -m bridge_mcp.director_client")
     env = dict(os.environ, ROS_DOMAIN_ID='99', DIRECTOR_CLIENT_TIMEOUT_S='2')
     debut = time.monotonic()

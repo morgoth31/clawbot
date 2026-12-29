@@ -50,6 +50,7 @@ class Sonde(Node):
         qos_estop = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                                durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub_estop = self.create_publisher(Bool, "/safety/estop", qos_estop)
+        self.pub_deadman = self.create_publisher(Bool, "/teleop/deadman", 10)
         self.etat = {}
         self.sortie = None
         self.create_subscription(String, "/safety/state", self._sur_etat, 10)
@@ -84,6 +85,13 @@ def banc():
     ctx = rclpy.Context()
     rclpy.init(context=ctx)
     arbitre = Arbitrator(context=ctx)
+    # Cycle de vie S1 (refonte P04) : l'autorité démarre BOOT_INHIBITED et n'arbitre
+    # rien avant PBIT + armement. Le banc arme explicitement, comme le fait le
+    # service opérateur : aucun chemin de commande n'est ouvert sans armement.
+    autorite = arbitre.authority
+    autorite.complete_pbit(True)
+    autorite.arm_operator("operator_integration", "autonomous",
+                          auth_token=autorite._operator_token)
     sim = FakeInputs(context=ctx)
     sonde = Sonde(ctx)
     executeur = SingleThreadedExecutor(context=ctx)
@@ -103,7 +111,13 @@ def test_priorite_puis_estop(banc):
     """skill seul → source skill ; teleop → teleop ; e-stop → zéro sous 100 ms."""
     _arbitre, sonde = banc
 
-    assert attendre(lambda: sonde.etat.get("state") == "OK"), "capteurs simulés non vus"
+    # Depuis la refonte S04/P04, `state` porte l'état de l'autorité (GlobalState) et
+    # `reason` porte le verdict des garde-fous (OK/HOLD/...). On attend donc un état
+    # armé ET un verdict OK : c'est la même exigence, sur le contrat actuel.
+    assert attendre(lambda: sonde.etat.get("reason") == "OK"
+                    and str(sonde.etat.get("state", "")).startswith("ARMED")), (
+        f"capteurs simulés non vus : reason={sonde.etat.get('reason')} "
+        f"state={sonde.etat.get('state')}")
     assert attendre(lambda: sonde.sortie is not None), "aucune sortie de l'arbitre"
 
     # 1. skill seul
@@ -111,11 +125,18 @@ def test_priorite_puis_estop(banc):
     while time.monotonic() < fin:
         sonde.consigne(sonde.pub_skill, 0.20)
         time.sleep(0.05)
-    assert attendre(lambda: sonde.etat.get("source") == "skill"), sonde.etat
+    assert attendre(lambda: sonde.etat.get("source") == "skill"), (
+        f"source={sonde.etat.get('source')} reason={sonde.etat.get('reason')} "
+        f"state={sonde.etat.get('state')} sortie={sonde.sortie}")
+    # (le dict complet est repris ci-dessous : `state`/`reason` et non `state` seul)
 
-    # 2. téléopération concurrente : elle gagne malgré sa consigne plus faible
+    # 2. téléopération concurrente : elle gagne malgré sa consigne plus faible.
+    # Depuis S04, l'homme-mort est un signal SÉPARÉ de la vitesse : sans lui, une
+    # commande de téléopération est ignorée (une vitesse non nulle ne vaut pas
+    # homme-mort tenu). Le banc le publie donc explicitement, comme la manette.
     fin = time.monotonic() + 0.4
     while time.monotonic() < fin:
+        sonde.pub_deadman.publish(Bool(data=True))
         sonde.consigne(sonde.pub_skill, 0.20)
         sonde.consigne(sonde.pub_teleop, 0.05)
         time.sleep(0.05)
@@ -129,4 +150,6 @@ def test_priorite_puis_estop(banc):
     delai = time.monotonic() - depart
     assert delai < 0.1, f"sortie nulle après {delai*1000:.0f} ms (> 100 ms)"
     assert attendre(lambda: sonde.etat.get("estop_latched") is True), sonde.etat
-    assert sonde.etat.get("state") == "ESTOP_LATCHED"
+    # ESTOP_LATCHED a été renommé FAULT_LATCHED dans l'énumération refondue ; le
+    # comportement exigé (verrou maintenu) est inchangé.
+    assert sonde.etat.get("state") == "FAULT_LATCHED"

@@ -16,7 +16,14 @@
 # CANCELLED, pas en CANCELLED_SAFETY. Une annulation d'exploitation ne doit pas se déguiser en
 # arrêt de sécurité dans l'historique.
 
-RACINE="/home/jetson/clawbot"
+# Racine du déploiement : par défaut le répertoire parent du script, pour que le même
+# fichier fonctionne sur le robot (/home/jetson/clawbot/scripts) et dans un workspace
+# de laboratoire. CLAWBOT_ROOT reste prioritaire si l'exploitant l'impose.
+if [ -n "$CLAWBOT_ROOT" ]; then
+    RACINE="$CLAWBOT_ROOT"
+else
+    RACINE=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)
+fi
 cd "$RACINE" || exit 0
 
 if [ -f /opt/ros/humble/setup.bash ]; then
