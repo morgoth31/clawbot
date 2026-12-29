@@ -22,10 +22,11 @@ class _Requete:
 
 
 class _Handle:
-    def __init__(self, uuid=None):
+    def __init__(self, uuid=None, statut=None):
         self.goal_id = _GoalId(uuid) if uuid is not None else None
         self.request = _Requete()
         self.is_cancel_requested = False
+        self.status = statut            # status réel observé par _rendre_bail (L19)
 
 
 class _Journal:
@@ -33,6 +34,9 @@ class _Journal:
         self.erreurs = []
 
     def error(self, message):
+        self.erreurs.append(message)
+
+    def warn(self, message):
         self.erreurs.append(message)
 
 
@@ -64,7 +68,7 @@ def test_cle_goal_uuid_rclpy_en_tableau():
 
 def test_liberation_apres_statut_terminal():
     s = coquille()
-    h = _Handle(b'\x01\x02')
+    h = _Handle(b'\x01\x02', statut=4)      # STATUS_SUCCEEDED observé
     cle = ServeurSkills._cle_goal(h)
     assert s._bail.reserve(cle)
     assert s._bail.response(cle, accepted=True)
@@ -82,7 +86,7 @@ def test_liberation_apres_statut_terminal():
 
 def test_annulation_exige_acquittement_puis_statut():
     s = coquille()
-    h = _Handle(b'\x03')
+    h = _Handle(b'\x03', statut=5)          # STATUS_CANCELED observé
     cle = ServeurSkills._cle_goal(h)
     s._bail.reserve(cle)
     s._bail.response(cle, accepted=True)
@@ -93,6 +97,36 @@ def test_annulation_exige_acquittement_puis_statut():
     assert s._bail.snapshot().phase == Phase.IDLE
     assert s._bail.snapshot().last_terminal == 5
     assert s._en_cours is None
+
+
+def test_statut_absent_ne_libere_pas():
+    """Sans statut observable, la libération est refusée : le bail reste tenu."""
+    s = coquille()
+    h = _Handle(b'\x0a', statut=None)
+    cle = ServeurSkills._cle_goal(h)
+    s._bail.reserve(cle)
+    s._bail.response(cle, accepted=True)
+    s._en_cours = h
+
+    s._rendre_bail(h, cle, 4)
+
+    assert s._bail.snapshot().phase != Phase.IDLE
+    assert s._en_cours is h
+    assert not s._bail.reserve('autre')
+
+
+def test_statut_incoherent_ne_libere_pas():
+    s = coquille()
+    h = _Handle(b'\x0b', statut=2)          # STATUS_EXECUTING alors qu'on annonce 4
+    cle = ServeurSkills._cle_goal(h)
+    s._bail.reserve(cle)
+    s._bail.response(cle, accepted=True)
+    s._en_cours = h
+
+    s._rendre_bail(h, cle, 4)
+
+    assert s._en_cours is h
+    assert not s._bail.reserve('autre')
 
 
 def test_execution_incertaine_bloque_le_verrou():

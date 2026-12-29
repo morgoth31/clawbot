@@ -99,19 +99,13 @@ class GoalLease:
             return True
 
     def reconcile(self, goal_id: str, *, evidence: str = "") -> bool:
-        """Sortie explicite d'UNCERTAIN, sous preuve opérateur.
+        """Disabled pending a qualified, authenticated reconciliation contract.
 
-        Ne produit AUCUN statut terminal et ne rejoue rien : la tâche reste
-        « tentée » (identifiant non réutilisable). Sans preuve, refus.
+        A nonempty string, pathname or digest does not demonstrate revocation,
+        termination or absence of motion. Only terminal() with actual status is
+        available in this candidate; no recovery authority is granted here.
         """
-        with self._lock:
-            if (self._goal != goal_id or self._phase != Phase.UNCERTAIN
-                    or not isinstance(evidence, str) or not evidence):
-                return False
-            self._last = None
-            self._goal = None
-            self._phase = Phase.IDLE
-            return True
+        return False
 
     def terminal(self, goal_id: str, *, ros_status: int) -> bool:
         """4 SUCCEEDED, 5 CANCELED, 6 ABORTED ; terminaison de transport seulement.

@@ -1,8 +1,4 @@
-"""Réconciliation contrôlée d'un état UNCERTAIN (DEC-LAB-14).
-
-Une exécution incertaine ne doit jamais être reprise implicitement : la sortie
-exige une preuve opérateur, ne produit aucun statut de succès et ne rejoue rien.
-"""
+"""An unqualified file-based reconciliation must retain the lease."""
 import threading
 
 import pytest
@@ -46,17 +42,17 @@ def incertain() -> GoalLease:
     return g
 
 
-def test_reconciliation_exige_une_preuve():
+def test_reconciliation_reste_interdite_meme_avec_chaine():
     g = incertain()
     assert not g.reconcile('g')
-    assert g.reconcile('g', evidence='condensat')
-    assert g.snapshot().phase == Phase.IDLE
+    assert not g.reconcile('g', evidence='condensat')
+    assert g.snapshot().phase == Phase.UNCERTAIN
     assert g.snapshot().last_terminal is None
 
 
 def test_reconciliation_ne_rend_pas_lidentifiant_reutilisable():
     g = incertain()
-    assert g.reconcile('g', evidence='c')
+    assert not g.reconcile('g', evidence='c')
     assert not g.reserve('g')
 
 
@@ -86,11 +82,11 @@ def test_serveur_refuse_sans_preuve_lisible(tmp_path):
     s._bail.response('g', accepted=True)
     s._bail.transport_lost('g')
     resultat = s.reconcilier(tmp_path / 'absente.md')
-    assert resultat['ok'] is False and resultat['raison'] == 'preuve absente'
+    assert resultat['ok'] is False and resultat['raison'] == 'reconciliation non qualifiee'
     assert s._bail.snapshot().phase == Phase.UNCERTAIN
 
 
-def test_serveur_reconcilie_sous_preuve_et_ne_rejoue_pas(tmp_path):
+def test_serveur_refuse_un_fichier_et_ne_rejoue_pas(tmp_path):
     s, journal = coquille()
     h = _Handle()
     cle = ServeurSkills._cle_goal(h)
@@ -106,15 +102,13 @@ def test_serveur_reconcilie_sous_preuve_et_ne_rejoue_pas(tmp_path):
 
     resultat = s.reconcilier(preuve)
 
-    assert resultat['ok'] is True
+    assert resultat['ok'] is False
     assert resultat['rejoue'] is False
-    assert resultat['phase'] == 'IDLE'
-    assert len(resultat['preuve_sha256']) == 64
-    assert s._en_cours is None and s.skill_courant is None
-    assert not s._preemption.is_set()
-    assert s._bail.snapshot().phase == Phase.IDLE
-    assert not s._bail.reserve(cle)          # identifiant consume : aucun rejeu
-    assert journal.lignes and 'reconcilie' in journal.lignes[-1]
+    assert resultat['phase'] == 'UNCERTAIN'
+    assert s._en_cours is h and s.skill_courant == 'move_relative'
+    assert s._preemption.is_set()
+    assert s._bail.snapshot().phase == Phase.UNCERTAIN
+    assert not s._bail.reserve(cle)
 
 
 def test_serveur_refuse_si_aucun_etat_incertain(tmp_path):

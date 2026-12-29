@@ -9,7 +9,6 @@ abonnements d'état, réentrant pour l'action).
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import threading
@@ -405,35 +404,22 @@ class ServeurSkills(Node):
         return self._bail.snapshot()
 
     def reconcilier(self, preuve: str | Path) -> dict:
-        """Sortie explicite d'un état UNCERTAIN, sous preuve opérateur.
-
-        Ne rejoue rien, ne produit aucun statut de succès : libère le verrou et
-        rend le bail disponible. Sans preuve lisible, refus explicite.
-        """
+        """No file-based release of an uncertain goal; keep the hold in place."""
         etat = self._bail.snapshot()
-        if etat.phase != UNCERTAIN:
-            return {"ok": False, "raison": "aucun etat incertain",
-                    "phase": etat.phase.value}
-        chemin = Path(preuve)
-        if not chemin.is_file():
-            return {"ok": False, "raison": "preuve absente", "phase": etat.phase.value}
-        condensat = hashlib.sha256(chemin.read_bytes()).hexdigest()
-        if not self._bail.reconcile(etat.goal_id, evidence=condensat):
-            return {"ok": False, "raison": "reconciliation refusee",
-                    "phase": self._bail.snapshot().phase.value}
-        with self._verrou:
-            self._en_cours = None
-            self.skill_courant = None
-            self._preemption.clear()
-        self.get_logger().warn(
-            f"goal {etat.goal_id} reconcilie sous preuve {condensat[:16]} : aucun rejeu")
-        return {"ok": True, "phase": "IDLE", "preuve_sha256": condensat, "rejoue": False}
+        return {"ok": False, "raison": "reconciliation non qualifiee",
+                "phase": etat.phase.value, "rejoue": False}
 
     def _refuser(self, goal_handle, resultat, issue: Resultat, cle: str | None, **champs):
         """Refus explicite : le bail rendu, jamais un résultat par défaut."""
+        try:
+            resultat = self._terminer(goal_handle, resultat, issue, **champs)
+        except Exception:
+            if cle is not None:
+                self._bail.transport_lost(cle)
+            raise
         if cle is not None:
-            self._bail.response(cle, accepted=False)
-        return self._terminer(goal_handle, resultat, issue, **champs)
+            self._rendre_bail(goal_handle, cle, 6)
+        return resultat
 
     def executer_goal(self, goal_handle):
         demandee = goal_handle.request.skill
@@ -491,18 +477,19 @@ class ServeurSkills(Node):
 
         with self._verrou:
             occupe = self._en_cours is not None
-            if occupe and demandee != "stop":
-                return self._refuser(goal_handle, resultat, Resultat(
-                    REJECTED, "CAPABILITY_CONFLICT",
-                    f"un skill s'exécute déjà ({self.skill_courant}) : un seul à la fois"),
-                    cle, skill=demandee, params=params)
-            if occupe:
-                # stop préempte : la boucle en cours voit le drapeau au tick suivant
-                self._preemption.set()
-            self._en_cours = goal_handle
-            self.skill_courant = demandee
-            if cle is not None:
-                self._bail.response(cle, accepted=True)
+            conflit = occupe and demandee != "stop"
+            if not conflit:
+                if occupe:
+                    self._preemption.set()
+                self._en_cours = goal_handle
+                self.skill_courant = demandee
+                if cle is not None:
+                    self._bail.response(cle, accepted=True)
+        # _refuser may need the same non-reentrant lock to finish the lease.
+        if conflit:
+            return self._refuser(goal_handle, resultat, Resultat(
+                REJECTED, "CAPABILITY_CONFLICT", "un skill s'exécute déjà"),
+                cle, skill=demandee, params=params)
 
         try:
             skill = construire(definition, self.regles)
@@ -521,51 +508,62 @@ class ServeurSkills(Node):
             self.get_logger().error(f"{demandee} : exception {exc}")
             resultat_skill = Resultat(FAILED, "UNHANDLED_EXCEPTION", str(exc)[:200])
 
-        # Révocation immédiate de toute consigne, avant même le statut terminal :
-        # aucune commande ne survit à une annulation, un timeout ou une perte de client.
+        # Demande de vitesse nulle avant le statut terminal. Cela ne prouve ni
+        # la révocation de l'autorité S1 ni l'arrêt mesuré du robot.
         self.publier(0.0, 0.0, 0.0)
 
         if resultat_skill.outcome == CANCELED or goal_handle.is_cancel_requested:
+            statut_attendu = 5
             try:
                 goal_handle.canceled()
             except Exception:                         # noqa: BLE001
                 # Préemption par `stop` : rcl_action refuse la transition EXECUTING →
                 # CANCELED sans demande d'annulation du client. L'état DDS est donc
                 # ABORTED, mais le résultat porte bien l'issue CANCELED.
-                goal_handle.abort()
+                statut_attendu = 6
+                try:
+                    goal_handle.abort()
+                except Exception:
+                    if cle is not None:
+                        self._bail.transport_lost(cle)
+                    raise
             resultat.outcome = CANCELED
             resultat.error_code = ""
             resultat.message = resultat_skill.message or "annulé"
-            self._rendre_bail(goal_handle, cle, 5)
+            self._rendre_bail(goal_handle, cle, statut_attendu)
             return resultat
 
-        resultat = self._terminer(goal_handle, resultat, resultat_skill,
-                                  mission_id=goal_handle.request.mission_id, params=params,
-                                  skill=demandee)
+        try:
+            resultat = self._terminer(goal_handle, resultat, resultat_skill,
+                                      mission_id=goal_handle.request.mission_id, params=params,
+                                      skill=demandee)
+        except Exception:
+            if cle is not None:
+                self._bail.transport_lost(cle)
+            raise
         self._rendre_bail(
             goal_handle, cle,
             4 if resultat_skill.outcome == SUCCEEDED else 6)
         return resultat
 
     def _rendre_bail(self, goal_handle, cle: str | None, statut: int) -> None:
-        """Libère le verrou d'exécution SEULEMENT après le statut terminal exact.
+        """Release only after the actual transport status matches the transition.
 
-        Une demande d'annulation acceptée n'est pas une preuve de fin : sur toute
-        terminaison CANCELED, l'annulation est engagée puis acquittée avant le statut
-        terminal. Si le bail refuse ce statut, le verrou reste posé et tout nouveau
-        goal est refusé : l'exécution est incertaine, la réconciliation est explicite
-        (redémarrage du nœud ou geste opérateur), jamais implicite.
+        The expected status is not itself evidence. No cancellation ACK is
+        fabricated here. Absence, inconsistency or error leaves a held lease.
         """
-        if cle is not None:
-            if statut == 5:
-                self._bail.timeout(cle)
-                self._bail.cancellation_ack(cle, accepted=True)
-            if not self._bail.terminal(cle, ros_status=statut):
-                self.get_logger().error(
-                    f"bail de goal non rendu (statut {statut}) : exécution incertaine, "
-                    "réconciliation opérateur requise")
-                return
         with self._verrou:
+            if cle is not None:
+                try:
+                    observe = goal_handle.status
+                except Exception:
+                    observe = None
+                if (type(observe) is not int or observe not in (4, 5, 6)
+                        or observe != statut or not self._bail.terminal(cle, ros_status=observe)):
+                    self._bail.transport_lost(cle)
+                    self.get_logger().error(
+                        "bail non rendu : statut ROS terminal non confirme")
+                    return
             if self._en_cours is goal_handle:
                 self._en_cours = None
                 self.skill_courant = None
