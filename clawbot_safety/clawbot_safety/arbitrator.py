@@ -52,6 +52,16 @@ def _garde_service(methode):
     """
     @functools.wraps(methode)
     def enveloppe(self, req, resp):
+        # Sous verrou local, le noyau n'est plus jugé fiable : un service qui le muterait
+        # répondrait `success=True` pendant que `tick()` reste figé. On refuse sans
+        # l'appeler (revue différentielle 004, constat 1).
+        if self._verrou_local:
+            try:
+                resp.success = False
+                resp.message = f"verrou local actif : {self._verrou_local}"
+            except Exception:
+                pass
+            return resp
         try:
             return methode(self, req, resp)
         except Exception as exc:                          # noqa: BLE001
@@ -64,10 +74,6 @@ def _garde_service(methode):
             return resp
     return enveloppe
 
-
-# Valeur de remplacement quand aucun jeton opérateur n'est configuré. Elle n'est ni un
-# secret ni une clé : c'est l'impossibilité de s'authentifier, rendue explicite.
-SENTINELLE_JETON_ABSENT = "aucun-jeton-configure"
 
 CMD_TIMEOUT_S: float = 0.5
 # DEC-LAB-09 : au-delà de cette valeur, un écart entre horodatage et horloge n'est pas
@@ -115,8 +121,10 @@ class Arbitrator(Node):
         self.authority = SafetyAuthority(
             cmd_timeout_s=cmd_timeout_s,
             stale_s=stale_s,
-            operator_token=(expected_token if expected_token is not None
-                            else SENTINELLE_JETON_ABSENT),
+            # `SafetyAuthority` refuse toute transition authentifiée quand le jeton est
+            # `None` : une chaîne publique de remplacement passerait `compare_digest` et
+            # rouvrirait l'armement (revue différentielle 004, constat 2).
+            operator_token=expected_token,
             allow_holonomic_unqualified=False,
         )
         self.imu_est = ImuAttitudeEstimator(max_age_s=stale_s)
@@ -264,17 +272,31 @@ class Arbitrator(Node):
           3. la demande de `SAFETY_LOCK` au noyau, dont l'échec est journalisé mais ne
              empêche ni (1) ni (2).
         """
-        self._verrou_local = motif
+        # Le premier motif est le seul qui décrive la cause : un défaut en cascade ne doit
+        # pas réécrire l'origine du verrou (revue différentielle 004, constat 1).
+        if not self._verrou_local:
+            self._verrou_local = motif
         try:
             self.get_logger().fatal(f"surete : {motif} ; verrouillage et consigne nulle")
         except Exception:
             pass
+        # Chaque publication est indépendante : un éditeur qui lève ne doit pas empêcher
+        # l'autre, et l'échec doit être visible (constat 3).
         try:
             self.pub_safe.publish(Twist())
+        except Exception as exc:                          # noqa: BLE001
+            try:
+                self.get_logger().error(f"consigne nulle NON publiee ({exc})")
+            except Exception:
+                pass
+        try:
             self.pub_hold.publish(Bool(data=True))
-            self.derniere_sortie = (0.0, 0.0, 0.0)
-        except Exception:
-            pass
+        except Exception as exc:                          # noqa: BLE001
+            try:
+                self.get_logger().error(f"hold NON publie ({exc})")
+            except Exception:
+                pass
+        self.derniere_sortie = (0.0, 0.0, 0.0)
         try:
             self.authority.request_stop(StopKind.SAFETY_LOCK, source="arbitre", reason=motif)
         except Exception as exc:                          # noqa: BLE001
@@ -473,6 +495,10 @@ class Arbitrator(Node):
         self.derniere_sortie = dec.cmd
         self._noter_duree(debut)
 
+        # Sous verrou local, l'état publié ne relit RIEN du noyau : ses champs décriraient
+        # un noyau réputé non fiable et pourraient annoncer `resume_required=False` alors
+        # que le robot est verrouillé (revue différentielle 004, constat 1).
+        verrou = self._verrou_local
         self.etat = {
             "state": dec.state.value,
             "source": dec.source,
@@ -482,8 +508,9 @@ class Arbitrator(Node):
             # DEC-LAB-08 : la mission est suspendue après un arrêt protecteur tant
             # qu'une reprise explicite n'a pas été accordée. Publié pour que S2 et
             # le superviseur sachent qu'ils ne doivent pas réémettre en boucle.
-            "resume_required": self.authority.resume_required,
-            "protective_stop": self.authority.protective_stop_reason or None,
+            "resume_required": True if verrou else self.authority.resume_required,
+            "protective_stop": (f"VERROU_LOCAL:{verrou}" if verrou
+                                else self.authority.protective_stop_reason or None),
             # Audit : la cause ET la transition qui l'a levée restent lisibles après
             # l'effacement des champs actifs (revue externe 002, constat 5).
             "last_protective_stop": self.authority.last_protective_stop_reason or None,

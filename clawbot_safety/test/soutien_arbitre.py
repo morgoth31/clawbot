@@ -5,7 +5,8 @@ pytest), horloge simulée, capteurs sains injectés directement.
 """
 from __future__ import annotations
 
-import math
+import tempfile
+from pathlib import Path
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -73,15 +74,39 @@ def twist(vx):
     return msg
 
 
+JETON_BANC = "jeton-banc-safety-0001"
+
+
+def configurer_jeton(arb):
+    """Donne au nœud un jeton connu des deux extrémités, sans désactiver l'auth.
+
+    `SafetyAuthority` refuse désormais toute transition quand le jeton est `None` :
+    un banc qui n'en fournissait pas mesurait en réalité le refus d'armement, pas la
+    logique qu'il annonçait. Le nœud lit le jeton à la construction, d'où la
+    reconstruction de l'autorité avec la même configuration de seuils.
+    """
+    from clawbot_safety.safety_core import SafetyAuthority
+
+    fichier = Path(tempfile.mkdtemp(prefix="jeton-s1-")) / "operator_token"
+    fichier.write_text(JETON_BANC, encoding="utf-8")
+    arb.set_parameters([Parameter("operator_token_file", value=str(fichier))])
+    arb.authority = SafetyAuthority(
+        cmd_timeout_s=float(arb.get_parameter("cmd_timeout_s").value),
+        stale_s=float(arb.get_parameter("stale_s").value),
+        operator_token=JETON_BANC,
+        allow_holonomic_unqualified=False)
+    return JETON_BANC
+
+
 def armer(arb, mode="autonomous"):
     """Amène l'autorité de BOOT_INHIBITED à ARMED_*, comme le ferait l'opérateur.
 
     Depuis la refonte P04, l'arbitre démarre inhibé et n'émet aucune consigne avant
     un auto-test réussi puis un armement authentifié. Les tests doivent donc armer
     explicitement : sans cela ils vérifieraient seulement que l'inhibition marche.
-    Le jeton attendu est celui réellement chargé par le nœud (sentinelle fail-closed
-    quand aucun fichier de jeton n'est configuré).
     """
+    if arb.authority._operator_token is None:
+        configurer_jeton(arb)
     reponse = arb.authority.complete_pbit(True)
     if not reponse.accepted:                # pragma: no cover - dépend de l'état
         return reponse
