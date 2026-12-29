@@ -18,7 +18,29 @@ from rclpy.node import Node
 from . import outils
 from .outils import DESCRIPTIONS, OUTILS
 
-REGISTRE_PAR_DEFAUT = "/home/jetson/clawbot/install/clawbot_executive/share/clawbot_executive/config/skills.yaml"
+def _registre_par_defaut() -> str:
+    """Registre des compétences, sans chemin absolu propre à une machine.
+
+    Ordre : variable d'environnement, puis partagé installé (ament), puis le
+    dépôt. Un chemin /home/jetson en dur rendait le paquet inutilisable hors du
+    Jetson et faisait échouer les tests sur un simple problème d'emplacement.
+    """
+    depuis_env = os.environ.get("CLAWBOT_SKILLS")
+    if depuis_env:
+        return depuis_env
+    try:
+        from ament_index_python.packages import get_package_share_directory
+
+        partage = Path(get_package_share_directory("clawbot_executive"))
+        candidat = partage / "config" / "skills.yaml"
+        if candidat.is_file():
+            return str(candidat)
+    except Exception:                              # ament absent ou paquet non installé
+        pass
+    return str(Path(__file__).resolve().parents[2] / "config" / "skills.yaml")
+
+
+REGISTRE_PAR_DEFAUT = _registre_par_defaut()
 JETON_VARIABLE = "CLAWBOT_MCP_TOKEN"
 MEMOIRE_MISSIONS = 50
 
