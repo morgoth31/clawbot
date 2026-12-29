@@ -117,6 +117,12 @@ class Wait(Skill):
             if ctx.annule():
                 ctx.publier(0.0, 0.0, 0.0)
                 return Resultat(CANCELED, message="attente annulée")
+            # DEC-LAB-14 : l'échéance du goal borne aussi une attente. Sans ce test,
+            # un goal expiré continuait jusqu'à son terme puis se déclarait réussi.
+            if ctx.expire():
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "TIMEOUT",
+                                f"échéance atteinte pendant l'attente ({secondes:.1f} s demandées)")
             ctx.feedback("waiting", (secondes - (fin - ctx.maintenant())) / secondes
                          if secondes else 1.0)
             ctx.attendre(min(ctx.periode, max(0.0, fin - ctx.maintenant())))

@@ -504,6 +504,12 @@ class ServeurSkills(Node):
                     # Échéance atteinte : l'annulation est engagée. La libération du
                     # bail attend le statut terminal exact (DEC-LAB-14).
                     self._bail.timeout(cle)
+                    if resultat_skill.outcome == SUCCEEDED:
+                        # Un skill ne peut pas se déclarer réussi après son échéance :
+                        # le succès serait une affirmation non couverte par le budget.
+                        resultat_skill = Resultat(
+                            FAILED, "TIMEOUT",
+                            "échéance atteinte avant la fin du skill")
         except Exception as exc:                        # noqa: BLE001
             self.get_logger().error(f"{demandee} : exception {exc}")
             resultat_skill = Resultat(FAILED, "UNHANDLED_EXCEPTION", str(exc)[:200])
