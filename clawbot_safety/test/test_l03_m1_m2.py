@@ -19,8 +19,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from clawbot_safety.safety_core import GlobalState, SafetyAuthority, StopKind  # noqa: E402
@@ -135,13 +133,13 @@ def test_c_manuel_pur_ne_cree_pas_de_suspension():
     assert a.arm_operator("operator", "autonomous", JETON).accepted is True
 
 
-def test_d_reprise_teleop_clot_la_mission_au_lieu_de_la_ressusciter():
-    """(d) suspension -> reprise en téléop : la mission est close, pas suspendue à vie.
+def test_d_reprise_teleop_exige_un_armement_explicite():
+    """(d) suspension -> la téléop ne reprend pas la main toute seule.
 
-    Divergence assumée avec la formulation de la revue (« reprise téléop puis
-    resume_mission ») : conduire le robot pendant une suspension invalide le trajet
-    restant. On ferme donc la mission explicitement — trace à l'appui — et une nouvelle
-    mission devra être armée. Ressusciter l'ancienne serait une reprise implicite.
+    Divergence assumée avec la version précédente de ce fichier, sur exigence de la
+    revue externe (constat 1) : un flux `/teleop/deadman` + `/cmd_vel/teleop` ne doit
+    jamais réarmer la base. L'opérateur reprend la main par `arm_operator("manual")`,
+    transition authentifiée qui clôt la mission suspendue avec trace (`arm_manual`).
     """
     a = _autorite("autonomous")
     t = 1000.0
@@ -149,10 +147,17 @@ def test_d_reprise_teleop_clot_la_mission_au_lieu_de_la_ressusciter():
 
     _teleop(a, t + 1.0, vx=0.15)
     d = _decision(a, t + 1.0)
-    assert d.cmd == (0.15, 0.0, 0.0)
-    assert a.global_state == GlobalState.ARMED_MANUAL
+    assert d.cmd == (0.0, 0.0, 0.0), "aucun mouvement sans armement explicite"
+    assert a.global_state == GlobalState.SAFE_IDLE
+    assert a.resume_required is True
+
+    rep = a.arm_operator("operator", "manual", JETON)
+    assert rep.accepted is True, rep.reason
     assert a.resume_required is False
-    assert a.last_suspension_cleared_by == "reprise_manuelle"
+    assert a.last_suspension_cleared_by == "arm_manual"
+
+    _teleop(a, t + 2.0, vx=0.15)
+    assert _decision(a, t + 2.0).cmd == (0.15, 0.0, 0.0)
 
     rep = a.resume_mission("operator", sensors_healthy=True, auth_token=JETON)
     assert rep.accepted is False

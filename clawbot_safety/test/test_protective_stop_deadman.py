@@ -74,16 +74,30 @@ def test_la_mission_ne_reprend_pas_delle_meme_apres_arret_protecteur():
     assert a.resume_required is True
 
 
-def test_la_teleop_reprend_avec_un_homme_mort_frais():
-    """L'opérateur qui resaisit l'homme-mort est une demande explicite."""
+def test_la_teleop_seule_ne_reprend_pas_apres_un_arret_protecteur():
+    """Contrat durci (revue externe M1/M2, constat 1) : la reprise est authentifiée.
+
+    La version précédente acceptait qu'un simple flux `/teleop/deadman` +
+    `/cmd_vel/teleop` réarme la base depuis `SAFE_IDLE`. N'importe quel nœud du domaine
+    pouvait donc faire rouler le robot sans jeton. Désormais : la téléop ne réarme
+    jamais, l'opérateur reprend la main par `arm_operator("manual")`.
+    """
     a = _autorite("manual")
     t = 1000.0
     _teleop(a, t)
     _decision(a, t)
     _decision(a, t + 0.6)
+    assert a.global_state == GlobalState.SAFE_IDLE
 
     _teleop(a, t + 0.7, vx=0.1)
     d = _decision(a, t + 0.7)
+    assert d.cmd == (0.0, 0.0, 0.0), "aucun réarmement par un flux de commande"
+    assert a.global_state == GlobalState.SAFE_IDLE
+
+    rep = a.arm_operator("operator", "manual", JETON)
+    assert rep.accepted is True, rep.reason
+    _teleop(a, t + 0.8, vx=0.1)
+    d = _decision(a, t + 0.8)
     assert d.cmd == (0.1, 0.0, 0.0)
     assert d.source == "teleop"
 

@@ -79,7 +79,8 @@ class Arbitrator(Node):
         token_file = str(self.get_parameter("operator_token_file").value)
         expected_token = self._load_operator_token(token_file)
 
-        # Fail-closed : si aucun jeton opérateur n'est configuré, sentinelle impossible refusant tout réarmement
+        # Fail-closed : sans jeton opérateur configuré, sentinelle impossible refusant
+        # tout réarmement
         self._operator_auth_configured = expected_token is not None
         self.authority = SafetyAuthority(
             cmd_timeout_s=cmd_timeout_s,
@@ -204,6 +205,26 @@ class Arbitrator(Node):
     def max_callback_ms(self) -> float:
         return round(max((d for _, d in self._durees), default=0.0), 3)
 
+    def _appeler_autorite(self, **kwargs):
+        """Appelle le noyau d'arbitrage sans laisser mourir la boucle de sûreté.
+
+        Un `RuntimeError` (invariant de suspension violé) est un défaut de conception.
+        S'il s'échappait du tick, `rclpy.spin()` s'arrêterait : plus aucun arbitre,
+        plus aucune consigne nulle publiée, et le dernier Twist resterait en vigueur
+        côté pilote. On verrouille donc explicitement, puis on relit l'état verrouillé
+        (revue M1/M2, constat 8).
+        """
+        try:
+            return self.authority.step(**kwargs)
+        except RuntimeError as exc:
+            try:
+                self.get_logger().fatal(f"invariant de surete viole : {exc} ; verrouillage")
+            except Exception:
+                pass
+            self.authority.request_stop(StopKind.SAFETY_LOCK, source="arbitre",
+                                        reason=f"invariant:{exc}")
+            return self.authority.step(**kwargs)
+
     def _on_deadman(self, msg: Bool) -> None:
         self.authority.update_deadman(bool(msg.data), self._now_mono())
 
@@ -222,7 +243,8 @@ class Arbitrator(Node):
 
     def _sur_complete_pbit(self, _req, resp):
         healthy = self._sensors_healthy(self._now_mono())
-        rep = self.authority.complete_pbit(passed=healthy, reason="" if healthy else "pbit_capteurs_non_sains")
+        rep = self.authority.complete_pbit(
+            passed=healthy, reason="" if healthy else "pbit_capteurs_non_sains")
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
@@ -347,7 +369,7 @@ class Arbitrator(Node):
         else:
             roll, pitch, age_imu = float("nan"), float("nan"), 99.0
 
-        dec = self.authority.step(
+        dec = self._appeler_autorite(
             now_mono=now,
             front_m=scan.front_m if scan.front_m is not None else float("nan"),
             roll=roll,

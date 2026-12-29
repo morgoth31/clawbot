@@ -66,10 +66,15 @@ def battery_state(samples: list[float], now_s: float, window_s: float = 10.0,
 
 
 def is_stale(age_s: float, limit_s: float = STALE_S) -> bool:
-    """Un flux muet est une condition d'arrêt, jamais un silence."""
+    """Un flux muet est une condition d'arrêt, jamais un silence.
+
+    Un âge négatif est une péremption, pas une fraîcheur : un horodatage dans le futur
+    (dérive d'horloge, message forgé, changement de référentiel) ne doit jamais passer
+    pour un flux valide (revue M1/M2, constat 7).
+    """
     if not _valide(age_s):
         return True
-    return age_s > limit_s
+    return age_s < 0.0 or age_s > limit_s
 
 
 ZERO = (0.0, 0.0, 0.0)
