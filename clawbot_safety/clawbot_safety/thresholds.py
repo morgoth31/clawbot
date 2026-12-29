@@ -70,3 +70,37 @@ def is_stale(age_s: float, limit_s: float = STALE_S) -> bool:
     if not _valide(age_s):
         return True
     return age_s > limit_s
+
+
+ZERO = (0.0, 0.0, 0.0)
+
+
+def decide(cmd, front_m: float, roll_deg: float, pitch_deg: float, servo2_deg: float,
+           samples, age_scan_s: float, age_imu_s: float):
+    """Composition des garde-fous, dans l'ordre : péremption, obstacle, bascule, tension.
+
+    C'est la fonction que caractérise `test_decide*.py` (REQ-SAFETY-014) : un seul
+    enchaînement, réutilisable hors ROS, plutôt qu'une seconde logique dans le nœud.
+    Retourne (état, consigne) ; la consigne est annulée pour tout état autre que OK.
+
+    L'ordre est une décision de conception, pas un détail : un scan périmé prime sur
+    un obstacle (on ne sait pas ce qu'on voit), un obstacle prime sur une bascule
+    (arrêter est toujours sûr), et une bascule prime sur la tension (couper le couple
+    pendant une chute est un choix géométrique, pas énergétique).
+    """
+    cmd = tuple(float(v) for v in cmd)
+    if is_stale(age_scan_s) or is_stale(age_imu_s):
+        return ("SENSOR_STALE", ZERO)
+    voulu = any(abs(v) > 0.0 for v in cmd)
+    if obstacle_stop(front_m, voulu):
+        return ("STOP", ZERO)
+    bascule = tilt_state(roll_deg, pitch_deg, servo2_deg)
+    if bascule == "hold":
+        return ("HOLD", ZERO)
+    if bascule == "drop_torque":
+        return ("DROP_TORQUE", ZERO)
+    if bascule == "freeze":
+        return ("FREEZE", ZERO)
+    if battery_state(list(samples), 0.0) == "low":
+        return ("BATTERY_LOW", ZERO)
+    return ("OK", cmd)

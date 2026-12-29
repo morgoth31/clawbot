@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from clawbot_safety import arbitrator  # noqa: E402
-from soutien_arbitre import capteurs_sains, contexte, fermer, twist  # noqa: E402
+from soutien_arbitre import armer, capteurs_sains, contexte, fermer, twist  # noqa: E402
 
 
 @pytest.fixture
@@ -20,6 +20,7 @@ def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
     node._now = lambda: 1000.0          # horloge simulée dès la construction
+    armer(node)                         # démarrage inhibé : armement explicite
     yield node
     fermer(node, ctx)
 
