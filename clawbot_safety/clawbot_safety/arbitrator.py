@@ -33,7 +33,7 @@ from .base_proprioception import (
     evaluate_battery,
     evaluate_front_scan,
 )
-from .safety_core import GlobalState, SafetyAuthority, StopKind
+from .safety_core import GlobalState, SafetyAuthority, StopKind, decision_verrouillee
 # `decide` reste exposé ici : c'est l'oracle de référence de REQ-SAFETY-014, figé par
 # `test_decide*.py`. Le chemin d'exécution du nœud est SafetyAuthority ; cet oracle sert
 # à garantir que l'ordre des garde-fous (péremption > obstacle > bascule > tension) ne
@@ -211,27 +211,45 @@ class Arbitrator(Node):
         Un `RuntimeError` (invariant de suspension violé) est un défaut de conception.
         S'il s'échappait du tick, `rclpy.spin()` s'arrêterait : plus aucun arbitre,
         plus aucune consigne nulle publiée, et le dernier Twist resterait en vigueur
-        côté pilote. On verrouille donc explicitement, puis on relit l'état verrouillé
-        (revue M1/M2, constat 8).
+        côté pilote. La décision de repli est construite SANS rappeler le noyau : un
+        second appel pourrait lever à nouveau, et une exception dans le `except` ne
+        publie aucun zéro (revue externe 002, constat 4).
         """
         try:
             return self.authority.step(**kwargs)
-        except RuntimeError as exc:
+        except Exception as exc:                          # noqa: BLE001
+            return self._verrouiller(f"invariant:{exc}")
+
+    def _verrouiller(self, motif: str):
+        """Verrouille S1 et rend une décision nulle, quoi qu'il arrive."""
+        try:
+            self.get_logger().fatal(f"surete : {motif} ; verrouillage et consigne nulle")
+        except Exception:
+            pass
+        try:
+            self.authority.request_stop(StopKind.SAFETY_LOCK, source="arbitre", reason=motif)
+        except Exception as exc:                          # noqa: BLE001
             try:
-                self.get_logger().fatal(f"invariant de surete viole : {exc} ; verrouillage")
+                self.get_logger().error(f"verrouillage impossible ({exc}) : decision nulle seule")
             except Exception:
                 pass
-            self.authority.request_stop(StopKind.SAFETY_LOCK, source="arbitre",
-                                        reason=f"invariant:{exc}")
-            return self.authority.step(**kwargs)
+        return decision_verrouillee(motif)
 
     def _on_deadman(self, msg: Bool) -> None:
-        self.authority.update_deadman(bool(msg.data), self._now_mono())
+        # Tout callback qui touche au noyau est gardé : une exception qui s'échappe d'un
+        # abonnement tue `rclpy.spin()` aussi sûrement que depuis le tick.
+        try:
+            self.authority.update_deadman(bool(msg.data), self._now_mono())
+        except Exception as exc:                          # noqa: BLE001
+            self._verrouiller(f"callback_deadman:{exc}")
 
     def _on_input(self, nom: str, msg: Twist) -> None:
         debut = perf_counter()
         cmd = (msg.linear.x, msg.linear.y, msg.angular.z)
-        self.authority.submit_input(nom, cmd, now_mono=self._now_mono())
+        try:
+            self.authority.submit_input(nom, cmd, now_mono=self._now_mono())
+        except Exception as exc:                          # noqa: BLE001
+            self._verrouiller(f"callback_input:{nom}:{exc}")
         self._noter_duree(debut)
 
     def _on_estop(self, msg: Bool) -> None:
@@ -400,6 +418,10 @@ class Arbitrator(Node):
             # le superviseur sachent qu'ils ne doivent pas réémettre en boucle.
             "resume_required": self.authority.resume_required,
             "protective_stop": self.authority.protective_stop_reason or None,
+            # Audit : la cause ET la transition qui l'a levée restent lisibles après
+            # l'effacement des champs actifs (revue externe 002, constat 5).
+            "last_protective_stop": self.authority.last_protective_stop_reason or None,
+            "last_suspension_cleared_by": self.authority.last_suspension_cleared_by or None,
             "max_callback_ms": self.max_callback_ms(),
         }
         self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))

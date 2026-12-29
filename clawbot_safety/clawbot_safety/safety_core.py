@@ -80,6 +80,16 @@ class AuthorityReply:
     reason: str
 
 
+def decision_verrouillee(motif: str) -> "CommandDecision":
+    """Décision de repli d'un arbitre qui a perdu son noyau : zéro, verrouillé.
+
+    Elle ne depend d'aucun état interne, précisément parce qu'on l'emploie quand cet
+    état n'est plus digne de confiance (invariant violé, exception inattendue).
+    """
+    return CommandDecision(GlobalState.FAULT_LATCHED, CMD_ZERO, None, True,
+                           f"FAULT_LATCHED:{motif}", True)
+
+
 class SafetyAuthority:
     """Autorité unique de verrouillage et d'arbitrage des commandes base (S1)."""
 
@@ -146,13 +156,25 @@ class SafetyAuthority:
         self._armed_before_protective = None
         self._assert_suspension_invariant()
 
+    def _reset_deadman(self) -> None:
+        """Oublie l'état de la gâchette : une nouvelle session repart d'une gâchette
+        jamais tenue. Sans cela, un `Bool(False)` de manette reçu au premier battement
+        après un réarmement désarmait la base alors que l'opérateur n'avait rien
+        relâché (revue externe 002, constat 1)."""
+        self._deadman_held = False
+        self._deadman_stamp = None
+
     def _authenticate_operator(self, requester: str, auth_token: Optional[str]) -> Tuple[bool, str]:
         req = (requester or "").strip().lower()
         if req in FORBIDDEN_RESET_REQUESTERS:
             return False, f"demandeur interdit: {requester!r}"
-        if self._operator_token is not None:
-            if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
-                return False, "jeton operateur invalide ou absent"
+        # Fail-closed : sans jeton configuré, AUCUNE transition authentifiée n'est
+        # possible. Une autorité construite par défaut sans jeton n'est pas une
+        # autorité permissive, c'est une autorité qui refuse (revue externe 002, constat 3).
+        if not self._operator_token:
+            return False, "aucun jeton operateur configure : transitions authentifiees refusees"
+        if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
+            return False, "jeton operateur invalide ou absent"
         return True, "ok"
 
     @_synchronise
@@ -173,6 +195,7 @@ class SafetyAuthority:
             self.latch_reason = reason or "pbit_echec"
             self._inputs.clear()
             self._teleop_was_active = False
+            self._reset_deadman()
             # Le verrou remplace la suspension : garder les deux fabriquerait l'état
             # « suspendu sans contexte » qui interdit toute reprise ultérieure.
             self._clear_protective_suspension("pbit_echec")
@@ -183,7 +206,7 @@ class SafetyAuthority:
         self.global_state = GlobalState.READY_DISARMED
         self._inputs.clear()
         self._teleop_was_active = False
-        self.protective_stop_reason = ""
+        self._reset_deadman()
         self._clear_protective_suspension("complete_pbit")
         return AuthorityReply(True, "READY_DISARMED")
 
@@ -192,10 +215,14 @@ class SafetyAuthority:
         ok, msg = self._authenticate_operator(requester, auth_token)
         if not ok:
             return AuthorityReply(False, f"armement refuse: {msg}")
-        if self.estop_latched or self.global_state in (
-            GlobalState.BOOT_INHIBITED,
-            GlobalState.FAULT_LATCHED,
-            GlobalState.MAINTENANCE,
+        # Liste blanche, pas liste noire (revue externe 002, constat 2) : SELF_TEST et
+        # STOPPING n'autorisent aucun armement. La bascule directe entre états armés est
+        # conservée : elle est le chemin nominal de l'opérateur (manuel <-> autonome).
+        if self.estop_latched or self.global_state not in (
+            GlobalState.READY_DISARMED,
+            GlobalState.SAFE_IDLE,
+            GlobalState.ARMED_MANUAL,
+            GlobalState.ARMED_AUTONOMOUS,
         ):
             return AuthorityReply(False, f"armement refuse en etat {self.global_state.value}")
         if mode == "manual":
@@ -217,6 +244,7 @@ class SafetyAuthority:
             return AuthorityReply(False, f"mode inconnu: {mode!r}")
         self._inputs.clear()
         self._teleop_was_active = False
+        self._reset_deadman()
         # Nouvelle session de mouvement : la cause du dernier arrêt reste dans
         # `last_protective_stop_reason` (audit), mais ne qualifie plus l'état courant.
         self.protective_stop_reason = ""
@@ -230,6 +258,7 @@ class SafetyAuthority:
     def request_stop(self, kind: StopKind, source: str, reason: str = "") -> AuthorityReply:
         self._inputs.clear()
         self._teleop_was_active = False
+        self._reset_deadman()
         if kind in (StopKind.SAFETY_LOCK, StopKind.S0_ESTOP):
             self.estop_latched = True
             self.latch_reason = f"{kind.value}:{source}:{reason or 'unspecified'}"
@@ -269,6 +298,7 @@ class SafetyAuthority:
         self.latch_reason = ""
         self._inputs.clear()
         self._teleop_was_active = False
+        self._reset_deadman()
         self.global_state = GlobalState.READY_DISARMED
         # Nouvelle session : la suspension de la session précédente est close, jamais
         # reprise. Le retour se fait par READY_DISARMED, jamais vers un état armé.
@@ -308,6 +338,7 @@ class SafetyAuthority:
         cible = self._armed_before_protective
         self._inputs.clear()
         self._teleop_was_active = False
+        self._reset_deadman()
         # Chemin unique de levée de suspension : trace d'audit `resume_mission`.
         self._clear_protective_suspension("resume_mission")
         self.global_state = cible
@@ -322,7 +353,10 @@ class SafetyAuthority:
         exige une reprise ; en conduite manuelle, il ramène à SAFE_IDLE sans créer
         de suspension fantôme. Un relâchement hors état armé n'a aucun effet.
         """
-        etait_tenu = self._deadman_held
+        # La gâchette était-elle réellement tenue ET fraîche AVANT ce message ? Un
+        # `Bool(False)` de manette au premier battement d'une session neuve ne doit pas
+        # désarmer la base : ce n'est pas un relâchement, c'est un silence qui précède.
+        tenue_fraiche = self._deadman_is_fresh_and_held(now_mono)
         self._deadman_held = bool(held)
         self._deadman_stamp = float(now_mono)
         if self._deadman_held or self.estop_latched:
@@ -333,7 +367,7 @@ class SafetyAuthority:
         # concerne la mission : une gâchette qu'on n'a jamais tenue n'interrompt rien.
         if self.global_state == GlobalState.ARMED_AUTONOMOUS and not self._teleop_was_active:
             return
-        if etait_tenu or self._teleop_was_active:
+        if tenue_fraiche or self._teleop_was_active:
             self._enter_protective_stop(f"{StopKind.PROTECTIVE_STOP.value}:DEADMAN_RELEASED")
 
     def _deadman_is_fresh_and_held(self, now_mono: float) -> bool:
@@ -366,12 +400,12 @@ class SafetyAuthority:
         # la base sans jeton (revue externe M1/M2, constat 1).
         if self.global_state not in (GlobalState.ARMED_MANUAL, GlobalState.ARMED_AUTONOMOUS):
             return
+        # Conversion AVANT de marquer la téléop active : si la consigne n'est pas
+        # convertible, aucune trace d'activité ne doit subsister (revue 002, constat 6).
+        cmd_f = tuple(float(v) for v in cmd)
         if source == "teleop":
             self._teleop_was_active = True
-        self._inputs[source] = {
-            "cmd": tuple(float(v) for v in cmd),
-            "stamp": float(now_mono),
-        }
+        self._inputs[source] = {"cmd": cmd_f, "stamp": float(now_mono)}
 
     def _enter_protective_stop(self, reason: str) -> None:
         """Arrêt protecteur d'une mission en cours : suspend, ne reprend jamais seul.
@@ -403,6 +437,7 @@ class SafetyAuthority:
             return
         self._inputs.clear()
         self._teleop_was_active = False
+        self._reset_deadman()
         self._assert_suspension_invariant()
 
     def _refus_protecteur(self, reason: str) -> "CommandDecision":
@@ -415,7 +450,12 @@ class SafetyAuthority:
         # exiger une « reprise explicite » après une simple conduite manuelle bloquait
         # l'armement autonome suivant (constat de la revue externe, 29/12).
         # L'invariant interdit d'ailleurs resume_required sans contexte mémorisé.
-        if self._teleop_was_active and not self._deadman_is_fresh_and_held(now_mono):
+        # Perte de la manette : couvre les deux cas — une commande téléop était active,
+        # ou la gâchette était tenue sans que le joystick n'ait bougé. Sans le second cas,
+        # une coupure radio en `ARMED_MANUAL` laissait la base armée indéfiniment
+        # (revue externe 002, constat 1/Q4).
+        if ((self._teleop_was_active or self._deadman_held)
+                and not self._deadman_is_fresh_and_held(now_mono)):
             self._inputs.clear()
             self._teleop_was_active = False
             # En mission autonome, l'expiration de l'homme-mort suspend RÉELLEMENT la

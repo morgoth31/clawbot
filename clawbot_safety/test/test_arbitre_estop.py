@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clawbot_safety import arbitrator  # noqa: E402
 from soutien_arbitre import armer, capteurs_sains, contexte, fermer, twist  # noqa: E402
 
+JETON_BANC = "jeton-banc-arbitre-estop"
+
 
 @pytest.fixture
 def arbitre():
@@ -22,11 +24,12 @@ def arbitre():
     node._now = lambda: 1000.0          # horloge simulée dès la construction
     node._horloge = lambda: 1000.0      # horloge lue par l'autorité (_now_mono)
     armer(node, "manual")               # démarrage inhibé : armement explicite
-    # Banc sans authentification opérateur : la sentinelle fail-closed n'est pas
-    # installée (aucun fichier de jeton). Le service de réarmement présente alors un
-    # jeton absent ; on retire l'authentification pour tester la logique de verrou.
-    # Le refus en l'absence de jeton est vérifié séparément (test plus bas).
-    node.authority._operator_token = None
+    # Jeton de banc explicite : l'autorité refuse désormais toute transition
+    # authentifiée quand aucun jeton n'est configuré (fail-closed, revue externe 002).
+    # On fournit donc un jeton connu AUX DEUX extrémités — l'autorité et le chargeur
+    # utilisé par les services — au lieu de désactiver l'authentification.
+    node.authority._operator_token = JETON_BANC
+    node._load_operator_token = lambda _chemin: JETON_BANC
     yield node
     fermer(node, ctx)
 

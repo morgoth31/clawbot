@@ -204,9 +204,16 @@ def test_c5_pbit_refuse_pendant_une_suspension_sans_la_clore():
     assert a._armed_before_protective is not None
 
 
-def test_c5_pbit_echoue_apres_une_suspension_leve_la_suspension_sous_le_verrou():
-    a = SafetyAuthority(cmd_timeout_s=0.5, stale_s=2.0, operator_token=JETON)
-    a.global_state = GlobalState.SAFE_IDLE      # état autorisé, sans suspension
+def test_c5_pbit_echoue_sur_une_suspension_ouverte_est_refuse_puis_verrouille():
+    """Un PBIT raté ne doit pas coexister avec une suspension : soit il est refusé
+    (suspension en cours), soit il verrouille ET lève la suspension."""
+    a = _autorite("autonomous")
+    _suspendre(a, 1000.0)
+    # 1. pendant la suspension : refus, rien n'est modifié
+    assert a.complete_pbit(False, "autotest").accepted is False
+    assert a.resume_required is True and a.estop_latched is False
+    # 2. après un abandon explicite : l'état redevient autorisé, le verrou remplace tout
+    a.disarm(source="operator")
     rep = a.complete_pbit(False, "autotest")
     assert rep.accepted is False
     assert a.global_state == GlobalState.FAULT_LATCHED
@@ -286,13 +293,76 @@ def test_c7_age_negatif_est_une_peremption():
 
 
 @pytest.mark.parametrize("etat", [
+    GlobalState.SELF_TEST,
+    GlobalState.STOPPING,
+    GlobalState.MAINTENANCE,
     GlobalState.BOOT_INHIBITED,
-    GlobalState.READY_DISARMED,
-    GlobalState.SAFE_IDLE,
-    GlobalState.FAULT_LATCHED,
 ])
-def test_c8_invariant_verifie_dans_tous_les_etats(etat):
+def test_c10_armement_refuse_depuis_les_etats_non_autorises(etat):
+    """Liste blanche, pas liste noire : SELF_TEST, STOPPING, MAINTENANCE n'arment pas."""
     a = SafetyAuthority(cmd_timeout_s=0.5, stale_s=2.0, operator_token=JETON)
+    a.complete_pbit(True)
     a.global_state = etat
-    a._assert_suspension_invariant()          # ne lève pas : cohérent par construction
-    assert a.resume_required is False
+    for mode in ("manual", "autonomous"):
+        rep = a.arm_operator("operator", mode, JETON)
+        assert rep.accepted is False, f"{etat.value} ne doit pas armer en {mode}"
+        assert "armement refuse en etat" in rep.reason
+
+
+def test_c9_sans_jeton_configure_toute_transition_authentifiee_est_refusee():
+    """Fail-closed : une autorité construite sans jeton refuse, elle n'autorise pas."""
+    a = SafetyAuthority(cmd_timeout_s=0.5, stale_s=2.0)          # pas de jeton
+    assert a.complete_pbit(True).accepted is True                # le PBIT n'exige pas de jeton
+    assert a.arm_operator("operator", "manual", None).accepted is False
+    assert a.arm_operator("operator", "autonomous", "nimporte").accepted is False
+    assert a.global_state == GlobalState.READY_DISARMED
+
+
+def test_c8_cycle_homme_mort_multi_sessions_ne_desarme_pas_la_session_suivante():
+    """Le résidu de `_deadman_held` ne doit pas tuer la session suivante (constat 1)."""
+    a = _autorite("manual")
+    t = 1000.0
+    # Session 1 : gâchette tenue, coupure radio (personne ne publie plus rien)
+    a.update_deadman(True, t)
+    d = _decision(a, t + 0.6)
+    assert d.cmd == (0.0, 0.0, 0.0)
+    assert a.global_state == GlobalState.SAFE_IDLE, "une coupure radio doit désarmer"
+    assert a._deadman_held is False, "l'état de gâchette ne doit pas survivre à l'arrêt"
+    # Session 2 : réarmement explicite, puis premier battement Bool(False) de la manette
+    assert a.arm_operator("operator", "manual", JETON).accepted is True
+    a.update_deadman(False, t + 1.0)
+    assert a.global_state == GlobalState.ARMED_MANUAL, \
+        "un Bool(False) au premier battement ne prouve aucun relâchement"
+    # Et une vraie gâchette tenue puis relâchée arrête bien la base
+    a.update_deadman(True, t + 1.1)
+    a.submit_input("teleop", (0.1, 0.0, 0.0), t + 1.1, deadman=True)
+    assert _decision(a, t + 1.1).cmd == (0.1, 0.0, 0.0)
+    a.update_deadman(False, t + 1.2)
+    assert a.global_state == GlobalState.SAFE_IDLE
+    assert a.protective_stop_reason.endswith("DEADMAN_RELEASED")
+
+
+def test_c8_gachette_tenue_sans_consigne_expire_aussi():
+    """Parité expiration / relâchement : tenir la gâchette sans bouger n'immunise pas."""
+    a = _autorite("manual")
+    t = 1000.0
+    a.update_deadman(True, t)
+    d = _decision(a, t + 0.7)            # au-delà de cmd_timeout_s, aucune consigne téléop
+    assert d.cmd == (0.0, 0.0, 0.0)
+    assert a.global_state == GlobalState.SAFE_IDLE
+
+
+def test_c11_decision_de_secours_est_nulle_et_verrouillee():
+    from clawbot_safety.safety_core import decision_verrouillee
+    d = decision_verrouillee("invariant")
+    assert d.cmd == (0.0, 0.0, 0.0)
+    assert d.estop_latched is True
+    assert d.base_speed_zero is True
+    assert d.state == GlobalState.FAULT_LATCHED
+
+
+def test_c12_consigne_non_convertible_ne_marque_pas_la_teleop_active():
+    a = _autorite("manual")
+    with pytest.raises(ValueError):
+        a.submit_input("teleop", ("vite", 0.0, 0.0), 1000.0, deadman=True)
+    assert a._teleop_was_active is False
