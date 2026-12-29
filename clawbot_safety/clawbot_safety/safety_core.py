@@ -90,6 +90,40 @@ class SafetyAuthority:
         self.resume_required: bool = False
         self.protective_stop_reason: str = ""
         self._armed_before_protective: Optional[GlobalState] = None
+        # Audit : un motif effacé n'est pas un motif oublié. Les transitions qui lèvent
+        # une suspension laissent une trace, même quand les champs actifs sont remis à zéro.
+        self.last_protective_stop_reason: str = ""
+        self.last_suspension_cleared_by: str = ""
+
+    # ── invariant de suspension ──────────────────────────────────────────────
+    def _assert_suspension_invariant(self) -> None:
+        """`resume_required` est vrai SI ET SEULEMENT SI un contexte est mémorisé.
+
+        Un état où la suspension est demandée sans contexte (ou l'inverse) est
+        indébogable : `resume_mission` le refuse, l'armement autonome le refuse, et
+        l'opérateur n'a plus aucun chemin de retour. On l'interdit par construction
+        plutôt que de le découvrir en exploitation.
+        """
+        if self.resume_required != (self._armed_before_protective is not None):
+            raise RuntimeError(
+                "invariant de suspension viole : resume_required="
+                f"{self.resume_required}, contexte={self._armed_before_protective}")
+
+    def _clear_protective_suspension(self, motif: str) -> None:
+        """Lève la suspension en UN SEUL endroit, avec trace d'audit.
+
+        Utilisée par les transitions qui closent réellement la session de mouvement :
+        abandon explicite (OP_STOP, MISSION_CANCEL), verrouillage (SAFETY_LOCK, S0_ESTOP),
+        réinitialisation d'arrêt d'urgence (nouvelle session), reprise manuelle déclarée.
+        Ne jamais remettre `resume_required` à faux ailleurs.
+        """
+        if self.resume_required or self._armed_before_protective is not None:
+            self.last_protective_stop_reason = self.protective_stop_reason
+            self.last_suspension_cleared_by = motif
+        self.resume_required = False
+        self.protective_stop_reason = ""
+        self._armed_before_protective = None
+        self._assert_suspension_invariant()
 
     def _authenticate_operator(self, requester: str, auth_token: Optional[str]) -> Tuple[bool, str]:
         req = (requester or "").strip().lower()
@@ -108,8 +142,17 @@ class SafetyAuthority:
             self.latch_reason = reason or "pbit_echec"
             self.global_state = GlobalState.FAULT_LATCHED
             return AuthorityReply(False, self.latch_reason)
+        # Un PBIT n'est pas un cheval de Troie : il ne doit pas clore une mission en
+        # cours ni une suspension en attente de reprise. Autorisé au démarrage, après
+        # un défaut verrouillé, et sur un robot désarmé (cycle de vie normal).
+        if self.global_state not in (GlobalState.BOOT_INHIBITED, GlobalState.FAULT_LATCHED,
+                                     GlobalState.READY_DISARMED):
+            return AuthorityReply(False, f"pbit refuse en etat {self.global_state.value}")
         self.global_state = GlobalState.READY_DISARMED
         self._inputs.clear()
+        # Un PBIT réussi ouvre une session neuve : la suspension antérieure est close
+        # explicitement, avec trace, jamais reprise en silence.
+        self._clear_protective_suspension("complete_pbit")
         return AuthorityReply(True, "READY_DISARMED")
 
     def arm_operator(self, requester: str, mode: str, auth_token: Optional[str] = None) -> AuthorityReply:
@@ -142,10 +185,17 @@ class SafetyAuthority:
             self.estop_latched = True
             self.latch_reason = f"{kind.value}:{source}:{reason or 'unspecified'}"
             self.global_state = GlobalState.FAULT_LATCHED
+            # Le verrou remplace la suspension : c'est lui qui bloque, et seul un
+            # rearmement explicite en sort. Garder les deux créerait l'état mort
+            # « suspendu sans contexte » qui interdisait toute reprise.
+            self._clear_protective_suspension(kind.value)
             return AuthorityReply(True, self.latch_reason)
         if kind in (StopKind.OP_STOP, StopKind.MISSION_CANCEL):
             if not self.estop_latched and self.global_state != GlobalState.BOOT_INHIBITED:
                 self.global_state = GlobalState.SAFE_IDLE
+            # Abandon explicite : la session de mouvement est close, la mission ne
+            # reprendra pas. Ce n'est pas une levée de protection, c'est sa conclusion.
+            self._clear_protective_suspension(kind.value)
             return AuthorityReply(True, f"{kind.value}:{source}")
         return AuthorityReply(False, f"type d'arret inconnu: {kind!r}")
 
@@ -170,6 +220,9 @@ class SafetyAuthority:
         self._inputs.clear()
         self._teleop_was_active = False
         self.global_state = GlobalState.READY_DISARMED
+        # Nouvelle session : la suspension de la session précédente est close, jamais
+        # reprise. Le retour se fait par READY_DISARMED, jamais vers un état armé.
+        self._clear_protective_suspension("reset_estop")
         return AuthorityReply(True, "READY_DISARMED")
 
     def resume_mission(
@@ -239,12 +292,15 @@ class SafetyAuthority:
             self.update_deadman(deadman, now_mono)
         if source == "teleop" and not self._deadman_is_fresh_and_held(now_mono):
             return
-        # DEC-LAB-08 : ressaisir l'homme-mort est un acte explicite de l'opérateur.
-        # La téléop reprend la main en manuel ; la mission, elle, reste suspendue.
-        if self.resume_required and source == "teleop" and not self.estop_latched:
-            self.resume_required = False
-            self.protective_stop_reason = ""
-            self._armed_before_protective = None
+        # Reprise en main manuelle depuis SAFE_IDLE. C'est le chemin de RÉCUPÉRATION :
+        # sans lui, un opérateur ne peut plus déplacer le robot après un arrêt protecteur,
+        # alors que c'est précisément le geste utile pour l'extraire d'une mauvaise posture.
+        # Ce n'est pas une levée silencieuse : si une mission était suspendue, elle est
+        # close ici, nommément et avec trace, jamais reprise par `arm_autonomous`.
+        if (source == "teleop" and not self.estop_latched
+                and self.global_state == GlobalState.SAFE_IDLE):
+            if self.resume_required:
+                self._clear_protective_suspension("reprise_manuelle")
             self.global_state = GlobalState.ARMED_MANUAL
         if source == "teleop":
             self._teleop_was_active = True
@@ -253,20 +309,54 @@ class SafetyAuthority:
             "stamp": float(now_mono),
         }
 
+    def _enter_protective_stop(self, reason: str) -> None:
+        """Arrêt protecteur d'une mission en cours : suspend, ne reprend jamais seul.
+
+        Trois cas seulement, et pas un de plus :
+          - mission autonome en cours  -> suspension mémorisée, contexte = AUTONOMOUS ;
+          - conduite manuelle en cours -> retour à SAFE_IDLE, sans suspension (il n'y a
+            aucune mission à reprendre, en créer une bloquait l'armement suivant) ;
+          - tout autre état            -> rien, on ne fabrique pas une suspension.
+
+        Idempotent : appelé à 20 Hz par `step()`, un état déjà désarmé n'est pas retouché.
+        """
+        if self.estop_latched:
+            return
+        if self.global_state == GlobalState.ARMED_AUTONOMOUS:
+            if not self.resume_required:
+                self._armed_before_protective = GlobalState.ARMED_AUTONOMOUS
+            self.resume_required = True
+            self.protective_stop_reason = reason
+            self.last_protective_stop_reason = reason
+            self.global_state = GlobalState.SAFE_IDLE
+        elif self.global_state == GlobalState.ARMED_MANUAL:
+            self.last_protective_stop_reason = reason
+            self.global_state = GlobalState.SAFE_IDLE
+        else:
+            return
+        self._inputs.clear()
+        self._teleop_was_active = False
+        self._assert_suspension_invariant()
+
+    def _refus_protecteur(self, reason: str) -> "CommandDecision":
+        self._enter_protective_stop(reason)
+        return CommandDecision(self.global_state, CMD_ZERO, None, False, reason, True)
+
     def _select_source(self, now_mono: float) -> Tuple[Optional[str], Tuple[float, float, float]]:
-        # Si la téléop était active et l'homme-mort expire -> arrêt protecteur sans
-        # reprise automatique de la mission (DEC-LAB-08).
+        # Si la téléop était active et l'homme-mort expire -> arrêt, sans créer une
+        # suspension fantôme. Un relâchement en manuel n'est pas une mission interrompue :
+        # exiger une « reprise explicite » après une simple conduite manuelle bloquait
+        # l'armement autonome suivant (constat de la revue externe, 29/12).
+        # L'invariant interdit d'ailleurs resume_required sans contexte mémorisé.
         if self._teleop_was_active and not self._deadman_is_fresh_and_held(now_mono):
             self._inputs.clear()
             self._teleop_was_active = False
-            self.resume_required = True
-            self.protective_stop_reason = f"{StopKind.PROTECTIVE_STOP.value}:DEADMAN_EXPIRED"
-            if not self.estop_latched and self.global_state in (
-                GlobalState.ARMED_MANUAL,
-                GlobalState.ARMED_AUTONOMOUS,
-            ):
-                self._armed_before_protective = self.global_state
-                self.global_state = GlobalState.SAFE_IDLE
+            # En mission autonome, l'expiration de l'homme-mort suspend RÉELLEMENT la
+            # mission (DEC-LAB-08) : contexte mémorisé, reprise explicite obligatoire.
+            # En conduite manuelle, il n'y a aucune mission à reprendre : on repasse à
+            # SAFE_IDLE sans fabriquer une suspension qui bloquerait l'armement suivant.
+            self._enter_protective_stop(f"{StopKind.PROTECTIVE_STOP.value}:DEADMAN_EXPIRED")
+            self._assert_suspension_invariant()
             return None, CMD_ZERO
 
         best_src: Optional[str] = None
@@ -321,21 +411,21 @@ class SafetyAuthority:
 
         # S1-06 : mobilité omnidirectionnelle non couverte (arrière/latéral) inhibée tant que non qualifiée
         if not self.allow_holonomic_unqualified and (vx < -1e-6 or abs(vy) > 1e-6):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "HOLONOMIC_UNQUALIFIED_DIR", True)
+            return self._refus_protecteur("HOLONOMIC_UNQUALIFIED_DIR")
 
         if (
             is_stale(age_scan_s, self.stale_s)
             or is_stale(age_imu_s, self.stale_s)
             or is_stale(age_voltage_s, self.stale_s)
         ):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "SENSOR_STALE", True)
+            return self._refus_protecteur("SENSOR_STALE")
         if not math.isfinite(voltage_v) or voltage_v < BATTERY_FLOOR:
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "BATTERY_LOW", True)
+            return self._refus_protecteur("BATTERY_LOW")
         if not arm_at_rest and moving:
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "ARM_NOT_AT_REST", True)
+            return self._refus_protecteur("ARM_NOT_AT_REST")
         if obstacle_stop(front_m, moving):
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, "OBSTACLE_STOP", True)
+            return self._refus_protecteur("OBSTACLE_STOP")
         t_state = tilt_state(roll, pitch, servo2)
         if t_state != "ok":
-            return CommandDecision(self.global_state, CMD_ZERO, None, False, t_state.upper(), True)
+            return self._refus_protecteur(t_state.upper())
         return CommandDecision(self.global_state, cmd, src, False, "OK", not moving)

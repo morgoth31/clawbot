@@ -138,9 +138,19 @@ def test_arret_protecteur_et_arret_urgence_sont_distincts():
     assert protecteur.global_state == GlobalState.SAFE_IDLE
     assert protecteur.estop_latched is False
 
-    urgence = _autorite("manual")
-    urgence.request_stop(StopKind.S0_ESTOP, source="bouton")
-    assert urgence.global_state == GlobalState.FAULT_LATCHED
-    assert urgence.estop_latched is True
-    # L'arrêt protecteur n'exige pas de réarmement du verrou : seul un verrou le fait.
-    assert protecteur.resume_required is True
+    urg = _autorite("manual")
+    urg.request_stop(StopKind.S0_ESTOP, source="bouton")
+    assert urg.global_state == GlobalState.FAULT_LATCHED
+    assert urg.estop_latched is True
+    # En conduite PUREMENT manuelle, l'arrêt protecteur ne crée AUCUNE suspension :
+    # il n'y a pas de mission à reprendre, et exiger une « reprise explicite » bloquait
+    # l'armement autonome suivant (constat 4 de la revue externe du 29/12).
+    assert protecteur.resume_required is False
+    assert protecteur.last_protective_stop_reason.endswith("DEADMAN_EXPIRED")
+    # En mission autonome, la suspension existe bien, et elle est armée d'un contexte.
+    autonome = _autorite("autonomous")
+    _teleop(autonome, t)
+    _decision(autonome, t)
+    _decision(autonome, t + 0.6)
+    assert autonome.resume_required is True
+    assert autonome._armed_before_protective is GlobalState.ARMED_AUTONOMOUS

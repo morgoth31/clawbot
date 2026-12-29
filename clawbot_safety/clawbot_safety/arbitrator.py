@@ -132,6 +132,10 @@ class Arbitrator(Node):
         self.create_service(Trigger, "/safety/reset_estop", self._sur_reset_estop)
         # DEC-LAB-08 : reprise explicite après un arrêt protecteur.
         self.create_service(Trigger, "/safety/resume_mission", self._sur_resume_mission)
+        # M2 : abandon EXPLICITE d'une mission suspendue, distinct d'un simple arrêt.
+        # Sans ce service, aucun appelant ne pouvait signifier « cette mission est
+        # abandonnée » : seule la suspension perpétuelle ou le redémarrage existaient.
+        self.create_service(Trigger, "/safety/cancel_mission", self._sur_cancel_mission)
 
         self.create_timer(1.0 / float(self.get_parameter("publish_rate_hz").value), self.tick)
 
@@ -236,6 +240,13 @@ class Arbitrator(Node):
 
     def _sur_disarm(self, _req, resp):
         rep = self.authority.disarm(source="service_disarm")
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_cancel_mission(self, _req, resp):
+        """Abandon explicite : clôt la suspension, ne relance jamais la mission."""
+        rep = self.authority.request_stop(StopKind.MISSION_CANCEL,
+                                          source="service_cancel_mission")
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
