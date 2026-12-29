@@ -131,26 +131,28 @@ class MoveRelative(Skill):
         dy = float(ctx.params.get("dy_m", 0.0))
         if abs(dx) < 1e-6 and abs(dy) < 1e-6:
             ctx.publier(0.0, 0.0, 0.0)
-            return Resultat(SUCCEEDED, message="déplacement nul")
+            return Resultat(SUCCEEDED, message="déplacement nul",
+                            result_json='{"avance_m": 0.0, "no_op": true}')
         max_speed = float(ctx.params.get("max_speed_mps")
                           or self.definition.bornes.get("max_speed_mps", 0.2))
         max_speed = min(max_speed, self.definition.bornes.get("max_speed_mps", 0.2))
         # DEC-LAB-10 : sans odométrie reçue, il n'existe aucun moyen de constater
         # l'effet d'une commande. On refuse au lieu de publier à l'aveugle.
-        age = ctx.etats.age_odom()
-        if not ctx.etats.odom_recue or age is None or age > 1.0:
-            return Resultat(FAILED, "ODOM_UNAVAILABLE",
-                            "odométrie absente ou périmée "
-                            f"(âge {age if age is None else round(age, 2)} s) : "
-                            "effet du déplacement invérifiable")
-        depart = (ctx.etats.x, ctx.etats.y)
+        depart = ctx.etats.snapshot_odom(ctx.maintenant())
+        if depart is None:
+            ctx.publier(0.0, 0.0, 0.0)
+            return Resultat(FAILED, "ODOM_UNAVAILABLE", "odométrie absente ou invalide")
         boucle = Deplacement(cible_m=math.hypot(dx, dy), max_speed=max_speed)
+        if boucle.cible <= boucle.tolerance:
+            ctx.publier(0.0, 0.0, 0.0)
+            return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "cible non nulle sous la résolution du skill")
         # cap : on avance dans la direction demandée, sans réorientation
         cap = math.atan2(dy, dx) if (dx or dy) else 0.0
         # Initialisée avant la boucle : la branche d'expiration la cite dans son detail, et
         # si le délai expirait au premier tour le skill levait NameError au lieu de rendre
         # un TIMEOUT propre (F821 relevé par le lint, 2026-11-23).
         avance = 0.0
+        dernier_stamp = depart[3]
         while True:
             if ctx.annule():
                 ctx.publier(0.0, 0.0, 0.0)
@@ -162,8 +164,27 @@ class MoveRelative(Skill):
                                 detail={"avance_m": avance})
             code = code_safety(ctx.etats.safety_state, ctx.etats.estop_latched,
                                ctx.etats.protective_stop, ctx.etats.safety_reason)
-            avance = math.hypot(ctx.etats.x - depart[0], ctx.etats.y - depart[1])
-            pas = boucle.pas(avance, code, ctx.maintenant())
+            if code:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, code, "arrêt de sûreté", detail={"avance_m": avance})
+            mesure = ctx.etats.snapshot_odom(ctx.maintenant())
+            if mesure is None or mesure[3] < dernier_stamp:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "ODOM_UNAVAILABLE", "odométrie perdue ou incohérente")
+            dernier_stamp = mesure[3]
+            # Objectif exprimé dans base_link au départ, mesure dans odom.
+            axe = depart[2] + cap
+            delta_x, delta_y = mesure[0] - depart[0], mesure[1] - depart[1]
+            avance = delta_x * math.cos(axe) + delta_y * math.sin(axe)
+            lateral = -delta_x * math.sin(axe) + delta_y * math.cos(axe)
+            # Critère conservateur candidat : même tolérance que la boucle (2 cm).
+            # Une trajectoire latérale ou inverse n'est pas une réussite.
+            lacet = math.atan2(math.sin(mesure[2] - depart[2]), math.cos(mesure[2] - depart[2]))
+            if (avance < -boucle.tolerance or abs(lateral) > boucle.tolerance or abs(lacet) > 0.02):
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "trajectoire hors objectif",
+                                detail={"avance_m": avance, "ecart_lateral_m": lateral})
+            pas = boucle.pas(max(0.0, avance), None, ctx.maintenant())
             if pas.termine:
                 ctx.publier(0.0, 0.0, 0.0)
                 if pas.code:
@@ -175,12 +196,14 @@ class MoveRelative(Skill):
                 # DEC-LAB-10 : la réussite est prononcée sur une mesure, pas sur une
                 # consigne. Il faut avoir réellement parcouru la cible à la tolérance
                 # près, avec une odométrie fraîche.
-                if abs(avance - boucle.cible) > boucle.tolerance * 3:
+                if abs(avance - boucle.cible) > boucle.tolerance + 1e-9:
                     return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
                                     f"cible {boucle.cible:.3f} m, parcouru {avance:.3f} m",
                                     detail={"avance_m": avance})
                 return Resultat(SUCCEEDED, message=f"arrivé à {avance:.3f} m",
-                                result_json=json.dumps({"avance_m": round(avance, 3)}))
+                                result_json=json.dumps({"avance_m": round(avance, 3),
+                                                        "ecart_lateral_m": round(lateral, 3),
+                                                        "ecart_lacet_rad": round(lacet, 3)}))
             ctx.feedback("moving", pas.progress)
             ctx.publier(pas.vitesse_mps * math.cos(cap), pas.vitesse_mps * math.sin(cap), 0.0)
             ctx.attendre(boucle.periode_s)
@@ -193,18 +216,22 @@ class Rotate(Skill):
         angle = float(ctx.params.get("angle_rad", 0.0))
         if abs(angle) < 1e-6:
             ctx.publier(0.0, 0.0, 0.0)
-            return Resultat(SUCCEEDED, message="rotation nulle")
+            return Resultat(SUCCEEDED, message="rotation nulle",
+                            result_json='{"angle_rad": 0.0, "no_op": true}')
         max_speed = float(ctx.params.get("max_speed_rps")
                           or self.definition.bornes.get("max_speed_rps", 0.8))
         max_speed = min(max_speed, self.definition.bornes.get("max_speed_rps", 0.8))
-        age = ctx.etats.age_odom()
-        if not ctx.etats.odom_recue or age is None or age > 1.0:
-            return Resultat(FAILED, "ODOM_UNAVAILABLE",
-                            "odométrie absente ou périmée "
-                            f"(âge {age if age is None else round(age, 2)} s) : "
-                            "effet de la rotation invérifiable")
-        depart = ctx.etats.yaw
+        depart = ctx.etats.snapshot_odom(ctx.maintenant())
+        if depart is None:
+            ctx.publier(0.0, 0.0, 0.0)
+            return Resultat(FAILED, "ODOM_UNAVAILABLE", "odométrie absente ou invalide")
+        dernier_stamp = depart[3]
+        dernier_yaw = depart[2]
+        parcouru = 0.0
         boucle = Deplacement(cible_m=angle, max_speed=max_speed)
+        if boucle.cible <= boucle.tolerance:
+            ctx.publier(0.0, 0.0, 0.0)
+            return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "cible non nulle sous la résolution du skill")
         while True:
             if ctx.annule():
                 ctx.publier(0.0, 0.0, 0.0)
@@ -215,8 +242,29 @@ class Rotate(Skill):
                                 f"angle non atteint en {ctx.timeout_s:.1f} s")
             code = code_safety(ctx.etats.safety_state, ctx.etats.estop_latched,
                                ctx.etats.protective_stop, ctx.etats.safety_reason)
-            parcouru = _ecart_angle(ctx.etats.yaw - depart)
-            pas = boucle.pas(parcouru, code, ctx.maintenant())
+            if code:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, code, "arrêt de sûreté", detail={"angle_rad": parcouru})
+            mesure = ctx.etats.snapshot_odom(ctx.maintenant())
+            if mesure is None or mesure[3] < dernier_stamp:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "ODOM_UNAVAILABLE", "odométrie perdue ou incohérente")
+            if math.hypot(mesure[0] - depart[0], mesure[1] - depart[1]) > 0.02:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "rotation hors place")
+            if mesure[3] > dernier_stamp:
+                delta = math.atan2(math.sin(mesure[2] - dernier_yaw),
+                                   math.cos(mesure[2] - dernier_yaw))
+                if abs(delta) >= math.pi - 1e-9:
+                    ctx.publier(0.0, 0.0, 0.0)
+                    return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "rotation ambiguë")
+                parcouru += delta
+                dernier_stamp, dernier_yaw = mesure[3], mesure[2]
+            avance_signee = parcouru * boucle.signe
+            if avance_signee < -boucle.tolerance:
+                ctx.publier(0.0, 0.0, 0.0)
+                return Resultat(FAILED, "EFFECT_NOT_VERIFIED", "rotation inverse de l'objectif")
+            pas = boucle.pas(max(0.0, avance_signee), None, ctx.maintenant())
             if pas.termine:
                 ctx.publier(0.0, 0.0, 0.0)
                 if pas.code:
@@ -225,7 +273,7 @@ class Rotate(Skill):
                                else f"arrêt de sûreté : {pas.code}")
                     return Resultat(FAILED, pas.code, message,
                                     detail={"angle_rad": parcouru})
-                if abs(parcouru - boucle.cible) > boucle.tolerance * 3:
+                if abs(parcouru - angle) > boucle.tolerance + 1e-9:
                     return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
                                     f"cible {boucle.cible:.3f} rad, "
                                     f"parcouru {parcouru:.3f} rad",

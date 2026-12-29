@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-from clawbot_common.errors import allowed_decisions, auto_retry, category
+from clawbot_common.errors import CODES, allowed_decisions, auto_retry, category
 
 MAX_ETAPES = 20
 PLAFOND_ESCALADES = 3
@@ -133,7 +133,7 @@ class Mission:
             return
 
         # échec : reprise automatique exactement selon la table (§6.1)
-        auto = auto_retry(issue.error_code) if issue.error_code else (0, 0.0)
+        auto = auto_retry(issue.error_code) if issue.error_code in CODES else (0, 0.0)
         tentatives, delai = auto
         deja = self.attempts.get(etape.cle(), 0)
         self.attempts[etape.cle()] = deja + 1
@@ -175,7 +175,7 @@ class Mission:
         if self.etat != EtatMission.WAITING_DECISION:
             return False, f"aucune décision attendue (état {self.etat.value})"
         code = (self.dernier_rapport or {}).get("error_code", "")
-        autorisees = allowed_decisions(code) if code else ()
+        autorisees = allowed_decisions(code) if code in CODES else ("ABORT",)
         if decision not in autorisees:
             return False, (f"décision {decision} hors allowed_decisions "
                            f"{list(autorisees)} — budget inchangé")
@@ -295,9 +295,12 @@ class Mission:
         else:
             document = {"schema": "clawbot.failure_report/1", "mission_id": self.mission_id,
                         "error_code": issue.error_code,
-                        "error_category": category(issue.error_code) if issue.error_code else "",
+                        "error_category": category(issue.error_code) if issue.error_code in CODES else "INTERNAL",
                         "message": issue.message, "allowed_decisions":
-                        list(allowed_decisions(issue.error_code)) if issue.error_code else []}
+                        list(allowed_decisions(issue.error_code)) if issue.error_code in CODES else ["ABORT"]}
+        if issue.error_code not in CODES:
+            document.update(error_code=issue.error_code, error_category="INTERNAL",
+                            allowed_decisions=["ABORT"])
         if self.journal is not None:
             self.journal.ecrire("REPORT", document)
         return document

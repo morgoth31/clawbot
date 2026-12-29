@@ -24,6 +24,7 @@ from clawbot_interfaces.msg import MissionEvent
 from clawbot_interfaces.srv import GetMissionReport, SubmitDecision
 
 from .journal import Journal
+from .result_contract import interpreter_resultat
 from .mission import (DELAI_DECISION_S, DUREE_DEFAUT_S, MAX_ETAPES, EtatMission, Etape,
                       Issue, Mission, TERMINAUX)
 
@@ -127,11 +128,8 @@ class MissionExecutive(Node):
         if not self._attendre(resultat, timeout_s):
             return Issue(ok=False, error_code="TIMEOUT",
                          message=f"aucun résultat en {timeout_s:.0f} s")
-        result = resultat.result().result
-        if result.outcome == 0:
-            return Issue(ok=True, result=json.loads(result.result_json or "{}"))
-        return Issue(ok=False, error_code=result.error_code or "UNHANDLED_EXCEPTION",
-                     message=result.message, result=json.loads(result.result_json or "{}"))
+        enveloppe = resultat.result()
+        return interpreter_resultat(enveloppe.status, enveloppe.result, etape.skill)
 
     @staticmethod
     def _attendre(futur, limite_s: float) -> bool:

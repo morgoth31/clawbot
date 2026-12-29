@@ -27,6 +27,7 @@ class Etats:
     yaw: float = 0.0
     odom_recue: bool = False
     odom_stamp: float | None = None
+    _odom_snapshot: tuple[float, float, float, float] | None = field(default=None, init=False, repr=False)
     # Angles de servo lus par le pilote (6 valeurs, degrés) et leur date de réception.
     servo_angles: list[int] | None = None
     servo_stamp: float | None = None
@@ -66,11 +67,25 @@ class Etats:
 
         DEC-LAB-10 : l'effet d'une commande ne se juge que sur une mesure fraîche. Un
         message rejoué ou vieux ne devient pas valide parce qu'il vient d'arriver :
-        c'est l'instant de réception qui date la mesure, pas son horodatage d'origine.
+        ici seul l'instant de réception est connu ; l'âge à la source reste à établir.
         """
+        stamp = time.monotonic() if maintenant is None else float(maintenant)
         self.x, self.y, self.yaw = x, y, yaw
         self.odom_recue = True
-        self.odom_stamp = time.monotonic() if maintenant is None else float(maintenant)
+        self.odom_stamp = stamp
+        # Publication atomique du tuple : un lecteur ne combine pas x, y et yaw
+        # issus de callbacks différents. L'âge d'acquisition reste à qualifier.
+        self._odom_snapshot = (x, y, yaw, stamp)
+
+    def snapshot_odom(self, maintenant: float, max_age_s: float = 1.0):
+        """Échantillon cohérent et reçu récemment, ou None. Pas une preuve de provenance."""
+        sample = self._odom_snapshot
+        if sample is None or not all(math.isfinite(v) for v in sample):
+            return None
+        age = maintenant - sample[3]
+        if not math.isfinite(age) or not 0.0 <= age <= max_age_s:
+            return None
+        return sample
 
     # ── bras ─────────────────────────────────────────────────────────────────
     def maj_servo_angles(self, valeurs, maintenant: float | None = None) -> None:
