@@ -125,11 +125,28 @@ class Poses:
 
 
 def chemin_par_defaut() -> Path:
+    """Cherche la liste blanche des poses dans l'ordre du déploiement.
+
+    1. variable d'environnement (exploitant) ;
+    2. emplacement de déploiement `/home/jetson/clawbot/config` ;
+    3. **share du paquet installé** — c'est le seul emplacement qui existe quand le
+       paquet est installé par colcon ailleurs que sur le robot (laboratoire) ;
+    4. arborescence de sources (exécution depuis le dépôt).
+    """
     impose = os.environ.get(VARIABLE_ENV)
     if impose:
         return Path(impose).expanduser()
     if CHEMIN_PAR_DEFAUT.is_file():
         return CHEMIN_PAR_DEFAUT
+    try:                                  # paquet installé : share/clawbot_executive/config
+        from ament_index_python.packages import get_package_share_directory
+
+        dans_share = (Path(get_package_share_directory("clawbot_executive"))
+                      / "config" / "arm_poses.yaml")
+        if dans_share.is_file():
+            return dans_share
+    except Exception:                     # ament absent : on continue la recherche
+        pass
     return Path(__file__).resolve().parents[2] / "config" / "arm_poses.yaml"
 
 

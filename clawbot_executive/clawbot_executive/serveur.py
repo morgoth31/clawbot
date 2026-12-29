@@ -29,7 +29,11 @@ from clawbot_interfaces.action import ExecuteSkill
 
 from . import bras
 from .etats import Etats
-from .executeur_bras import ExecuteurMoveIt
+try:                                    # MoveIt/control_msgs ne sont pas nécessaires
+    from .executeur_bras import ExecuteurMoveIt   # aux skills de base (navigation) :
+except ImportError:                     # un poste sans MoveIt doit pouvoir exécuter
+    ExecuteurMoveIt = None              # le reste du registre. Le bras est alors
+    #                                     refusé explicitement, pas silencieusement.
 from .registre import Definition, charger, valider_parametres
 from .skills import (CANCELED, FAILED, REJECTED, SUCCEEDED, Resultat, construire)
 
@@ -120,15 +124,25 @@ class Contexte:
     def duree_invalide(self, maintenant=None):
         return self.serveur.etats.duree_invalide(maintenant)
 
+    def _bras(self):
+        """Refus explicite si MoveIt/control_msgs sont absents du poste."""
+        from .bras import Issue
+
+        if self.serveur.executeur_bras is None:
+            raise Issue(ok=False, error_code="arm_backend_absent",
+                        message="MoveIt/control_msgs absents : commande du bras "
+                                "indisponible sur ce poste")
+        return self.serveur.executeur_bras
+
     def executer_pose(self, pose, timeout_s, surveillance=None):
         """Confie la pose validée à MoveIt (contraintes articulaires + exécution)."""
         from .bras import contraintes_articulaires
 
-        return self.serveur.executeur_bras.executer_pose(
+        return self._bras().executer_pose(
             contraintes_articulaires(pose), timeout_s, surveillance)
 
     def executer_pince(self, position_rad, duree_s, timeout_s, surveillance=None):
-        return self.serveur.executeur_bras.executer_pince(
+        return self._bras().executer_pince(
             position_rad, duree_s, timeout_s, surveillance)
 
     @property
@@ -244,7 +258,18 @@ class ServeurSkills(Node):
                                  self._sur_servo_angles, 10,
                                  callback_group=groupe_etats)
 
-        self.executeur_bras = executeur_bras or ExecuteurMoveIt(self, self.etats)
+        if executeur_bras is not None:
+            self.executeur_bras = executeur_bras
+        elif ExecuteurMoveIt is None:
+            # Dépendances MoveIt absentes (profil SIM sans MoveIt) : les skills qui
+            # exigent le bras renverront HARDWARE/INTERFACE absent, les autres
+            # fonctionnent. Aucun skill n'est déclaré disponible par erreur.
+            self.executeur_bras = None
+            self.get_logger().warn(
+                "MoveIt/control_msgs absents : executor de bras desactive, "
+                "skills de manipulation indisponibles")
+        else:
+            self.executeur_bras = ExecuteurMoveIt(self, self.etats)
 
         self._images: dict[str, object] = {}
         self._images_lock = threading.Lock()

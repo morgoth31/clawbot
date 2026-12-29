@@ -41,7 +41,10 @@ from .safety_core import GlobalState, SafetyAuthority, StopKind
 from .thresholds import STALE_S
 from .thresholds import decide  # noqa: F401
 
-CMD_TIMEOUT_S = 0.5
+CMD_TIMEOUT_S: float = 0.5
+# DEC-LAB-09 : au-delà de cette valeur, un écart entre horodatage et horloge n'est pas
+# un délai de transport mais un changement de référentiel (temps simulé vs système).
+MAX_DELAI_PLAUSIBLE_S: float = 60.0
 ENTREES_PAR_DEFAUT = (
     ("teleop", "/cmd_vel/teleop", 100, 0.5),
     ("nav", "/cmd_vel/nav", 50, 0.5),
@@ -68,6 +71,7 @@ class Arbitrator(Node):
     def __init__(self, context=None):
         super().__init__("safety_arbitrator", context=context)
         self._horloge = monotonic
+        self._horodatages_hors_referentiel = 0
         self._declarer_parametres()
 
         stale_s = float(self.get_parameter("stale_s").value)
@@ -162,11 +166,29 @@ class Arbitrator(Node):
         return self._horloge()
 
     def _estimate_rx_delay(self, header_stamp) -> float:
+        """Délai de transport estimé, ou 0 si les horodatages ne partagent pas le
+        même référentiel.
+
+        DEC-LAB-09 : le temps simulé (Gazebo, `/clock`) et l'horloge système ne se
+        soustraient pas. Avec `use_sim_time`, `get_clock()` suit Gazebo et l'écart est
+        un vrai délai ; sans lui, l'écart vaut ~1,8e9 s — un délai de transport de
+        57 ans, c'est-à-dire deux référentiels distincts. Dans ce cas on ne calcule
+        rien : `on_scan` retombe sur l'instant de réception, qui est TOUJOURS dans le
+        référentiel monotone des protections.
+        """
         stamp_ns = int(header_stamp.sec) * 1_000_000_000 + int(header_stamp.nanosec)
         if stamp_ns <= 0:
             return 0.0
         now_ns = self.get_clock().now().nanoseconds
-        return (now_ns - stamp_ns) / 1e9
+        ecart_s = (now_ns - stamp_ns) / 1e9
+        if ecart_s < -MAX_DELAI_PLAUSIBLE_S or ecart_s > MAX_DELAI_PLAUSIBLE_S:
+            self._horodatages_hors_referentiel += 1
+            if self._horodatages_hors_referentiel in (1, 100, 1000):
+                self.get_logger().warn(
+                    f"horodatage hors référentiel ignoré (écart {ecart_s:.0f} s) : la "
+                    "fraîcheur utilise l'horloge monotone locale")
+            return 0.0
+        return max(0.0, ecart_s)
 
     def _noter_duree(self, debut: float) -> None:
         duree_ms = (perf_counter() - debut) * 1000.0
