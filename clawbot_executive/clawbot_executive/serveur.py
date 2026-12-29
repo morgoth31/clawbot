@@ -36,6 +36,7 @@ except ImportError:                     # un poste sans MoveIt doit pouvoir exé
     ExecuteurMoveIt = None              # le reste du registre. Le bras est alors
     #                                     refusé explicitement, pas silencieusement.
 from .registre import Definition, charger, valider_parametres
+from .goal_lease import GoalLease
 from .skills import (CANCELED, FAILED, REJECTED, SUCCEEDED, Resultat, construire)
 
 # Chemins par défaut sans référence à une machine : un /home/jetson en dur rend le
@@ -220,6 +221,10 @@ class ServeurSkills(Node):
         self.skill_courant: str | None = None
         self._preemption = threading.Event()  # stop demandé pendant une exécution
         self._verrou = threading.Lock()
+        # DEC-LAB-14 : bail de goal. Le verrou d'exécution n'est levé qu'après un
+        # statut terminal exact ; un timeout ou une perte de transport laisse le bail
+        # en CANCEL_PENDING/UNCERTAIN, donc aucun goal suivant n'est admis.
+        self._bail = GoalLease(max_goals=int(os.environ.get("CLAWBOT_GOAL_LEASE_MAX", "10000")))
 
         from geometry_msgs.msg import Twist
 
@@ -376,25 +381,62 @@ class ServeurSkills(Node):
         return str(chemin)
 
     # ── exécution d'un goal ──────────────────────────────────────────────────
+    @staticmethod
+    def _cle_goal(goal_handle) -> str:
+        """Identité stable du goal : UUID rcl_action, sinon mission + horloge."""
+        identifiant = getattr(getattr(goal_handle, "goal_id", None), "uuid", b"")
+        try:
+            # rclpy expose `uuid` en array.array('B') : sa véracité est ambiguë,
+            # seule sa conversion en bytes est fiable.
+            brut = bytes(identifiant)
+        except (TypeError, ValueError):
+            brut = b""
+        if brut:
+            return brut.hex()
+        requete = getattr(goal_handle, "request", None)
+        mission = str(getattr(requete, "mission_id", "") or "")
+        return f"{mission}:{time.monotonic_ns()}"
+
+    def bail_etat(self):
+        """Photo du bail de goal (observabilité DEC-LAB-14)."""
+        return self._bail.snapshot()
+
+    def _refuser(self, goal_handle, resultat, issue: Resultat, cle: str | None, **champs):
+        """Refus explicite : le bail rendu, jamais un résultat par défaut."""
+        if cle is not None:
+            self._bail.response(cle, accepted=False)
+        return self._terminer(goal_handle, resultat, issue, **champs)
+
     def executer_goal(self, goal_handle):
         demandee = goal_handle.request.skill
         resultat = ExecuteSkill.Result()
+        # `stop` est un contrôle de préemption, pas un goal de mission : il ne prend
+        # jamais le bail, sinon il serait refusé par le goal qu'il doit interrompre.
+        cle = None if demandee == "stop" else self._cle_goal(goal_handle)
+
+        # DEC-LAB-14 : un seul goal détient le bail. Tant qu'il n'a pas rendu un statut
+        # terminal exact, aucun autre goal n'est admis — même si son exécuteur a
+        # disparu. Un refus explicite vaut mieux qu'un succès par défaut.
+        if cle is not None and not self._bail.reserve(cle):
+            return self._terminer(goal_handle, resultat, Resultat(
+                REJECTED, "GOAL_LEASE_HELD",
+                "un goal occupe encore le bail : statut terminal non obtenu"), skill=demandee)
 
         if demandee not in self.definitions:
-            return self._terminer(goal_handle, resultat, Resultat(
+            return self._refuser(goal_handle, resultat, Resultat(
                 REJECTED, "UNKNOWN_SKILL", f"skill inconnu : {demandee!r}"),
-                skill=demandee)
+                cle, skill=demandee)
 
         try:
             params = json.loads(goal_handle.request.params_json or "{}")
         except ValueError as exc:
-            return self._terminer(goal_handle, resultat, Resultat(
+            return self._refuser(goal_handle, resultat, Resultat(
                 REJECTED, "INVALID_PARAMS", f"params_json illisible : {exc}"),
-                skill=demandee)
+                cle, skill=demandee)
         if not isinstance(params, dict):
-            return self._terminer(goal_handle, resultat, Resultat(
+            return self._refuser(goal_handle, resultat, Resultat(
                 REJECTED, "INVALID_PARAMS", "params_json doit être un objet"),
-                skill=demandee)
+                cle, skill=demandee)
 
         definition = self.definitions[demandee]
         try:
@@ -404,47 +446,50 @@ class ServeurSkills(Node):
             # abandonné avec un résultat par défaut (DEC-LAB-10 : un résultat par
             # défaut se lit outcome 0, donc comme un succès).
             self.get_logger().error(f"{demandee} : validation impossible ({exc})")
-            return self._terminer(goal_handle, resultat, Resultat(
+            return self._refuser(goal_handle, resultat, Resultat(
                 REJECTED, "VALIDATION_UNAVAILABLE",
                 f"validation des paramètres impossible : {exc}"[:200]),
-                skill=demandee, params=params)
+                cle, skill=demandee, params=params)
         if erreurs:
-            return self._terminer(goal_handle, resultat, Resultat(
+            return self._refuser(goal_handle, resultat, Resultat(
                 REJECTED, "INVALID_PARAMS", "; ".join(erreurs)[:300]),
-                skill=demandee, params=params)
+                cle, skill=demandee, params=params)
 
         with self._verrou:
             occupe = self._en_cours is not None
             if occupe and demandee != "stop":
-                return self._terminer(goal_handle, resultat, Resultat(
+                return self._refuser(goal_handle, resultat, Resultat(
                     REJECTED, "CAPABILITY_CONFLICT",
                     f"un skill s'exécute déjà ({self.skill_courant}) : un seul à la fois"),
-                    skill=demandee, params=params)
+                    cle, skill=demandee, params=params)
             if occupe:
                 # stop préempte : la boucle en cours voit le drapeau au tick suivant
                 self._preemption.set()
             self._en_cours = goal_handle
             self.skill_courant = demandee
+            if cle is not None:
+                self._bail.response(cle, accepted=True)
 
         try:
             skill = construire(definition, self.regles)
             code = skill.check_preconditions(self.etats, params)
             if code:
-                return self._terminer(goal_handle, resultat, Resultat(
-                    FAILED, code, skill.detail_precondition(self.etats, params)),
-                    skill=demandee, params=params)
-            ctx = Contexte(self, params, goal_handle, definition=definition)
-            resultat_skill = skill.execute(ctx)
+                resultat_skill = Resultat(
+                    FAILED, code, skill.detail_precondition(self.etats, params))
+            else:
+                ctx = Contexte(self, params, goal_handle, definition=definition)
+                resultat_skill = skill.execute(ctx)
+                if ctx.expire() and cle is not None:
+                    # Échéance atteinte : l'annulation est engagée. La libération du
+                    # bail attend le statut terminal exact (DEC-LAB-14).
+                    self._bail.timeout(cle)
         except Exception as exc:                        # noqa: BLE001
             self.get_logger().error(f"{demandee} : exception {exc}")
             resultat_skill = Resultat(FAILED, "UNHANDLED_EXCEPTION", str(exc)[:200])
-        finally:
-            self.publier(0.0, 0.0, 0.0)
-            with self._verrou:
-                if self._en_cours is goal_handle:
-                    self._en_cours = None
-                    self.skill_courant = None
-                    self._preemption.clear()
+
+        # Révocation immédiate de toute consigne, avant même le statut terminal :
+        # aucune commande ne survit à une annulation, un timeout ou une perte de client.
+        self.publier(0.0, 0.0, 0.0)
 
         if resultat_skill.outcome == CANCELED or goal_handle.is_cancel_requested:
             try:
@@ -457,10 +502,40 @@ class ServeurSkills(Node):
             resultat.outcome = CANCELED
             resultat.error_code = ""
             resultat.message = resultat_skill.message or "annulé"
+            self._rendre_bail(goal_handle, cle, 5)
             return resultat
-        return self._terminer(goal_handle, resultat, resultat_skill,
-                              mission_id=goal_handle.request.mission_id, params=params,
-                              skill=demandee)
+
+        resultat = self._terminer(goal_handle, resultat, resultat_skill,
+                                  mission_id=goal_handle.request.mission_id, params=params,
+                                  skill=demandee)
+        self._rendre_bail(
+            goal_handle, cle,
+            4 if resultat_skill.outcome == SUCCEEDED else 6)
+        return resultat
+
+    def _rendre_bail(self, goal_handle, cle: str | None, statut: int) -> None:
+        """Libère le verrou d'exécution SEULEMENT après le statut terminal exact.
+
+        Une demande d'annulation acceptée n'est pas une preuve de fin : sur toute
+        terminaison CANCELED, l'annulation est engagée puis acquittée avant le statut
+        terminal. Si le bail refuse ce statut, le verrou reste posé et tout nouveau
+        goal est refusé : l'exécution est incertaine, la réconciliation est explicite
+        (redémarrage du nœud ou geste opérateur), jamais implicite.
+        """
+        if cle is not None:
+            if statut == 5:
+                self._bail.timeout(cle)
+                self._bail.cancellation_ack(cle, accepted=True)
+            if not self._bail.terminal(cle, ros_status=statut):
+                self.get_logger().error(
+                    f"bail de goal non rendu (statut {statut}) : exécution incertaine, "
+                    "réconciliation opérateur requise")
+                return
+        with self._verrou:
+            if self._en_cours is goal_handle:
+                self._en_cours = None
+                self.skill_courant = None
+                self._preemption.clear()
 
     def _terminer(self, goal_handle, resultat, issue: Resultat, mission_id: str = "",
                   params: dict | None = None, skill: str = ""):
