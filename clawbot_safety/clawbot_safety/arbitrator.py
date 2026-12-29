@@ -65,6 +65,10 @@ def _garde_service(methode):
     return enveloppe
 
 
+# Valeur de remplacement quand aucun jeton opérateur n'est configuré. Elle n'est ni un
+# secret ni une clé : c'est l'impossibilité de s'authentifier, rendue explicite.
+SENTINELLE_JETON_ABSENT = "aucun-jeton-configure"
+
 CMD_TIMEOUT_S: float = 0.5
 # DEC-LAB-09 : au-delà de cette valeur, un écart entre horodatage et horloge n'est pas
 # un délai de transport mais un changement de référentiel (temps simulé vs système).
@@ -106,10 +110,13 @@ class Arbitrator(Node):
         # Fail-closed : sans jeton opérateur configuré, sentinelle impossible refusant
         # tout réarmement
         self._operator_auth_configured = expected_token is not None
+        # Aucune transition authentifiée ne peut aboutir sans ce jeton : la sentinelle
+        # n'est pas un secret, c'est une valeur que personne ne peut présenter.
         self.authority = SafetyAuthority(
             cmd_timeout_s=cmd_timeout_s,
             stale_s=stale_s,
-            operator_token=expected_token if expected_token is not None else "__UNCONFIGURED_FAIL_CLOSED__",
+            operator_token=(expected_token if expected_token is not None
+                            else SENTINELLE_JETON_ABSENT),
             allow_holonomic_unqualified=False,
         )
         self.imu_est = ImuAttitudeEstimator(max_age_s=stale_s)
