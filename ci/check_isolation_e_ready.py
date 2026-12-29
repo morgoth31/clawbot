@@ -62,24 +62,35 @@ def _peripheriques_visibles(racine: str | Path) -> list[str]:
 
 
 def _est_inscriptible(chemin: str | Path) -> bool:
-    """Vrai si le chemin accepterait une écriture, d'après ses bits de mode.
+    """Vrai si une écriture réussit vraiment dans ce répertoire.
 
-    On n'utilise pas os.access() : root y réussit toujours, ce qui rendrait un
-    montage en lecture seule indétectable quand le runner tourne en root. Ici un
-    0555 est en lecture seule, même pour root — c'est la propriété vérifiée.
+    Les bits de mode ne suffisent pas : un montage `:ro` garde ses droits 0755 et
+    un runner root écrit malgré tout. On tente donc une création réelle puis on la
+    retire — sur un montage en lecture seule l'appel échoue en EROFS sans effet.
     """
     p = Path(chemin)
+    if not p.is_dir():
+        return False
+    essai = p / f".e_ready_{os.getpid()}"
     try:
-        st = p.stat()
+        fd = os.open(essai, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except OSError:
         return False
-    if st.st_mode & stat.S_IWOTH:
-        return True
-    if st.st_mode & stat.S_IWUSR and os.geteuid() == st.st_uid:
-        return True
-    if st.st_mode & stat.S_IWGRP and st.st_gid in os.getgroups():
-        return True
-    return False
+    os.close(fd)
+    try:
+        essai.unlink()
+    except OSError:                                  # pragma: no cover
+        pass
+    return True
+
+
+def _routes_par_defaut(chemin: str | Path = "/proc/net/route") -> list[str]:
+    """Lignes de /proc/net/route dont la destination est 00000000 (route par défaut)."""
+    try:
+        lignes = Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()[1:]
+    except OSError:
+        return []
+    return [l for l in lignes if l.split()[1:2] == ["00000000"]]
 
 
 def run_isolation_checks(
@@ -115,6 +126,14 @@ def run_isolation_checks(
     interfaces = sorted(set(interfaces_provider()))
     if interfaces == ["lo"]:
         passed.append("network_loopback_only")
+    elif set(interfaces) <= {"lo", "eth0"}:
+        # Un conteneur sur réseau Docker interne garde eth0 mais n'a aucune route
+        # sortante : c'est l'absence de route par défaut qui prouve l'isolation.
+        routes = _routes_par_defaut()
+        if routes:
+            failures.append(f"network_not_isolated:route_par_defaut={len(routes)}")
+        else:
+            passed.append("network_no_default_route")
     else:
         failures.append(f"network_not_isolated:interfaces={interfaces}")
 
