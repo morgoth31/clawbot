@@ -9,6 +9,7 @@ abonnements d'état, réentrant pour l'action).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -36,8 +37,10 @@ except ImportError:                     # un poste sans MoveIt doit pouvoir exé
     ExecuteurMoveIt = None              # le reste du registre. Le bras est alors
     #                                     refusé explicitement, pas silencieusement.
 from .registre import Definition, charger, valider_parametres
-from .goal_lease import GoalLease
+from .goal_lease import GoalLease, Phase
 from .skills import (CANCELED, FAILED, REJECTED, SUCCEEDED, Resultat, construire)
+
+UNCERTAIN = Phase.UNCERTAIN
 
 # Chemins par défaut sans référence à une machine : un /home/jetson en dur rend le
 # paquet inutilisable hors du Jetson (et fait échouer les tests sur un simple
@@ -400,6 +403,31 @@ class ServeurSkills(Node):
     def bail_etat(self):
         """Photo du bail de goal (observabilité DEC-LAB-14)."""
         return self._bail.snapshot()
+
+    def reconcilier(self, preuve: str | Path) -> dict:
+        """Sortie explicite d'un état UNCERTAIN, sous preuve opérateur.
+
+        Ne rejoue rien, ne produit aucun statut de succès : libère le verrou et
+        rend le bail disponible. Sans preuve lisible, refus explicite.
+        """
+        etat = self._bail.snapshot()
+        if etat.phase != UNCERTAIN:
+            return {"ok": False, "raison": "aucun etat incertain",
+                    "phase": etat.phase.value}
+        chemin = Path(preuve)
+        if not chemin.is_file():
+            return {"ok": False, "raison": "preuve absente", "phase": etat.phase.value}
+        condensat = hashlib.sha256(chemin.read_bytes()).hexdigest()
+        if not self._bail.reconcile(etat.goal_id, evidence=condensat):
+            return {"ok": False, "raison": "reconciliation refusee",
+                    "phase": self._bail.snapshot().phase.value}
+        with self._verrou:
+            self._en_cours = None
+            self.skill_courant = None
+            self._preemption.clear()
+        self.get_logger().warn(
+            f"goal {etat.goal_id} reconcilie sous preuve {condensat[:16]} : aucun rejeu")
+        return {"ok": True, "phase": "IDLE", "preuve_sha256": condensat, "rejoue": False}
 
     def _refuser(self, goal_handle, resultat, issue: Resultat, cle: str | None, **champs):
         """Refus explicite : le bail rendu, jamais un résultat par défaut."""
