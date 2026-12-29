@@ -22,6 +22,12 @@ CODES_SAFETY = {
     "SAFE_IDLE": "SAFETY_NOT_ARMED",
 }
 
+# Liste blanche : un état qui n'est pas explicitement autorisant refuse le mouvement.
+# Une liste noire laissait passer tout état non cartographié — `UNKNOWN` au démarrage,
+# `BOOT_INHIBITED`, `FAULT_LATCHED`, `STOPPING`, `MAINTENANCE` — c'est-à-dire une
+# porte ouverte à chaque fois que S1 n'était pas dans un état connu du skill.
+ETATS_AUTORISANTS = frozenset({"ARMED_AUTONOMOUS"})
+
 
 def code_safety(safety_state: str, estop_latched: bool,
                 protective_stop: str | None = None,
@@ -32,15 +38,21 @@ def code_safety(safety_state: str, estop_latched: bool,
     n'apparaît pas dans `state` (qui reste ARMED_AUTONOMOUS). L'ignorer revenait à
     traiter un arrêt protecteur comme un silence et à laisser le skill publier une
     consigne que S1 annulait — constaté en LAB-03 sur obstacle.
+
+    Fail-closed : seuls les états de `ETATS_AUTORISANTS` autorisent. Un état vide,
+    inconnu ou non cartographié vaut refus (`SAFETY_NOT_ARMED`), jamais permission.
     """
     if estop_latched:
         return "ESTOP_LATCHED"
     for motif in (protective_stop, safety_reason):
         if motif and CODES_SAFETY.get(str(motif).upper()):
             return CODES_SAFETY[str(motif).upper()]
-    if not safety_state:
+    etat = str(safety_state or "").upper()
+    if etat in CODES_SAFETY:
+        return CODES_SAFETY[etat]
+    if etat in ETATS_AUTORISANTS:
         return None
-    return CODES_SAFETY.get(str(safety_state).upper())
+    return "SAFETY_NOT_ARMED"
 
 
 @dataclass

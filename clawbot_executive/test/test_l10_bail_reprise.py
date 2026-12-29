@@ -49,7 +49,7 @@ def _etats():
     etats = Etats()
     etats.capacites = {nom: {"name": nom, "state": "ACTIVE"} for nom in (
         "base", "lidar", "wrist_vision", "navigation", "mapping", "detection")}
-    etats.safety_state = "OK"
+    etats.safety_state = "ARMED_AUTONOMOUS"
     etats.estop_latched = False
     return etats
 

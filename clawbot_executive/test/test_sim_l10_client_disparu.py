@@ -98,7 +98,7 @@ def banc():
     etats = Etats()
     etats.capacites = {nom: {"name": nom, "state": "ACTIVE"}
                        for nom in ("base", "lidar", "wrist_vision", "navigation", "mapping")}
-    etats.safety_state = "OK"
+    etats.safety_state = "ARMED_AUTONOMOUS"
     etats.estop_latched = False
     publieur = PublieurFactice()
     serveur = ServeurSkills(registre=REGISTRE, etats=etats, editeur=publieur, demarrer=True,

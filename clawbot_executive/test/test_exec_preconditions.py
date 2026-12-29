@@ -11,7 +11,7 @@ def etats(actives=("base", "lidar")):
 
     etats = Etats()
     etats.capacites = {nom: {"name": nom, "state": "ACTIVE"} for nom in actives}
-    etats.safety_state = "OK"
+    etats.safety_state = "ARMED_AUTONOMOUS"
     etats.estop_latched = False
     # Bras dans l'enveloppe validée : sans cela, `move_relative` est refusé
     # ARM_NOT_AT_REST avant même la question de capacité (REQ-ARM-004). Le refus
@@ -43,11 +43,14 @@ def test_capacite_inactive_nomme_la_capacite():
 def test_safety_bloquant_avant_mouvement():
     from clawbot_executive.deplacement import code_safety
 
-    assert code_safety(safety_state="OK", estop_latched=False) is None
+    assert code_safety(safety_state="ARMED_AUTONOMOUS", estop_latched=False) is None
+    # Fail-closed : un état vide, inconnu ou non cartographié refuse le mouvement.
+    for etat in ("", "UNKNOWN", "BOOT_INHIBITED", "FAULT_LATCHED", "MAINTENANCE"):
+        assert code_safety(safety_state=etat, estop_latched=False) == "SAFETY_NOT_ARMED", etat
     assert code_safety(safety_state="ESTOP_LATCHED", estop_latched=True) == "ESTOP_LATCHED"
     assert code_safety(safety_state="SENSOR_STALE", estop_latched=False) == "SENSOR_STALE"
     assert code_safety(safety_state="HOLD", estop_latched=False) == "SAFETY_HOLD"
-    assert code_safety(safety_state="OK", estop_latched=True) == "ESTOP_LATCHED"
+    assert code_safety(safety_state="ARMED_AUTONOMOUS", estop_latched=True) == "ESTOP_LATCHED"
 
 
 @pytest.mark.req("REQ-PERC-005")

@@ -359,6 +359,17 @@ class ServeurSkills(Node):
         """Vrai quand un `stop` a demandé la préemption du skill en cours."""
         return self._preemption.is_set()
 
+    def _refus_safety(self) -> str | None:
+        """Code de refus si l'autorité S1 n'autorise pas le mouvement (fail-closed).
+
+        Même prédicat que celui employé par les skills : une seule source de vérité,
+        pour que la défense en profondeur ne puisse pas diverger de la boucle.
+        """
+        from .deplacement import code_safety
+
+        return code_safety(self.etats.safety_state, self.etats.estop_latched,
+                           self.etats.protective_stop, self.etats.safety_reason)
+
     # ── abonnements d'état ───────────────────────────────────────────────────
     def _sur_odom(self, msg) -> None:
         position = msg.pose.pose.position
@@ -378,8 +389,8 @@ class ServeurSkills(Node):
         # Préemption : aucune consigne non nulle ne part, y compris celle qu'un skill
         # en cours publierait entre deux observations du drapeau. La consigne nulle
         # reste autorisée — elle doit précéder le statut terminal.
-        if self._preemption.is_set() and any(
-                valeur != 0.0 for valeur in (float(vx), float(vy), float(wz))):
+        if (vx, vy, wz) != (0.0, 0.0, 0.0) and (
+                self._preemption.is_set() or self._refus_safety() is not None):
             return
         commande = Twist()
         commande.linear.x = float(vx)

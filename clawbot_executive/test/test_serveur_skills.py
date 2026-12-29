@@ -48,7 +48,7 @@ def banc():
     etats = Etats()
     etats.capacites = {nom: {"name": nom, "state": "ACTIVE"}
                        for nom in ("base", "lidar", "wrist_vision", "navigation", "mapping")}
-    etats.safety_state = "OK"
+    etats.safety_state = "ARMED_AUTONOMOUS"   # seul état autorisant (liste blanche)
     etats.estop_latched = False
     publieur = PublieurFactice()
     # Journal de bail isolé : un état laissé par une exécution précédente ne doit pas

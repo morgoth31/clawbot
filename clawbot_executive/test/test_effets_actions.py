@@ -91,6 +91,9 @@ def test_arret_protecteur_transitoire_est_vu_meme_si_l_etat_reste_arme():
     assert code_safety("ARMED_AUTONOMOUS", False, "OBSTACLE_STOP") == "SAFETY_OBSTACLE"
     assert code_safety("ARMED_AUTONOMOUS", False, None, "OBSTACLE_STOP") == "SAFETY_OBSTACLE"
     assert code_safety("ARMED_AUTONOMOUS", False, None, "OK") is None
+    # Un état non autorisant n'est pas un silence : c'est un refus explicite.
+    assert code_safety("SAFE_IDLE", False) == "SAFETY_NOT_ARMED"
+    assert code_safety("UNKNOWN", False) == "SAFETY_NOT_ARMED"
 
 
 def test_etats_lit_le_motif_protecteur():
