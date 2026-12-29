@@ -13,6 +13,13 @@ CODES_SAFETY = {
     "SENSOR_STALE": "SENSOR_STALE",
     "ESTOP_LATCHED": "ESTOP_LATCHED",
     "LOW_VOLTAGE": "LOW_VOLTAGE",
+    # DEC-LAB-10 : un arrêt protecteur pour obstacle est un refus de mouvement, pas un
+    # silence. Sans ces entrées, `code_safety` rendait None et le skill continuait à
+    # publier une consigne que S1 annulait : la boucle tournait jusqu'au délai et le
+    # bilan ne disait pas pourquoi le robot n'avait pas bougé.
+    "PROTECTIVE_STOP": "SAFETY_OBSTACLE",
+    "OBSTACLE_STOP": "SAFETY_OBSTACLE",
+    "SAFE_IDLE": "SAFETY_NOT_ARMED",
 }
 
 
@@ -37,7 +44,8 @@ class Deplacement:
     """Poursuit une cible (distance ou angle) à vitesse bornée."""
 
     def __init__(self, cible_m: float, max_speed: float, gain: float = 1.0,
-                 tolerance_m: float = 0.02, periode_s: float = 0.05):
+                 tolerance_m: float = 0.02, periode_s: float = 0.05,
+                 sans_progres_s: float = 5.0, progression_min_m: float = 0.005):
         if cible_m == 0.0:
             raise ValueError("cible nulle : rien à parcourir")
         self.cible = abs(cible_m)
@@ -46,15 +54,49 @@ class Deplacement:
         self.gain = gain
         self.tolerance = tolerance_m
         self.periode_s = periode_s
+        # DEC-LAB-10 : une consigne publiée n'est pas un mouvement. Si la distance
+        # parcourue n'a pas augmenté de plus de `progression_min_m` depuis
+        # `sans_progres_s`, la boucle rend un échec explicite plutôt que de tourner.
+        #
+        # La fenêtre est en secondes RÉELLES alors que le déplacement se produit en
+        # temps simulé : à facteur temps réel 0,2, cinq secondes réelles valent une
+        # seconde de simulation, soit 1 cm à 1 cm/s en fin d'approche. Un seuil plus
+        # serré déclarait « bloqué » un robot qui avançait encore (mesuré en LAB-03 :
+        # 0,253 m parcourus sur 0,30, arrêté par le détecteur, pas par S1).
+        self.sans_progres_s = sans_progres_s
+        self.progression_min_m = progression_min_m
+        self._meilleure = 0.0
+        self._dernier_progres: float | None = None
+        self._premier_tick: float | None = None
 
-    def pas(self, avance_m: float, safety_code: str | None) -> Pas:
+    def pas(self, avance_m: float, safety_code: str | None,
+            maintenant_s: float | None = None) -> Pas:
+        """Prochain consigne. `maintenant_s` active la détection d'absence de progrès.
+
+        Sans horodatage, la boucle se comporte comme avant (utile aux tests unitaires
+        de saturation) ; le skill, lui, fournit toujours l'instant courant.
+        """
         if safety_code:
             return Pas(0.0, self._progress(avance_m), True, safety_code)
-        erreur = self.cible - abs(avance_m)
+        parcouru = abs(avance_m)
+        erreur = self.cible - parcouru
         if erreur <= self.tolerance:
             return Pas(0.0, 1.0, True, None)
+        if maintenant_s is not None:
+            instant = float(maintenant_s)
+            if self._premier_tick is None:
+                self._premier_tick = instant
+                self._dernier_progres = instant
+            if parcouru > self._meilleure + self.progression_min_m:
+                self._meilleure = parcouru
+                self._dernier_progres = instant
+            elif self._dernier_progres is not None and \
+                    instant - self._dernier_progres >= self.sans_progres_s:
+                # Consigne émise, aucun déplacement : ce n'est pas un succès, ni une
+                # attente. C'est un blocage, et il doit remonter comme tel.
+                return Pas(0.0, self._progress(parcouru), True, "NO_PROGRESS")
         vitesse = min(self.gain * erreur, self.max_speed)
-        return Pas(self.signe * vitesse, self._progress(avance_m), False, None)
+        return Pas(self.signe * vitesse, self._progress(parcouru), False, None)
 
     def _progress(self, avance_m: float) -> float:
         return max(0.0, min(1.0, abs(avance_m) / self.cible))

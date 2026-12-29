@@ -135,6 +135,14 @@ class MoveRelative(Skill):
         max_speed = float(ctx.params.get("max_speed_mps")
                           or self.definition.bornes.get("max_speed_mps", 0.2))
         max_speed = min(max_speed, self.definition.bornes.get("max_speed_mps", 0.2))
+        # DEC-LAB-10 : sans odométrie reçue, il n'existe aucun moyen de constater
+        # l'effet d'une commande. On refuse au lieu de publier à l'aveugle.
+        age = ctx.etats.age_odom()
+        if not ctx.etats.odom_recue or age is None or age > 1.0:
+            return Resultat(FAILED, "ODOM_UNAVAILABLE",
+                            "odométrie absente ou périmée "
+                            f"(âge {age if age is None else round(age, 2)} s) : "
+                            "effet du déplacement invérifiable")
         depart = (ctx.etats.x, ctx.etats.y)
         boucle = Deplacement(cible_m=math.hypot(dx, dy), max_speed=max_speed)
         # cap : on avance dans la direction demandée, sans réorientation
@@ -154,11 +162,21 @@ class MoveRelative(Skill):
                                 detail={"avance_m": avance})
             code = code_safety(ctx.etats.safety_state, ctx.etats.estop_latched)
             avance = math.hypot(ctx.etats.x - depart[0], ctx.etats.y - depart[1])
-            pas = boucle.pas(avance, code)
+            pas = boucle.pas(avance, code, ctx.maintenant())
             if pas.termine:
                 ctx.publier(0.0, 0.0, 0.0)
                 if pas.code:
-                    return Resultat(FAILED, pas.code, f"arrêt de sûreté : {pas.code}",
+                    message = ("blocage : aucune progression mesurée"
+                               if pas.code == "NO_PROGRESS"
+                               else f"arrêt de sûreté : {pas.code}")
+                    return Resultat(FAILED, pas.code, message,
+                                    detail={"avance_m": avance})
+                # DEC-LAB-10 : la réussite est prononcée sur une mesure, pas sur une
+                # consigne. Il faut avoir réellement parcouru la cible à la tolérance
+                # près, avec une odométrie fraîche.
+                if abs(avance - boucle.cible) > boucle.tolerance * 3:
+                    return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
+                                    f"cible {boucle.cible:.3f} m, parcouru {avance:.3f} m",
                                     detail={"avance_m": avance})
                 return Resultat(SUCCEEDED, message=f"arrivé à {avance:.3f} m",
                                 result_json=json.dumps({"avance_m": round(avance, 3)}))
@@ -178,6 +196,12 @@ class Rotate(Skill):
         max_speed = float(ctx.params.get("max_speed_rps")
                           or self.definition.bornes.get("max_speed_rps", 0.8))
         max_speed = min(max_speed, self.definition.bornes.get("max_speed_rps", 0.8))
+        age = ctx.etats.age_odom()
+        if not ctx.etats.odom_recue or age is None or age > 1.0:
+            return Resultat(FAILED, "ODOM_UNAVAILABLE",
+                            "odométrie absente ou périmée "
+                            f"(âge {age if age is None else round(age, 2)} s) : "
+                            "effet de la rotation invérifiable")
         depart = ctx.etats.yaw
         boucle = Deplacement(cible_m=angle, max_speed=max_speed)
         while True:
@@ -190,11 +214,19 @@ class Rotate(Skill):
                                 f"angle non atteint en {ctx.timeout_s:.1f} s")
             code = code_safety(ctx.etats.safety_state, ctx.etats.estop_latched)
             parcouru = _ecart_angle(ctx.etats.yaw - depart)
-            pas = boucle.pas(parcouru, code)
+            pas = boucle.pas(parcouru, code, ctx.maintenant())
             if pas.termine:
                 ctx.publier(0.0, 0.0, 0.0)
                 if pas.code:
-                    return Resultat(FAILED, pas.code, f"arrêt de sûreté : {pas.code}",
+                    message = ("blocage : aucune rotation mesurée"
+                               if pas.code == "NO_PROGRESS"
+                               else f"arrêt de sûreté : {pas.code}")
+                    return Resultat(FAILED, pas.code, message,
+                                    detail={"angle_rad": parcouru})
+                if abs(parcouru - boucle.cible) > boucle.tolerance * 3:
+                    return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
+                                    f"cible {boucle.cible:.3f} rad, "
+                                    f"parcouru {parcouru:.3f} rad",
                                     detail={"angle_rad": parcouru})
                 return Resultat(SUCCEEDED, message=f"rotation de {parcouru:.3f} rad",
                                 result_json=json.dumps({"angle_rad": round(parcouru, 3)}))

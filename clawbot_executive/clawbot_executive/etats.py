@@ -20,6 +20,7 @@ class Etats:
     y: float = 0.0
     yaw: float = 0.0
     odom_recue: bool = False
+    odom_stamp: float | None = None
     # Angles de servo lus par le pilote (6 valeurs, degrés) et leur date de réception.
     servo_angles: list[int] | None = None
     servo_stamp: float | None = None
@@ -50,9 +51,17 @@ class Etats:
         self.estop_latched = bool(document.get("estop_latched", False))
 
     # ── odométrie ────────────────────────────────────────────────────────────
-    def maj_odom(self, x: float, y: float, yaw: float) -> None:
+    def maj_odom(self, x: float, y: float, yaw: float,
+                 maintenant: float | None = None) -> None:
+        """Odométrie reçue : position et instant de réception (référentiel monotone).
+
+        DEC-LAB-10 : l'effet d'une commande ne se juge que sur une mesure fraîche. Un
+        message rejoué ou vieux ne devient pas valide parce qu'il vient d'arriver :
+        c'est l'instant de réception qui date la mesure, pas son horodatage d'origine.
+        """
         self.x, self.y, self.yaw = x, y, yaw
         self.odom_recue = True
+        self.odom_stamp = time.monotonic() if maintenant is None else float(maintenant)
 
     # ── bras ─────────────────────────────────────────────────────────────────
     def maj_servo_angles(self, valeurs, maintenant: float | None = None) -> None:
@@ -73,6 +82,13 @@ class Etats:
             self.debut_invalide = None
         elif self.debut_invalide is None:
             self.debut_invalide = instant
+
+    def age_odom(self, maintenant: float | None = None) -> float | None:
+        """Secondes depuis la dernière odométrie, ou None s'il n'y en a jamais eu."""
+        if self.odom_stamp is None:
+            return None
+        instant = time.monotonic() if maintenant is None else float(maintenant)
+        return max(0.0, instant - self.odom_stamp)
 
     def age_servo(self, maintenant: float | None = None) -> float | None:
         """Secondes depuis le dernier message d'angles, ou None s'il n'y en a jamais eu."""

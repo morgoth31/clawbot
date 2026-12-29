@@ -56,6 +56,11 @@ class FauxBackend(SystemdBackend):
     """Backend en mémoire, pour les tests d'intégration (domaine 99)."""
 
     def __init__(self, latence_s: float = 0.0):
+        # Pas d'appel au constructeur parent : il lirait l'uid pour préfixer systemctl,
+        # et `_prefixe` resterait absent si on l'oubliait — ce qui faisait échouer la
+        # réconciliation en profil SIL (« FauxBackend has no attribute '_prefixe' »).
+        self._prefixe: list[str] = []
+        self.timeout_s = 60.0
         self.actives: set[str] = set()
         self.appels: list[tuple[str, str]] = []
         self.latence_s = latence_s

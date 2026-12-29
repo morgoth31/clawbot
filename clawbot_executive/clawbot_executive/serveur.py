@@ -21,6 +21,7 @@ from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Int32MultiArray, String
 
 from clawbot_common import preconditions as regles_preconditions
@@ -229,9 +230,18 @@ class ServeurSkills(Node):
         self.create_subscription(String, "/safety/state",
                                  lambda m: self.etats.maj_safety(m.data), 10,
                                  callback_group=groupe_etats)
+        # L'état des capacités est publié en TRANSIENT_LOCAL et UNIQUEMENT quand il
+        # change (contrat §3.5, PublieurEtat). Un abonné VOLATILE — le défaut — ne
+        # reçoit donc rien tant qu'aucune transition n'a lieu APRÈS son démarrage :
+        # constaté en LAB-03, le serveur de skills refusait tous les skills avec
+        # « capacité base inactive » alors que le gestionnaire publiait ACTIVE.
+        # On s'abonne avec la même durabilité que l'éditeur : le dernier état connu est
+        # livré immédiatement.
+        qos_capacites = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                                   durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(String, "/clawbot/capabilities/state",
-                                 lambda m: self.etats.maj_capacites(m.data), 10,
-                                 callback_group=groupe_etats)
+                                 lambda m: self.etats.maj_capacites(m.data),
+                                 qos_capacites, callback_group=groupe_etats)
         try:
             from vision_msgs.msg import Detection2DArray
 
@@ -387,7 +397,17 @@ class ServeurSkills(Node):
                 skill=demandee)
 
         definition = self.definitions[demandee]
-        erreurs = valider_parametres(definition, params)
+        try:
+            erreurs = valider_parametres(definition, params)
+        except Exception as exc:                    # noqa: BLE001
+            # Une validation qui échoue est un refus explicite, jamais un goal
+            # abandonné avec un résultat par défaut (DEC-LAB-10 : un résultat par
+            # défaut se lit outcome 0, donc comme un succès).
+            self.get_logger().error(f"{demandee} : validation impossible ({exc})")
+            return self._terminer(goal_handle, resultat, Resultat(
+                REJECTED, "VALIDATION_UNAVAILABLE",
+                f"validation des paramètres impossible : {exc}"[:200]),
+                skill=demandee, params=params)
         if erreurs:
             return self._terminer(goal_handle, resultat, Resultat(
                 REJECTED, "INVALID_PARAMS", "; ".join(erreurs)[:300]),
