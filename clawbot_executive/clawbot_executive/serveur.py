@@ -343,6 +343,12 @@ class ServeurSkills(Node):
     def publier(self, vx: float, vy: float, wz: float) -> None:
         from geometry_msgs.msg import Twist
 
+        # Préemption : aucune consigne non nulle ne part, y compris celle qu'un skill
+        # en cours publierait entre deux observations du drapeau. La consigne nulle
+        # reste autorisée — elle doit précéder le statut terminal.
+        if self._preemption.is_set() and any(
+                valeur != 0.0 for valeur in (float(vx), float(vy), float(wz))):
+            return
         commande = Twist()
         commande.linear.x = float(vx)
         commande.linear.y = float(vy)
@@ -475,16 +481,26 @@ class ServeurSkills(Node):
                 REJECTED, "INVALID_PARAMS", "; ".join(erreurs)[:300]),
                 cle, skill=demandee, params=params)
 
+        # `stop` ne prend jamais le créneau d'exécution : il ne fait que lever la
+        # préemption sur l'exécution vivante. Écraser `_en_cours`/`skill_courant` avec
+        # le handle du stop faisait perdre à la mission son propre créneau : à la
+        # sortie du stop, `_rendre_bail` remettait `_en_cours` à None et effaçait
+        # `_preemption` AVANT que le skill en cours ne l'ait observé. Le stop ne
+        # préemptait donc qu'en fonction de l'ordonnancement, et un goal concurrent
+        # était refusé en GOAL_LEASE_HELD au lieu de CAPABILITY_CONFLICT.
+        prend_creneau = demandee != "stop"
         with self._verrou:
             occupe = self._en_cours is not None
-            conflit = occupe and demandee != "stop"
+            conflit = occupe and prend_creneau
             if not conflit:
-                if occupe:
+                if prend_creneau:
+                    self._en_cours = goal_handle
+                    self.skill_courant = demandee
+                    if cle is not None:
+                        self._bail.response(cle, accepted=True)
+                elif occupe:
+                    # Bail et créneau restent à la mission ; seul le drapeau change.
                     self._preemption.set()
-                self._en_cours = goal_handle
-                self.skill_courant = demandee
-                if cle is not None:
-                    self._bail.response(cle, accepted=True)
         # _refuser may need the same non-reentrant lock to finish the lease.
         if conflit:
             return self._refuser(goal_handle, resultat, Resultat(
