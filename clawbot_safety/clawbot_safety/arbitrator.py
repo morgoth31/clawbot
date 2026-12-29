@@ -65,7 +65,6 @@ def _garde_service(methode):
     return enveloppe
 
 
-
 CMD_TIMEOUT_S: float = 0.5
 # DEC-LAB-09 : au-delà de cette valeur, un écart entre horodatage et horloge n'est pas
 # un délai de transport mais un changement de référentiel (temps simulé vs système).
