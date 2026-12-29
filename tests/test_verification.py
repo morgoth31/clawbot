@@ -70,7 +70,9 @@ def test_la_construction_propre_ne_depend_pas_de_l_environnement_courant():
         f"la construction doit se limiter à l'underlay ROS : {ligne.strip()}")
 
 
-@pytest.mark.integration
+# Pas de marqueur `integration` : ce cas ne dépend d'aucun service externe, il
+# construit deux paquets factices dans un répertoire temporaire. Il tourne donc dans
+# le profil déterministe — le retirer aurait été une perte de couverture silencieuse.
 @pytest.mark.req("REQ-TEST-010")
 def test_build_echoue_sur_une_dependance_non_declaree(tmp_path):
     """Deux paquets ament_cmake : `aapp` appelle find_package(zbib) sans le déclarer."""
