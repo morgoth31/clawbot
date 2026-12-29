@@ -39,6 +39,10 @@ class StopKind(str, Enum):
     MISSION_CANCEL = "MISSION_CANCEL"
     SAFETY_LOCK = "SAFETY_LOCK"
     S0_ESTOP = "S0_ESTOP"
+    # DEC-LAB-08 : arrêt protecteur (perte d'homme-mort, garde-fou) — NON verrouillé.
+    # Il suspend le mouvement et la mission sans exiger de réarmement du verrou,
+    # mais la reprise reste explicite (voir `resume_mission`).
+    PROTECTIVE_STOP = "PROTECTIVE_STOP"
 
 
 @dataclass(frozen=True)
@@ -81,6 +85,11 @@ class SafetyAuthority:
         self._deadman_held: bool = False
         self._deadman_stamp: Optional[float] = None
         self._teleop_was_active: bool = False
+        # DEC-LAB-08 : après un arrêt protecteur, la mission reste suspendue tant
+        # qu'une reprise explicite n'a pas été accordée par S1.
+        self.resume_required: bool = False
+        self.protective_stop_reason: str = ""
+        self._armed_before_protective: Optional[GlobalState] = None
 
     def _authenticate_operator(self, requester: str, auth_token: Optional[str]) -> Tuple[bool, str]:
         req = (requester or "").strip().lower()
@@ -163,6 +172,36 @@ class SafetyAuthority:
         self.global_state = GlobalState.READY_DISARMED
         return AuthorityReply(True, "READY_DISARMED")
 
+    def resume_mission(
+        self,
+        requester: str,
+        sensors_healthy: bool,
+        auth_token: Optional[str] = None,
+    ) -> AuthorityReply:
+        """DEC-LAB-08 : reprise explicite après un arrêt protecteur.
+
+        Refusée si l'authentification échoue, si aucun arrêt protecteur n'est en
+        cours, si un verrou est actif, ou si S1 n'a pas validé les préconditions
+        (capteurs sains). La mission ne reprend jamais d'elle-même.
+        """
+        ok, msg = self._authenticate_operator(requester, auth_token)
+        if not ok:
+            return AuthorityReply(False, f"reprise refusee: {msg}")
+        if self.estop_latched or self.global_state == GlobalState.FAULT_LATCHED:
+            return AuthorityReply(False, "reprise refusee: verrou actif")
+        if not self.resume_required:
+            return AuthorityReply(False, "aucun arret protecteur en cours")
+        if not sensors_healthy:
+            return AuthorityReply(False, "capteurs non sains : reprise refusee")
+
+        self.resume_required = False
+        self.protective_stop_reason = ""
+        self._inputs.clear()
+        self._teleop_was_active = False
+        self.global_state = self._armed_before_protective or GlobalState.ARMED_AUTONOMOUS
+        self._armed_before_protective = None
+        return AuthorityReply(True, f"REPRISE:{self.global_state.value}")
+
     def update_deadman(self, held: bool, now_mono: float) -> None:
         """Met à jour l'état explicite de l'homme-mort (séparé de /cmd_vel/teleop)."""
         self._deadman_held = bool(held)
@@ -191,10 +230,22 @@ class SafetyAuthority:
     ) -> None:
         if source not in self.PRIORITIES:
             return
+        # DEC-LAB-08 : après un arrêt protecteur, les sources de mission restent
+        # ignorées jusqu'à reprise explicite. La téléop reste possible — c'est
+        # l'opérateur qui reprend la main, avec un homme-mort frais.
+        if self.resume_required and source != "teleop":
+            return
         if source == "teleop" and deadman is not None:
             self.update_deadman(deadman, now_mono)
         if source == "teleop" and not self._deadman_is_fresh_and_held(now_mono):
             return
+        # DEC-LAB-08 : ressaisir l'homme-mort est un acte explicite de l'opérateur.
+        # La téléop reprend la main en manuel ; la mission, elle, reste suspendue.
+        if self.resume_required and source == "teleop" and not self.estop_latched:
+            self.resume_required = False
+            self.protective_stop_reason = ""
+            self._armed_before_protective = None
+            self.global_state = GlobalState.ARMED_MANUAL
         if source == "teleop":
             self._teleop_was_active = True
         self._inputs[source] = {
@@ -203,14 +254,18 @@ class SafetyAuthority:
         }
 
     def _select_source(self, now_mono: float) -> Tuple[Optional[str], Tuple[float, float, float]]:
-        # Si la téléop était active et l'homme-mort expire -> arrêt sans reprise auto de la mission
+        # Si la téléop était active et l'homme-mort expire -> arrêt protecteur sans
+        # reprise automatique de la mission (DEC-LAB-08).
         if self._teleop_was_active and not self._deadman_is_fresh_and_held(now_mono):
             self._inputs.clear()
             self._teleop_was_active = False
+            self.resume_required = True
+            self.protective_stop_reason = f"{StopKind.PROTECTIVE_STOP.value}:DEADMAN_EXPIRED"
             if not self.estop_latched and self.global_state in (
                 GlobalState.ARMED_MANUAL,
                 GlobalState.ARMED_AUTONOMOUS,
             ):
+                self._armed_before_protective = self.global_state
                 self.global_state = GlobalState.SAFE_IDLE
             return None, CMD_ZERO
 

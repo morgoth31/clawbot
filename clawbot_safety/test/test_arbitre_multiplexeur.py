@@ -23,6 +23,7 @@ def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
     node._now = lambda: 1000.0          # horloge simulée dès la construction
+    node._horloge = lambda: 1000.0      # horloge lue par l'autorité (_now_mono)
     armer(node)                         # démarrage inhibé : armement explicite
     yield node
     fermer(node, ctx)
@@ -63,8 +64,17 @@ def test_entree_plus_prioritaire_gagne_apres_une_autre(arbitre):
 
 
 @pytest.mark.req("REQ-SAFETY-011")
-def test_entree_expiree_bascule_sur_la_suivante(arbitre):
-    """Passé son timeout_s (0,5 s), l'entrée prioritaire est ignorée."""
+def test_entree_expiree_ne_rend_pas_la_main_a_la_mission(arbitre):
+    """DEC-LAB-08 : la perte de l'entrée prioritaire suspend la mission.
+
+    Comportement décidé le 2026-12-29 : quand la téléop se tait et que son
+    homme-mort expire, l'autorité passe en arrêt protecteur (SAFE_IDLE, non
+    verrouillé) et **ne rend pas la main** à l'entrée de priorité inférieure.
+    Une reprise exige une demande explicite (`resume_mission`) ou une reprise en
+    main par la téléop avec homme-mort frais. L'ancienne attente — « nav prend le
+    relais » — a été écartée par décision : elle rouvrait un mouvement autonome
+    sans opérateur.
+    """
     t = 1000.0
     arbitre._on_input("teleop", twist(0.05))
     arbitre._on_input("nav", twist(0.30))
@@ -76,8 +86,11 @@ def test_entree_expiree_bascule_sur_la_suivante(arbitre):
         arbitre._on_input("nav", twist(0.30))
         sortie = tick_a(arbitre, t + 0.05 * i)
 
-    assert sortie == (0.30, 0.0, 0.0)
-    assert arbitre.etat["source"] == "nav"
+    assert sortie == (0.0, 0.0, 0.0), "aucune reprise automatique de la mission"
+    assert arbitre.authority.resume_required is True
+    assert arbitre.authority.global_state.value == "SAFE_IDLE"
+    # arrêt protecteur, pas arrêt d'urgence verrouillé
+    assert arbitre.etat["estop_latched"] is False
 
 
 @pytest.mark.req("REQ-SAFETY-011")

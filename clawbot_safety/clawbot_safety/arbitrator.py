@@ -67,6 +67,7 @@ class Arbitrator(Node):
 
     def __init__(self, context=None):
         super().__init__("safety_arbitrator", context=context)
+        self._horloge = monotonic
         self._declarer_parametres()
 
         stale_s = float(self.get_parameter("stale_s").value)
@@ -125,6 +126,8 @@ class Arbitrator(Node):
         self.create_service(Trigger, "/safety/arm_autonomous", self._sur_arm_autonomous)
         self.create_service(Trigger, "/safety/disarm", self._sur_disarm)
         self.create_service(Trigger, "/safety/reset_estop", self._sur_reset_estop)
+        # DEC-LAB-08 : reprise explicite après un arrêt protecteur.
+        self.create_service(Trigger, "/safety/resume_mission", self._sur_resume_mission)
 
         self.create_timer(1.0 / float(self.get_parameter("publish_rate_hz").value), self.tick)
 
@@ -153,7 +156,10 @@ class Arbitrator(Node):
         return tok if len(tok) >= 16 else None
 
     def _now_mono(self) -> float:
-        return monotonic()
+        # Horloge injectable : les bancs simulent le temps, le nœud utilise
+        # `time.monotonic` par défaut. Sans cette couture, un test qui avance son
+        # horloge simulée mesurait en réalité des âges quasi nuls.
+        return self._horloge()
 
     def _estimate_rx_delay(self, header_stamp) -> float:
         stamp_ns = int(header_stamp.sec) * 1_000_000_000 + int(header_stamp.nanosec)
@@ -208,6 +214,22 @@ class Arbitrator(Node):
 
     def _sur_disarm(self, _req, resp):
         rep = self.authority.disarm(source="service_disarm")
+        resp.success, resp.message = rep.accepted, rep.reason
+        return resp
+
+    def _sur_resume_mission(self, _req, resp):
+        """DEC-LAB-08 : reprise de mission après arrêt protecteur.
+
+        Préconditions validées par S1 avant d'accorder la reprise : pas de verrou
+        actif, arrêt protecteur en cours, capteurs sains. Le jeton opérateur est
+        lu dans le fichier configuré, comme pour le réarmement du verrou.
+        """
+        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        rep = self.authority.resume_mission(
+            requester="operator_resume",
+            sensors_healthy=self._sensors_healthy(self._now_mono()),
+            auth_token=tok,
+        )
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
@@ -318,6 +340,11 @@ class Arbitrator(Node):
             "estop_latched": dec.estop_latched,
             "base_speed_zero": dec.base_speed_zero,
             "reason": dec.reason,
+            # DEC-LAB-08 : la mission est suspendue après un arrêt protecteur tant
+            # qu'une reprise explicite n'a pas été accordée. Publié pour que S2 et
+            # le superviseur sachent qu'ils ne doivent pas réémettre en boucle.
+            "resume_required": self.authority.resume_required,
+            "protective_stop": self.authority.protective_stop_reason or None,
             "max_callback_ms": self.max_callback_ms(),
         }
         self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))

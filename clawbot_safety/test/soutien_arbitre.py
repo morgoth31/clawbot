@@ -50,6 +50,7 @@ def capteurs_sains(arb, t):
     multiplexage mais l'inhibition — c'est ce qui se produisait avant cet ajout.
     """
     arb._now = lambda: float(t)
+    arb._horloge = lambda: float(t)          # horloge du nœud (voir _now_mono)
     arb.on_scan(scan_sain())
     arb.on_imu(imu_saine())
     for _ in range(20):

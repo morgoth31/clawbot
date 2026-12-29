@@ -20,6 +20,7 @@ def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
     node._now = lambda: 1000.0          # horloge simulée dès la construction
+    node._horloge = lambda: 1000.0      # horloge lue par l'autorité (_now_mono)
     armer(node, "manual")               # démarrage inhibé : armement explicite
     # Banc sans authentification opérateur : la sentinelle fail-closed n'est pas
     # installée (aucun fichier de jeton). Le service de réarmement présente alors un

@@ -33,6 +33,7 @@ NOMS = [
 def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
+    node._horloge = lambda: 1000.0      # horloge lue par l'autorité (_now_mono)
     armer(node)                         # démarrage inhibé : armement explicite
     yield node
     fermer(node, ctx)
