@@ -34,7 +34,12 @@ from .base_proprioception import (
     evaluate_front_scan,
 )
 from .safety_core import GlobalState, SafetyAuthority, StopKind
+# `decide` reste exposé ici : c'est l'oracle de référence de REQ-SAFETY-014, figé par
+# `test_decide*.py`. Le chemin d'exécution du nœud est SafetyAuthority ; cet oracle sert
+# à garantir que l'ordre des garde-fous (péremption > obstacle > bascule > tension) ne
+# dérive pas silencieusement lors des refontes.
 from .thresholds import STALE_S
+from .thresholds import decide  # noqa: F401
 
 CMD_TIMEOUT_S = 0.5
 ENTREES_PAR_DEFAUT = (

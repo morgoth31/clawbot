@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yaml  # noqa: E402
 
 from clawbot_safety import arbitrator  # noqa: E402
-from soutien_arbitre import contexte, fermer, parametre_lecture_seule  # noqa: E402
+from soutien_arbitre import armer, contexte, fermer, parametre_lecture_seule  # noqa: E402
 
 NOMS = [
     "publish_rate_hz",
@@ -31,6 +31,7 @@ NOMS = [
 def arbitre():
     ctx = contexte()
     node = arbitrator.Arbitrator(context=ctx)
+    armer(node)                         # démarrage inhibé : armement explicite
     yield node
     fermer(node, ctx)
 
