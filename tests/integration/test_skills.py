@@ -43,6 +43,14 @@ pytestmark = [pytest.mark.integration, pytest.mark.req("REQ-EXEC-007"),
               pytest.mark.req("REQ-EXEC-004")]
 
 
+
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    return str(_Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
 class Banc:
     def __init__(self):
         self.executeur = SingleThreadedExecutor()
@@ -70,7 +78,8 @@ class Banc:
         for noeud in (self.arbitre, self.base, self.entrees, self.espion):
             self.executeur.add_node(noeud)
 
-        self.serveur = ServeurSkills(registre=REGISTRE, demarrer=True)
+        self.serveur = ServeurSkills(registre=REGISTRE, demarrer=True,
+                                     bail_state=_bail_isole(), operator_token="jeton-test")
         self.client = ActionClient(self.espion, ExecuteSkill, "/clawbot/execute_skill")
 
     def publier_capacites(self) -> None:

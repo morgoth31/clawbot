@@ -10,6 +10,7 @@ abonnements d'état, réentrant pour l'action).
 from __future__ import annotations
 
 import json
+import hmac
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from std_msgs.msg import Int32MultiArray, String
 from clawbot_common import preconditions as regles_preconditions
 
 from clawbot_interfaces.action import ExecuteSkill
+from clawbot_interfaces.srv import ClearGoalLease
 
 from . import bras
 from .etats import Etats
@@ -68,6 +70,10 @@ def _partage(nom: str) -> str:
 
 REGISTRE_PAR_DEFAUT = _partage("skills.yaml")
 SNAPSHOTS_PAR_DEFAUT = "/var/lib/clawbot/snapshots"
+BAIL_PAR_DEFAUT = "/var/lib/clawbot/goal_lease.json"
+# Noms qui ne peuvent pas être une identité : une simple chaîne « operator » ne doit
+# jamais suffire à rendre un bail, pas plus qu'à réarmer S1.
+DEMANDEURS_INTERDITS = frozenset({"", "hermes", "s2", "mcp", "voice", "teleop", "llm"})
 POSES_PAR_DEFAUT = str(bras.chemin_par_defaut())
 PRECONDITIONS_PAR_DEFAUT = os.environ.get("CLAWBOT_PRECONDITIONS") or _partage("preconditions.yaml")
 
@@ -195,13 +201,16 @@ class ServeurSkills(Node):
     def __init__(self, registre: str | Path | None = None, etats: Etats | None = None,
                  editeur=None, demarrer: bool = False, nom: str = "skill_server",
                  poses: str | Path | None = None, preconditions: str | Path | None = None,
-                 executeur_bras=None):
+                 executeur_bras=None, bail_state: str | Path | None = None,
+                 operator_token: str | None = None):
         super().__init__(nom)
         self.declare_parameter("registre", REGISTRE_PAR_DEFAUT)
         self.declare_parameter("snapshots_dir", SNAPSHOTS_PAR_DEFAUT)
         self.declare_parameter("periode_s", 0.05)
         self.declare_parameter("arm_poses", POSES_PAR_DEFAUT)
         self.declare_parameter("preconditions", PRECONDITIONS_PAR_DEFAUT)
+        self.declare_parameter("bail_state", BAIL_PAR_DEFAUT)
+        self.declare_parameter("operator_token", "")
 
         chemin = str(registre or self.get_parameter("registre").value)
         self.definitions: dict[str, Definition] = charger(chemin)
@@ -226,7 +235,24 @@ class ServeurSkills(Node):
         # DEC-LAB-14 : bail de goal. Le verrou d'exécution n'est levé qu'après un
         # statut terminal exact ; un timeout ou une perte de transport laisse le bail
         # en CANCEL_PENDING/UNCERTAIN, donc aucun goal suivant n'est admis.
-        self._bail = GoalLease(max_goals=int(os.environ.get("CLAWBOT_GOAL_LEASE_MAX", "10000")))
+        # Le journal rend le bail persistant : un redémarrage ne remet pas le compteur
+        # à zéro, il relit l'exécution engagée comme UNCERTAIN.
+        chemin_bail = bail_state or str(self.get_parameter("bail_state").value)
+        self._bail = GoalLease(max_goals=int(os.environ.get("CLAWBOT_GOAL_LEASE_MAX", "10000")),
+                               chemin=chemin_bail)
+        self._jeton_operateur = (operator_token if operator_token is not None
+                                 else str(self.get_parameter("operator_token").value)
+                                 or os.environ.get("CLAWBOT_OPERATOR_TOKEN", ""))
+        etat_repris = self._bail.snapshot()
+        if etat_repris.phase != Phase.IDLE:
+            self.get_logger().error(
+                "bail repris d'un processus precedent : execution inconnue "
+                f"({etat_repris.phase.value}, goal {etat_repris.goal_id}) — aucun goal "
+                "admis avant un geste operateur authentifie")
+        if not self._jeton_operateur:
+            self.get_logger().warn(
+                "aucun jeton operateur configure : la liberation d'un bail retenu est "
+                "refusee (fail-closed)")
 
         from geometry_msgs.msg import Twist
 
@@ -312,9 +338,15 @@ class ServeurSkills(Node):
             cancel_callback=lambda _g: CancelResponse.ACCEPT,
             callback_group=ReentrantCallbackGroup())
 
+        # Geste opérateur de libération d'un bail retenu. Aucun fichier, condensat ou
+        # chemin ne peut le remplacer : ce service exige un jeton comparé en temps
+        # constant, refuse les demandeurs qui ne sont pas une identité, et refuse
+        # tant qu'une exécution est engagée.
+        self.create_service(ClearGoalLease, "/clawbot/goal_lease/clear",
+                            self._rendre_bail_operateur)
+
         self.get_logger().info(
             f"skill_server pret : {len(self.definitions)} skills ({', '.join(self.definitions)})")
-
         self._executeur = None
         self._fil = None
         if demarrer:
@@ -414,6 +446,41 @@ class ServeurSkills(Node):
         etat = self._bail.snapshot()
         return {"ok": False, "raison": "reconciliation non qualifiee",
                 "phase": etat.phase.value, "rejoue": False}
+
+    def _rendre_bail_operateur(self, requete, reponse):
+        """Libération d'un bail retenu par geste opérateur authentifié.
+
+        Fail-closed : sans jeton configuré, aucun rendu. Une chaîne « operator » n'est
+        pas une identité ; un fichier n'est pas une preuve. Le service ne publie
+        aucune consigne et ne touche pas au créneau d'exécution.
+        """
+        demandeur = (requete.requester or "").strip().lower()
+        if demandeur in DEMANDEURS_INTERDITS:
+            reponse.ok = False
+            reponse.message = f"demandeur refuse : {requete.requester!r}"
+            return reponse
+        if not self._jeton_operateur:
+            reponse.ok = False
+            reponse.message = ("aucun jeton operateur configure : liberation refusee "
+                               "(fail-closed)")
+            return reponse
+        if not hmac.compare_digest((requete.auth_token or "").encode(),
+                                   self._jeton_operateur.encode()):
+            reponse.ok = False
+            reponse.message = "jeton operateur absent ou invalide"
+            return reponse
+        with self._verrou:
+            if self._en_cours is not None:
+                reponse.ok = False
+                reponse.message = ("execution engagee : liberation refusee tant que le "
+                                   "statut terminal n'est pas observe")
+                return reponse
+            rendu = self._bail.force_idle(raison=f"operateur:{demandeur}")
+        reponse.ok = bool(rendu)
+        reponse.message = ("bail rendu par geste operateur" if rendu
+                           else "aucun bail tenu")
+        self.get_logger().warn(f"bail de goal : {reponse.message} (demandeur {demandeur})")
+        return reponse
 
     def _refuser(self, goal_handle, resultat, issue: Resultat, cle: str | None, **champs):
         """Refus explicite : le bail rendu, jamais un résultat par défaut."""

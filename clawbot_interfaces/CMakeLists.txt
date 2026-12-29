@@ -21,6 +21,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/SetCapability.srv"
   "srv/GetMissionReport.srv"
   "srv/SubmitDecision.srv"
+  "srv/ClearGoalLease.srv"
   DEPENDENCIES builtin_interfaces
 )
 

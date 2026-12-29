@@ -44,6 +44,14 @@ pytestmark = [pytest.mark.integration, pytest.mark.req("REQ-EXEC-010"),
               pytest.mark.req("REQ-EXEC-012")]
 
 
+
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    return str(_Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
 class Banc:
     def __init__(self, journal_dir: Path):
         self.executeur = SingleThreadedExecutor()
@@ -63,7 +71,8 @@ class Banc:
         for noeud in (self.arbitre, self.base, self.entrees, self.espion):
             self.executeur.add_node(noeud)
 
-        self.skills = ServeurSkills(registre=REGISTRE, demarrer=True)
+        self.skills = ServeurSkills(registre=REGISTRE, demarrer=True,
+                                    bail_state=_bail_isole(), operator_token="jeton-test")
         self.executif = MissionExecutive(registre=REGISTRE, journal_dir=journal_dir,
                                          demarrer=True)
         self.client_mission = ActionClient(self.espion, ExecuteMission,

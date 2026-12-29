@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -34,6 +35,9 @@ if os.environ.get("ROS_DOMAIN_ID") != "98":
 
 RACINE = Path(__file__).resolve().parents[2]
 REGISTRE = RACINE / "clawbot_executive" / "config" / "skills.yaml"
+# Journal de bail isolé par processus : la persistance DEC-LAB-14 relirait sinon
+# l'état laissé par un test précédent.
+BAIL_ISOLE = Path(tempfile.mkdtemp(prefix="bail-l10-")) / "goal_lease.json"
 
 import rclpy  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
@@ -65,7 +69,8 @@ def banc():
     etats.safety_state = "OK"
     etats.estop_latched = False
     publieur = PublieurFactice()
-    serveur = ServeurSkills(registre=REGISTRE, etats=etats, editeur=publieur, demarrer=True)
+    serveur = ServeurSkills(registre=REGISTRE, etats=etats, editeur=publieur, demarrer=True,
+                            bail_state=BAIL_ISOLE, operator_token="jeton-test")
 
     client_node = Node("client_concurrence_98")
     client = ActionClient(client_node, ExecuteSkill, "/clawbot/execute_skill")

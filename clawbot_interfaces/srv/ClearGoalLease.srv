@@ -1,0 +1,10 @@
+# Rendre un bail de goal retenu, geste opérateur explicite (DEC-LAB-14).
+#
+# Aucun fichier, condensat ou chemin ne prouve une révocation : la libération exige
+# un jeton opérateur comparé en temps constant. Sans jeton configuré, le service
+# refuse (fail-closed).
+string requester
+string auth_token
+---
+bool ok
+string message

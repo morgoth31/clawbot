@@ -25,6 +25,13 @@ sys.path.insert(0, str(RACINE / "clawbot_executive"))
 sys.path.insert(0, str(RACINE / "yolo_node"))
 
 
+def _bail_isole() -> str:
+    """Journal de bail propre à ce processus de test (persistance DEC-LAB-14)."""
+    import tempfile
+
+    return str(Path(tempfile.mkdtemp(prefix="bail-lab-")) / "goal_lease.json")
+
+
 @pytest.mark.req("REQ-EXEC-023")
 def test_le_serveur_de_skills_se_construit():
     """Instancie le constructeur : c'est là que `_sur_detections` manquait."""
@@ -36,7 +43,7 @@ def test_le_serveur_de_skills_se_construit():
 
     if not rclpy.ok():
         rclpy.init()
-    serveur = ServeurSkills()
+    serveur = ServeurSkills(bail_state=_bail_isole(), operator_token="jeton-test")
     try:
         # Les abonnements construits dans __init__ existent : c'est leur nom qui avait
         # changé sans que l'usage suive.
