@@ -5,7 +5,9 @@ Prouve que l'échec d'UNE SEULE vérification d'isolation entraîne le refus imm
 import importlib.util
 from pathlib import Path
 
-CHECKER_PATH = Path("/home/jetson/clawbot-e/ci/check_isolation_e_ready.py")
+CHECKER_PATH = Path(__file__).resolve().parents[1] / "ci" / "check_isolation_e_ready.py"
+if not CHECKER_PATH.is_file():                      # ancienne disposition (Jetson)
+    CHECKER_PATH = Path("/home/jetson/clawbot-e/ci/check_isolation_e_ready.py")
 
 
 def _load_checker():
