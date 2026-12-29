@@ -258,7 +258,21 @@ def construire_snapshot(
 
     actives = set(unites_actives or ())
     unites_absentes = [u for u in UNITES_ATTENDUES if actives and u not in actives]
-    sondes_muettes = sorted(nom for nom, res in resultats.items() if res.statut != "VALID")
+    # Une sonde déclarée mais jamais exécutée est muette elle aussi : elle doit figurer
+    # dans la liste. Ne lister que les résultats obtenus reviendrait à déclarer sain ce
+    # qu'on n'a pas interrogé (REQ-OPS-073 : « aucune valeur inventée »).
+    domaine = {
+        "safety_state": "safety",
+        "director_state": "mission",
+        "arm_servo_angles": "servos",
+        "voltage": "voltage",
+        "clawbot_capabilities_state": "capabilities",
+        "imu_data_raw": "imu",
+        "scan": "scan",
+    }
+    muettes = {domaine.get(nom, nom) for nom, res in resultats.items() if res.statut != "VALID"}
+    muettes |= {domaine.get(s.nom, s.nom) for s in SONDES_ROS if s.nom not in resultats}
+    sondes_muettes = sorted(muettes)
 
     validity: Dict[str, str] = {
         "safety": securite.statut,

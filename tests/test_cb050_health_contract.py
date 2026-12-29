@@ -35,9 +35,26 @@ def _message_robot_health(**surcharges):
     return SimpleNamespace(**champs)
 
 
+def _classe_serveur():
+    """Classe qui porte le rappel de santé.
+
+    Le module a renommé l'ancien `ServeurMCP` en `ClawbotMCP` lors du passage au
+    nœud unique : l'exigence REQ-MCP-030 et le comportement attendu sont inchangés,
+    seul le nom public a changé. On résout le nom courant plutôt que de figer un
+    alias, pour que le test suive le contrat réellement exposé.
+    """
+    from clawbot_mcp import serveur
+
+    for nom in ("ClawbotMCP", "ServeurMCP"):
+        classe = getattr(serveur, nom, None)
+        if classe is not None and hasattr(classe, "_sur_sante"):
+            return classe
+    raise AssertionError("aucune classe exposant _sur_sante dans clawbot_mcp.serveur")
+
+
 @pytest.mark.req("REQ-MCP-030")
 def test_le_rappel_de_sante_lit_un_robot_health_et_non_un_string():
-    from clawbot_mcp.serveur import ServeurMCP
+    ServeurMCP = _classe_serveur()
 
     faux_noeud = SimpleNamespace(derniere_sante={})
     message = _message_robot_health()
@@ -57,7 +74,7 @@ def test_le_rappel_de_sante_lit_un_robot_health_et_non_un_string():
 
 @pytest.mark.req("REQ-MCP-030")
 def test_un_detail_json_illisible_ne_perd_pas_les_champs_types():
-    from clawbot_mcp.serveur import ServeurMCP
+    ServeurMCP = _classe_serveur()
 
     faux_noeud = SimpleNamespace(derniere_sante={})
     ServeurMCP._sur_sante(faux_noeud, _message_robot_health(detail_json="{tronque"))

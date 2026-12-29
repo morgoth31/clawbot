@@ -1,6 +1,12 @@
 import pytest
 import requests
 
+# Tests d'intégration : ils exigent deux services réellement en écoute (ports 8000 et
+# 8001). Ils ne font pas partie du profil déterministe de la CI (`-m 'not integration'`)
+# et ne doivent jamais être comptés comme des échecs produits quand le banc est nu.
+# La couverture déterministe du même code est dans `test_backend_deterministe.py`.
+pytestmark = pytest.mark.integration
+
 LLM_BRIDGE_URL = "http://localhost:8000"
 HARDWARE_SERVICE_URL = "http://localhost:8001"
 
@@ -48,4 +54,3 @@ def test_llm_bridge_tools():
     assert response.status_code == 200, f"Expected 200, got {response.status_code}"
     data = response.json()
     assert "paths" in data
-
