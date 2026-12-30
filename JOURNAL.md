@@ -58,9 +58,11 @@ Preuve     : `clawbot sil --dx 0.30` → 0,282 m mesurés sur /odom pour 0,300 d
              S1 seul, mur à 2 m : arrêt à 1,72 m puis marche arrière refusée (NO_PROGRESS, 0,0 m)
              — défaut 1 reproduit. Réflexe actif : arrêt à 1,60 m (front 0,105 m depuis le
              gabarit) puis recul exécuté, −0,280 m mesurés, décisions allowed→obstacle→allowed.
-Commit     : voir main sur github.com/morgoth31/clawbot.
-Reste      : `clawbot test` doit encore passer pep257 de ros2_llm_bridge ; aucun `mecanum_kin`
-             ni `VelocityControl` n'existe dans l'historique Git — le seul backend Gazebo archivé
-             est le xacro Yahboom pour Gazebo Classic (gazebo_ros_planar_move), inutilisable sous
-             Fortress ; le backend Fortress reste le plugin mécanum + OdometryPublisher.
-Ensuite    : rotation et translation combinée du réflexe, puis bascule de S1 vers le réflexe.
+             `clawbot test` sur un clone neuf de 6f0c69a : 188 tests, 0 échec (rc=0).
+Commit     : 6f0c69a sur `sim-noeuds`, parent de 4184e91 qui est déjà sur main ; publication
+             vers main en attente de l'accord de l'opérateur.
+Reste      : aucun `mecanum_kin` ni `VelocityControl` dans l'historique Git — le seul backend
+             Gazebo archivé est le xacro Yahboom pour Gazebo Classic (gazebo_ros_planar_move),
+             inutilisable sous Fortress ; le backend Fortress reste le plugin mécanum +
+             OdometryPublisher, et `gz_ros2_control` n'y participe pas.
+Ensuite    : rotation du réflexe, puis bascule de S1 pour la translation après démonstration.
