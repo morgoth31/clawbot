@@ -81,6 +81,11 @@ def generate_launch_description() -> LaunchDescription:
                               description="Gazebo sans interface graphique"),
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
                               description="fichier du jeton qui autorise l'armement de S1"),
+        # Tension vue par le robot simulé : c'est une grandeur de sécurité (sous 10,5 V deux
+        # secondes, le réflexe plafonne à 0,10 m/s), donc elle doit être réglable pour être
+        # démontrée — sans quoi on ne saurait pas si le plafond fonctionne.
+        DeclareLaunchArgument("tension_v", default_value="12.4",
+                              description="tension publiée par les capteurs simulés, en volts"),
         DeclareLaunchArgument(
             "reflexe_actif", default_value="false",
             description="le réflexe de translation prend /cmd_vel_safe ; S1 continue de "
@@ -171,7 +176,8 @@ def generate_launch_description() -> LaunchDescription:
             executable="capteurs_factices",
             name="capteurs_factices",
             output="screen",
-            parameters=[{"use_sim_time": True}],
+            parameters=[{"use_sim_time": True,
+                         "tension_v": LaunchConfiguration("tension_v")}],
         ),
 
         # Pose du robot dans le monde, et vérification qu'il y est. `create` peut répondre

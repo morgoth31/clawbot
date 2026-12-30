@@ -16,9 +16,13 @@
 #include <string>
 
 #include "geometry_msgs/msg/twist.hpp"
+#include "sensor_msgs/msg/imu.hpp"
+#include "std_msgs/msg/float32.hpp"
+#include "std_msgs/msg/int32_multi_array.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "s1_reflexes/commands.hpp"
 #include "s1_reflexes/distance.hpp"
+#include "s1_reflexes/validite.hpp"
 #include "s1_reflexes/translation.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -41,6 +45,14 @@ class ReflexeTranslation : public rclcpp::Node {
     // sortie /cmd_vel_safe : S1 doit alors être remappé ailleurs, sinon deux éditeurs se
     // disputent le topic et le résultat n'est plus attribuable.
     pilote_ = declare_parameter("pilote", false);
+    // Validité des mesures : une grandeur absente réduit l'allure, elle ne vaut jamais zéro.
+    limites_.vitesse_reduite_m_s = declare_parameter("vitesse_reduite_m_s", 0.10);
+    limites_.imu_perimee_s = declare_parameter("imu_perimee_s", 0.50);
+    limites_.tension_perimee_s = declare_parameter("tension_perimee_s", 0.50);
+    limites_.tension_min_v = declare_parameter("tension_min_v", 10.5);
+    limites_.tension_basse_s = declare_parameter("tension_basse_s", 2.0);
+    limites_.inclinaison_max_rad =
+        declare_parameter("inclinaison_max_deg", 12.0) * 3.14159265358979323846 / 180.0;
 
     pub_ = create_publisher<std_msgs::msg::String>("/s1/reflex/decision", 10);
     if (pilote_) {
@@ -61,6 +73,38 @@ class ReflexeTranslation : public rclcpp::Node {
             recues_[i] = std::chrono::steady_clock::now();
           });
     }
+    sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
+        "/imu/data_raw", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Imu::SharedPtr m) {
+          const auto& q = m->orientation;
+          // Roulis et tangage depuis le quaternion ; le lacet ne sert pas ici.
+          const double sinr_cosp = 2.0 * (q.w * q.x + q.y * q.z);
+          const double cosr_cosp = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+          const double sinp = 2.0 * (q.w * q.y - q.z * q.x);
+          roulis_ = std::atan2(sinr_cosp, cosr_cosp);
+          tangage_ = std::abs(sinp) >= 1.0 ? std::copysign(3.14159265358979323846 / 2.0, sinp)
+                                          : std::asin(sinp);
+          imu_recue_ = std::chrono::steady_clock::now();
+        });
+    sub_tension_ = create_subscription<std_msgs::msg::Float32>(
+        "/voltage", 10, [this](std_msgs::msg::Float32::SharedPtr m) {
+          tension_ = m->data;
+          tension_recue_ = std::chrono::steady_clock::now();
+          if (m->data < limites_.tension_min_v) {
+            if (!debut_tension_basse_) {
+              debut_tension_basse_ = tension_recue_;
+            }
+          } else {
+            debut_tension_basse_.reset();
+          }
+        });
+    sub_servo_ = create_subscription<std_msgs::msg::Int32MultiArray>(
+        "/arm/servo_angles", 10, [this](std_msgs::msg::Int32MultiArray::SharedPtr m) {
+          if (m->data.empty()) {
+            servo_deg_.reset();  // un tableau vide n'est pas un angle à zéro
+            return;
+          }
+          servo_deg_ = static_cast<double>(m->data.front());
+        });
     timer_ = create_wall_timer(std::chrono::milliseconds(50), [this] { tick(); });
     RCLCPP_INFO(get_logger(),
                 "réflexe de translation %s : marge %.2f m, réaction %.2f s, gabarit %.3f x %.3f m",
@@ -139,6 +183,18 @@ class ReflexeTranslation : public rclcpp::Node {
                                          modele_.margin_m);
     }
 
+    // Validité des mesures : plafond d'allure, jamais une valeur inventée.
+    Mesures mesures;
+    mesures.age_imu_s = age_s(imu_recue_);
+    mesures.roulis_rad = roulis_;
+    mesures.tangage_rad = tangage_;
+    mesures.age_tension_s = age_s(tension_recue_);
+    mesures.tension_v = tension_;
+    mesures.duree_tension_basse_s = debut_tension_basse_ ? age_s(*debut_tension_basse_) : 0.0;
+    mesures.servo_deg = servo_deg_;
+    const double demande_norme = std::hypot(vx, vy);
+    validation_ = valider_mesures(mesures, limites_, demande_norme);
+
     auto decision = evaluate_translation(vx, vy, c, modele_);
     double wz_sortie = 0.0;
     if (rotation_demandee) {
@@ -167,16 +223,28 @@ class ReflexeTranslation : public rclcpp::Node {
     json += "\"corridor_m\":" + nombre(corridor_mesure_) + ",";
     json += "\"age_scan_s\":" + nombre(age_scan) + ",";
     json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
-    json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\"}";
+    json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\",";
+    json += "\"vitesse_max_m_s\":" + nombre(validation_.vitesse_max_m_s) + ",";
+    json += "\"alertes\":" + std::to_string(validation_.alertes) + "}";
     std_msgs::msg::String msg;
     msg.data = json;
     pub_->publish(msg);
 
+    // Le plafond s'applique à la sortie, pas au jugement : la géométrie a été évaluée sur
+    // la vitesse demandée (donc plus sévèrement), et la rotation tombe avec l'arrêt.
+    const double facteur =
+        demande_norme > 0.0
+            ? std::min(1.0, validation_.vitesse_max_m_s / demande_norme)
+            : 1.0;
+    if (validation_.vitesse_max_m_s <= 0.0) {
+      wz_sortie = 0.0;
+    }
+
     if (pilote_ && pub_cmd_) {
       // Sortie réelle : la vitesse décidée, jamais la vitesse demandée.
       geometry_msgs::msg::Twist cmd;
-      cmd.linear.x = decision.vx;
-      cmd.linear.y = decision.vy;
+      cmd.linear.x = decision.vx * facteur;
+      cmd.linear.y = decision.vy * facteur;
       cmd.angular.z = wz_sortie;
       pub_cmd_->publish(cmd);
     }
@@ -238,6 +306,16 @@ class ReflexeTranslation : public rclcpp::Node {
   std::chrono::steady_clock::time_point scan_recu_{};
   // Pas d'initialisation par accolades : le constructeur de Twist est explicite, et les
   // éléments sont de toute façon construits à zéro par leur constructeur par défaut.
+  Limites limites_{};
+  Validation validation_{};
+  std::optional<double> roulis_{};
+  std::optional<double> tangage_{};
+  std::chrono::steady_clock::time_point imu_recue_{};
+  std::optional<double> tension_{};
+  std::chrono::steady_clock::time_point tension_recue_{};
+  std::optional<std::chrono::steady_clock::time_point> debut_tension_basse_{};
+  std::optional<double> servo_deg_{};
+
   std::array<geometry_msgs::msg::Twist, kNbSources> consignes_;
   std::array<std::chrono::steady_clock::time_point, kNbSources> recues_{};
 
@@ -251,6 +329,9 @@ class ReflexeTranslation : public rclcpp::Node {
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pub_cmd_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_;
   std::array<rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr, kNbSources> subs_{};
+  rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
+  rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr sub_tension_;
+  rclcpp::Subscription<std_msgs::msg::Int32MultiArray>::SharedPtr sub_servo_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

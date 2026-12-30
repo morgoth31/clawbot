@@ -54,6 +54,10 @@ if(BUILD_TESTING)
   add_executable(test_commands test/test_commands.cpp)
   target_link_libraries(test_commands ${PROJECT_NAME})
   add_test(NAME commands COMMAND test_commands)
+
+  add_executable(test_validite test/test_validite.cpp)
+  target_link_libraries(test_validite ${PROJECT_NAME})
+  add_test(NAME validite COMMAND test_validite)
 endif()
 
 ament_package()
