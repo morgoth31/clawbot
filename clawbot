@@ -70,7 +70,10 @@ commande_sim() {
     fi
     [ -d /dev/dri ] && args+=(--device /dev/dri)
 
-    local lancer="source /opt/ros/humble/setup.bash && colcon build --packages-select clawbot_sim >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz"
+    # Sans écran (CI, ssh), Gazebo démarre en serveur seul : sa fenêtre Qt planterait.
+    local sans_ecran=false
+    [ -n "${DISPLAY:-}" ] || sans_ecran=true
+    local lancer="source /opt/ros/humble/setup.bash && colcon build --packages-select clawbot_sim >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran"
     echo "clawbot sim — domaine 30, image $IMAGE_SIM"
     echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
     docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"

@@ -18,7 +18,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, TimerAction
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -35,7 +35,7 @@ def generate_launch_description() -> LaunchDescription:
         description = flux.read()
 
     rviz = LaunchConfiguration("rviz")
-    tete = LaunchConfiguration("headless")
+    headless = LaunchConfiguration("headless")
 
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="false",
@@ -46,10 +46,19 @@ def generate_launch_description() -> LaunchDescription:
         LogInfo(msg="clawbot sim : Gazebo Fortress + description + pont ROS "
                     "(base non pilotée tant que gz_ros2_control n'est pas branché — étape 2)"),
 
+        # Sans écran, Gazebo ne doit pas tenter d'ouvrir sa fenêtre Qt : elle plante et
+        # laisse une trace d'erreur alors que le serveur, lui, tourne. `-s` = serveur seul.
         ExecuteProcess(
             cmd=["ign", "gazebo", "-r", "-v", "2", monde],
             additional_env={"IGN_GAZEBO_RESOURCE_PATH": os.path.dirname(monde)},
             output="screen",
+            condition=UnlessCondition(headless),
+        ),
+        ExecuteProcess(
+            cmd=["ign", "gazebo", "-s", "-r", "-v", "2", monde],
+            additional_env={"IGN_GAZEBO_RESOURCE_PATH": os.path.dirname(monde)},
+            output="screen",
+            condition=IfCondition(headless),
         ),
 
         Node(
