@@ -1,0 +1,117 @@
+<?xml version="1.0" ?>
+<!-- Monde « pièce » : une salle de 6 x 6 m fermée par quatre murs, plus l'obstacle de
+     référence du monde vide.
+
+Pourquoi un second monde : le monde vide ne contient qu'un mur à 2 m. Un SLAM qui n'a
+qu'une façade à cartographier ne prouve rien — ni fermeture de boucle, ni retour au
+départ, ni même une carte. Cette salle donne quatre murs, un coin, et un obstacle intérieur
+que le LiDAR voit de deux côtés différents.
+
+Le robot démarre au centre (0, 0) et le scénario de navigation le fait avancer d'un mètre
+puis revenir : sans murs autour, « revenir au départ » ne mesurerait rien.
+-->
+<sdf version="1.9">
+  <world name="piece">
+    <physics name="defaut" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.81</gravity>
+
+    <plugin filename="ignition-gazebo-physics-system"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="ignition-gazebo-user-commands-system"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="ignition-gazebo-scene-broadcaster-system"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="ignition-gazebo-sensors-system"
+            name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="ignition-gazebo-contact-system"
+            name="ignition::gazebo::systems::Contact"/>
+    <plugin filename="ignition-gazebo-imu-system"
+            name="ignition::gazebo::systems::Imu"/>
+
+    <light type="directional" name="soleil">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="sol">
+      <static>true</static>
+      <link name="lien">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Quatre murs de 6 m de côté, 1 m de haut, 10 cm d'épaisseur. Le centre de la salle
+         est à l'origine, les murs à ±3 m. -->
+    <model name="mur_nord">
+      <static>true</static>
+      <pose>0 3 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>6.2 0.1 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.2 0.1 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_sud">
+      <static>true</static>
+      <pose>0 -3 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>6.2 0.1 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.2 0.1 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_est">
+      <static>true</static>
+      <pose>3 0 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.1 6.2 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 6.2 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_ouest">
+      <static>true</static>
+      <pose>-3 0 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.1 6.2 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 6.2 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Obstacle intérieur : vu de deux côtés différents, il oblige la carte à être juste
+         autrement qu'en collant des murs au bord du champ de vision. -->
+    <model name="obstacle">
+      <static>true</static>
+      <pose>1.2 0.8 0.25 0 0 0.6</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.4 0.4 0.5</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.4 0.4 0.5</size></box></geometry>
+          <material><ambient>0.6 0.1 0.1 1</ambient><diffuse>0.6 0.1 0.1 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <gui fullscreen="false">
+      <plugin filename="GzScene3D" name="3D View">
+        <engine>ogre2</engine>
+        <camera>
+          <pose>4 -4 3.5 0 0.5 0.8</pose>
+        </camera>
+      </plugin>
+    </gui>
+  </world>
+</sdf>

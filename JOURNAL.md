@@ -229,3 +229,36 @@ Reste      : (a) le mode `robot` est écrit mais jamais exécuté — il n'y a p
              moteurs et des servos en mode hil — elle dépend du matériel et reste à faire.
 Ensuite    : étape 3 — SLAM Toolbox + Nav2 sur un monde enrichi d'une pièce, retour au départ
              à moins de 20 cm.
+
+## 2026-12-30 19:50 — étape 3 : SLAM et Nav2 dans une pièce fermée, retour au départ mesuré
+
+Fait       : monde `piece.sdf` (salle 6 × 6 m, quatre murs, un obstacle intérieur) ;
+             `navigation.launch.py` — simulation dans la pièce, SLAM Toolbox, Nav2 dont tous les
+             nœuds publient sur `/cmd_vel/nav` et jamais sur `/cmd_vel_safe` ; `clawbot nav` qui
+             mesure l'aller, le retour et enregistre la carte.
+Preuve     : aller 0,9029 m pour une cible de 1,00 m ; **retour au départ à 0,0924 m** (critère
+             0,20 m) ; carte `rapports/clawbot_piece.pgm` (14 176 octets, 0,05 m/cellule).
+             Le réflexe a vu 326 consignes de source « nav2 » et 4 « aucune » : Nav2 est bien
+             passé par la chaîne de sûreté. `clawbot test` = 722 tests, 0 échec.
+Commit     : à venir.
+Reste      : (a) la carte n'est pas relue par un consommateur (aucune localisation sur carte
+             enregistrée : SLAM en mode mapping, pas en localization) ; (b) tolérance de goal
+             ramenée à 0,10 m : c'est elle qui explique les 10 cm manquants à l'aller, pas une
+             erreur de mesure ; (c) le monde `vide.sdf` reste le défaut de `clawbot sim`.
+Ensuite    : étape 4 — caméra profondeur et RTAB-Map.
+
+### Trois chaînons manquants trouvés en chemin (tous corrigés)
+
+1. **`odom -> base_link` n'était publié par personne.** Gazebo publie `/odom`,
+   `robot_state_publisher` publie `base_link -> laser_link`, et l'arbre TF était coupé en
+   deux. Les scénarios de déplacement ne s'en apercevaient pas (ils lisent `/odom`) ; Nav2 et
+   SLAM refusent de travailler sans, et le refus ressemble à une erreur de navigation.
+   Nœud `tf_odom`, qui ne fait que cela.
+2. **Le scan arrivait avec un cadre scopé** (`clawbot/laser_link/lidar`) que l'arbre TF ne
+   connaît pas. Le réflexe s'en moque, SLAM jetait chaque scan — « discarding message because
+   the queue is full » — sans carte et sans erreur visible. Le pont rend maintenant
+   `/scan_brut` et `scan_cadre` publie `/scan` avec le cadre de l'URDF.
+3. **Le robot était posé dans le monde « vide » en dur** : `poser_robot.sh` recevait `vide`
+   alors que le monde chargé était `piece`, le service `/world/piece/create` n'était jamais
+   appelé et `/odom` restait muet, sans message d'erreur. Le nom du monde est maintenant
+   déduit du fichier demandé.

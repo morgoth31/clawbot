@@ -8,7 +8,12 @@
 set -eo pipefail
 
 MODELES=${1:?chemin des modèles}
-MONDE=${2:-vide}
+# Le monde arrive ici sous la forme d'un fichier (`piece.sdf`) : le service Gazebo, lui,
+# s'appelle /world/<monde>/create, sans extension. Passer « vide » en dur faisait poser le
+# robot dans un monde absent dès qu'on changeait de monde — sans erreur, et sans /odom.
+MONDE=${2:-vide.sdf}
+MONDE=$(basename "$MONDE")
+MONDE=${MONDE%.sdf}
 NOM=${3:-clawbot}
 FICHIER="$MODELES/$NOM/model.sdf"
 

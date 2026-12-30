@@ -45,7 +45,9 @@ def _lire(chemin: str, repli: str) -> str:
 
 def generate_launch_description() -> LaunchDescription:
     partage_sim = get_package_share_directory("clawbot_sim")
-    monde = os.path.join(partage_sim, "worlds", "vide.sdf")
+    # Monde par défaut : vide. `monde:=piece.sdf` charge la salle fermée de l'étape 3,
+    # indispensable dès qu'on cartographie (un seul mur ne fait pas une carte).
+    monde = LaunchConfiguration("monde")
     modeles = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                            "clawbot_sim", "models")
     if not os.path.isdir(modeles):
@@ -54,6 +56,8 @@ def generate_launch_description() -> LaunchDescription:
                         "clawbot_sim", "config", "pont.yaml")
     if not os.path.exists(pont):
         pont = os.path.join(RACINE_DEPOT, "clawbot_sim", "config", "pont.yaml")
+    # Le monde est un argument : on joint le dossier d'installation et le nom demandé.
+    chemin_monde = [os.path.join(partage_sim, "worlds") + os.sep, LaunchConfiguration("monde")]
     parametres_s1 = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                                  "clawbot_safety", "config", "arbitrator.yaml")
     if not os.path.exists(parametres_s1):
@@ -114,6 +118,8 @@ def generate_launch_description() -> LaunchDescription:
         # `robot` : aucun backend simulé, horloge réelle, pilotes réels côté robot.
         DeclareLaunchArgument("backend", default_value="sim",
                               description="sim | hil | robot"),
+        DeclareLaunchArgument("monde", default_value="vide.sdf",
+                              description="fichier de monde dans clawbot_sim/worlds"),
 
         LogInfo(msg=["clawbot ", LaunchConfiguration("backend"),
                      " : S1 + réflexe + exécutif ; backend ",
@@ -122,13 +128,13 @@ def generate_launch_description() -> LaunchDescription:
                          "Gazebo (sim), ", "factice (hil / robot) ")]),
 
         ExecuteProcess(
-            cmd=["ign", "gazebo", "-r", "-v", "2", monde],
+            cmd=["ign", "gazebo", "-r", "-v", "2", chemin_monde],
             additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
             condition=IfCondition(gazebo_gui),
         ),
         ExecuteProcess(
-            cmd=["ign", "gazebo", "-s", "-r", "-v", "2", monde],
+            cmd=["ign", "gazebo", "-s", "-r", "-v", "2", chemin_monde],
             additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
             condition=IfCondition(gazebo_serveur),
@@ -201,6 +207,29 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{"pilote": ParameterValue(reflexe_actif, value_type=bool)}],
         ),
 
+        # Le scan de Gazebo arrive avec un cadre scopé : on le recadre une fois, ici.
+        Node(
+            package="clawbot_sim",
+            executable="scan_cadre",
+            name="scan_cadre",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time}],
+            condition=IfCondition(backend_sim),
+        ),
+
+        # L'arbre TF : Gazebo publie /odom, robot_state_publisher publie base_link -> les
+        # articulations, et personne ne reliait odom à base_link. Nav2 et SLAM refusent de
+        # travailler sans ; le scénario de déplacement, lui, ne s'en apercevait pas.
+        # En hil, `materiel_factice` publie déjà cette transformation.
+        Node(
+            package="clawbot_sim",
+            executable="tf_odom",
+            name="tf_odom",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time}],
+            condition=IfCondition(backend_sim),
+        ),
+
         # Backend factice : en hil, il tient la place de Gazebo — horloge, odométrie,
         # scan, IMU — et n'ouvre aucun chemin vers un moteur ou un servo.
         Node(
@@ -227,7 +256,8 @@ def generate_launch_description() -> LaunchDescription:
         TimerAction(period=4.0, actions=[
             ExecuteProcess(
                 cmd=["bash", os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
-                                          "poser_robot.sh"), modeles, "vide", "clawbot"],
+                                          "poser_robot.sh"), modeles,
+                     LaunchConfiguration("monde"), "clawbot"],
                 output="screen",
             ),
         ]),

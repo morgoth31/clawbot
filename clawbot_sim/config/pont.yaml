@@ -10,9 +10,11 @@
   gz_type_name: "ignition.msgs.Clock"
   direction: GZ_TO_ROS
 
-# LiDAR : Gazebo publie /lidar (gpu_lidar 360°, 10 Hz). Côté ROS, c'est /scan, le nom que
-# S1 et Nav2 attendent déjà.
-- ros_topic_name: "/scan"
+# LiDAR : Gazebo publie /lidar (gpu_lidar 360°, 10 Hz). Le pont rend /scan_brut, et non
+# /scan : le scan de Gazebo porte un cadre *scopé* (`clawbot/laser_link/lidar`) que l'arbre
+# TF ne connaît pas. Le réflexe l'ignore, SLAM Toolbox jette le scan, Nav2 refuse le goal.
+# `scan_cadre` réécrit le cadre et publie /scan — un seul endroit fait cette traduction.
+- ros_topic_name: "/scan_brut"
   gz_topic_name: "/lidar"
   ros_type_name: "sensor_msgs/msg/LaserScan"
   gz_type_name: "ignition.msgs.LaserScan"
