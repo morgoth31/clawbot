@@ -138,3 +138,21 @@ Reste      : (a) un zéro de la manette n'est pas un ordre : Nav2 reprend la mai
              Conséquence pratique : le réflexe refuse alors la rotation, ce qui est le
              comportement sûr, mais l'écart entre les deux lancements reste à élucider.
 Ensuite    : tâche 1.4 — validité des mesures (scan périmé, portées aberrantes, angles morts).
+
+## 2026-12-30 14:40 — étape 1, tâche 1.4 : l'inconnu n'autorise que le sûr
+
+Fait       : `validite.hpp` — IMU (fraîche et finie), inclinaison max 12°, tension < 10,5 V
+             pendant 2 s, servo illisible. Une seule échelle : l'inconnu plafonne l'allure à
+             0,10 m/s ; seule une inclinaison mesurée au-delà de 12° arrête. Le nœud lit
+             /imu/data_raw, /voltage et /arm/servo_angles ; le plafond s'applique à la sortie et
+             non au jugement, la rotation tombe avec l'arrêt, les alertes sortent en bits.
+Preuve     : 25 cas de banc (100 au total sur le paquet, 0 échec) ; `clawbot test` = 451 tests,
+             0 échec. Simulation, consigne 0,30 m/s : à 12,4 V → 0,300 m/s mesurés, plafond 0,3,
+             alertes 0 ; à 10,0 V → 0,100 m/s mesurés, plafond 0,1, alertes 16 (tension basse).
+Commit     : 6d9e3f2 sur main, poussé.
+Reste      : (a) l'IMU et le servo ne sont prouvés qu'indirectement — « alertes 0 » à 12,4 V
+             montre qu'ils étaient frais et lisibles, mais aucun essai ne les rend muets en
+             simulation ; (b) une inclinaison réelle n'est pas injectable dans ce monde plat :
+             la règle des 12° est prouvée au banc seulement ; (c) le défaut 7 du §4 (carte
+             moteur qui garde la vitesse si le pilote plante) reste non vérifiable ici.
+Ensuite    : tâche 1.5 — arrêts sans rampe et latence mesure t_scan → t_cmd.
