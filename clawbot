@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# clawbot — la seule commande du projet (spécification §9).
+#
+#   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
+#   clawbot test [paquet]           compilation et tests dans la sandbox, sans réseau
+#   clawbot rviz sim|robot          RViz seul
+#   clawbot hil | robot | deploy    pas encore implémenté (étapes 2 et suivantes)
+#
+# Aucun nœud n'est lancé sur le poste : tout tourne dans un conteneur jetable, pour que
+# « ça marche chez moi » et « ça marche sur le robot » veuillent dire la même chose.
+set -eo pipefail
+
+RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
+IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+
+usage() {
+    sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+verifier_image() {
+    if ! docker image inspect "$1" >/dev/null 2>&1; then
+        cat >&2 <<EOF
+image absente : $1
+la construire depuis le dépôt d'environnement (clawbot-tools) :
+    docker build -t $1 -f lab/docker/Dockerfile.$2 .
+EOF
+        return 1
+    fi
+}
+
+# --- test : sandbox sans réseau, sans matériel, supprimée après usage -------------------
+commande_test() {
+    local paquet="${1:-}"
+    verifier_image "$IMAGE_TEST" ci || return 1
+    local portee=()
+    if [ -n "$paquet" ]; then
+        portee=(--packages-select "$paquet")
+    fi
+    docker run --rm --network none -e ROS_DOMAIN_ID=99 \
+        -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_TEST" -lc "
+            source /opt/ros/humble/setup.bash || exit 1
+            # Compilation dans des répertoires internes au conteneur : un build/ laissé
+            # par une exécution précédente ne doit pas décider du résultat.
+            colcon build --build-base /tmp/b --install-base /tmp/i ${portee[*]} || exit 1
+            source /tmp/i/setup.bash
+            colcon test --build-base /tmp/b --install-base /tmp/i ${portee[*]} --return-code-on-test-failure || exit 1
+            colcon test-result --test-result-base /tmp/b --verbose | tail -5
+        "
+}
+
+# --- sim : Gazebo et les nœuds, sur la station -----------------------------------------
+commande_sim() {
+    local rviz=false gui=false
+    for option in "$@"; do
+        case "$option" in
+            --rviz) rviz=true ;;
+            --gui) gui=true ;;
+            *) echo "option inconnue : $option" >&2; return 2 ;;
+        esac
+    done
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+
+    # Affichage : on ne monte le socket X que s'il existe. Sans écran, tout tourne sans
+    # interface — c'est ce que fait la CI et ce qui permet de vérifier que ça démarre.
+    local args=(--rm --network host -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -w /ws)
+    if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
+        args+=(-e "DISPLAY=$DISPLAY" -v /tmp/.X11-unix:/tmp/.X11-unix:rw)
+    fi
+    [ -d /dev/dri ] && args+=(--device /dev/dri)
+
+    local lancer="source /opt/ros/humble/setup.bash && colcon build --packages-select clawbot_sim >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz"
+    echo "clawbot sim — domaine 30, image $IMAGE_SIM"
+    echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
+    docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"
+}
+
+# --- rviz seul -------------------------------------------------------------------------
+commande_rviz() {
+    local mode="${1:-sim}"
+    case "$mode" in
+        sim)   verifier_image "$IMAGE_SIM" lab-desktop || return 1
+               docker run --rm --network host -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1 \
+                   -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
+                   -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
+                   'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;
+        robot) docker run --rm --network host -e ROS_DOMAIN_ID=28 -e ROS_LOCALHOST_ONLY=1 \
+                   -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
+                   -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
+                   'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;
+        *) echo "usage : clawbot rviz sim|robot" >&2; return 2 ;;
+    esac
+}
+
+case "${1:-}" in
+    sim)    shift; commande_sim "$@" ;;
+    test)   shift; commande_test "${1:-}" ;;
+    rviz)   shift; commande_rviz "${1:-sim}" ;;
+    hil)    echo "clawbot hil : étape 2. Le mode HIL demande le superviseur et le calcul de"
+            echo "la position mesurée du bras ; rien n'est encore branché. Utiliser sim." ; exit 3 ;;
+    robot)  echo "clawbot robot : étape 2. Le déploiement sur le Jetson se fera par 'clawbot deploy'." ; exit 3 ;;
+    deploy) echo "clawbot deploy : étape 2. Aujourd'hui, le robot tourne sur la version publiée du 23/11." ; exit 3 ;;
+    ""|-h|--help) usage ;;
+    *)      echo "commande inconnue : $1" >&2; usage; exit 2 ;;
+esac

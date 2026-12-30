@@ -1,0 +1,81 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded: ~
+    Tree Height: 460
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grille
+      Enabled: true
+      Reference Frame: <Fixed Frame>
+      Cell Size: 1
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/TF
+      Name: Repères
+      Enabled: true
+      Show Names: true
+      Marker Scale: 0.4
+    - Class: rviz_default_plugins/RobotModel
+      Name: Robot
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz_default_plugins/LaserScan
+      Name: LiDAR
+      Enabled: true
+      Topic:
+        Value: /scan
+        Depth: 5
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (m): 0.03
+      Color Transformer: FlatColor
+      Color: 0; 200; 255
+      Decay Time: 2
+    - Class: rviz_default_plugins/Map
+      Name: Carte 2D
+      Enabled: true
+      Topic:
+        Value: /map
+        Durability Policy: Transient Local
+      Alpha: 0.7
+      Color Scheme: map
+    - Class: rviz_default_plugins/Path
+      Name: Trajectoire
+      Enabled: true
+      Topic:
+        Value: /plan
+        Depth: 5
+      Color: 255; 170; 0
+      Buffer Length: 1000
+  Enabled: true
+  Global Options:
+    Fixed Frame: map
+    Frame Rate: 20
+    Background Color: 40; 44; 52
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 5
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.2
+      Pitch: 0.9
+      Yaw: 0.7
+Window Geometry:
+  Height: 900
+  Width: 1400

@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<!-- Monde vide : sol, lumière, caméra fixe. Base des étapes suivantes (appartement à
+     explorer en étape 3, table et objets à saisir en étape 5). -->
+<sdf version="1.9">
+  <world name="vide">
+    <physics name="defaut" type="ode">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.81</gravity>
+
+    <light type="directional" name="soleil">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="sol">
+      <static>true</static>
+      <link name="lien">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <gui fullscreen="false">
+      <plugin filename="GzScene3D" name="3D View">
+        <engine>ogre2</engine>
+        <camera>
+          <pose>3 -3 2.5 0 0.4 0.8</pose>
+        </camera>
+      </plugin>
+    </gui>
+  </world>
+</sdf>

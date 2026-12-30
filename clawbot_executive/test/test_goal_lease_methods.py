@@ -11,7 +11,7 @@ import threading
 from types import SimpleNamespace
 import pytest
 
-root=Path(os.environ['CLAWBOT_L10_TREE'])/'clawbot_executive/clawbot_executive'
+root=Path(os.environ.get('CLAWBOT_L10_TREE') or Path(__file__).resolve().parents[2])/'clawbot_executive/clawbot_executive'
 spec=importlib.util.spec_from_file_location('d004_goal_lease',root/'goal_lease.py');lease=importlib.util.module_from_spec(spec);sys.modules[spec.name]=lease;spec.loader.exec_module(lease)
 cls=next(n for n in ast.parse((root/'serveur.py').read_text()).body if isinstance(n,ast.ClassDef) and n.name=='ServeurSkills')
 names={'_rendre_bail','reconcilier','_refuser'}
