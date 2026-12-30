@@ -17,6 +17,7 @@
 
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "s1_reflexes/commands.hpp"
 #include "s1_reflexes/distance.hpp"
 #include "s1_reflexes/translation.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
@@ -48,11 +49,18 @@ class ReflexeTranslation : public rclcpp::Node {
     sub_scan_ = create_subscription<sensor_msgs::msg::LaserScan>(
         "/scan", rclcpp::SensorDataQoS(),
         [this](sensor_msgs::msg::LaserScan::SharedPtr m) { sur_scan(*m); });
-    sub_consigne_ = create_subscription<geometry_msgs::msg::Twist>(
-        "/cmd_vel/skill", 10, [this](geometry_msgs::msg::Twist::SharedPtr m) {
-          consigne_ = *m;
-          consigne_recue_ = std::chrono::steady_clock::now();
-        });
+    // Quatre sources, dans l'ordre de priorité du §4 : manette, Hermes, Nav2, skills.
+    // Chacune est mémorisée avec son instant de réception ; le choix et l'expiration se
+    // font dans `choisir_consigne`, testé à part.
+    const std::array<std::string, kNbSources> sujets = {
+        "/cmd_vel/teleop", "/cmd_vel/hermes", "/cmd_vel/nav", "/cmd_vel/skill"};
+    for (std::size_t i = 0; i < kNbSources; ++i) {
+      subs_[i] = create_subscription<geometry_msgs::msg::Twist>(
+          sujets[i], 10, [this, i](geometry_msgs::msg::Twist::SharedPtr m) {
+            consignes_[i] = *m;
+            recues_[i] = std::chrono::steady_clock::now();
+          });
+    }
     timer_ = create_wall_timer(std::chrono::milliseconds(50), [this] { tick(); });
     RCLCPP_INFO(get_logger(),
                 "réflexe de translation %s : marge %.2f m, réaction %.2f s, gabarit %.3f x %.3f m",
@@ -72,13 +80,14 @@ class ReflexeTranslation : public rclcpp::Node {
     scan_recu_ = std::chrono::steady_clock::now();
   }
 
+  static constexpr std::size_t kNbSources = 4;
+
   double age_s(std::chrono::steady_clock::time_point quand) const {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - quand).count();
   }
 
   void tick() {
     const double age_scan = age_s(scan_recu_);
-    const double age_consigne = age_s(consigne_recue_);
 
     Clearances c;
     c.scan_fresh = age_scan <= fraicheur_s_ && balayage_.has_value();
@@ -93,11 +102,19 @@ class ReflexeTranslation : public rclcpp::Node {
       c.right_m = degagement_depuis_bord(droite, gabarit_largeur_);
     }
 
-    // Pas de consigne fraîche : le réflexe ne demande rien (stationnaire), même si un
-    // obstacle est là. Le silence n'est pas un ordre de mouvement.
-    const double vx = age_consigne <= delai_consigne_s_ ? consigne_.linear.x : 0.0;
-    const double vy = age_consigne <= delai_consigne_s_ ? consigne_.linear.y : 0.0;
-    const double wz = age_consigne <= delai_consigne_s_ ? consigne_.angular.z : 0.0;
+    // Quelle consigne commande ? La plus prioritaire encore fraîche, ou aucune. Pas de
+    // consigne fraîche : le réflexe ne demande rien (stationnaire), même si un obstacle est
+    // là. Le silence n'est pas un ordre de mouvement.
+    std::array<Consigne, kNbSources> sources{};
+    for (std::size_t i = 0; i < kNbSources; ++i) {
+      sources[i] = Consigne{consignes_[i].linear.x, consignes_[i].linear.y,
+                            consignes_[i].angular.z, age_s(recues_[i])};
+    }
+    const auto choix = choisir_consigne(sources, delai_consigne_s_);
+    const double vx = choix ? choix->vx : 0.0;
+    const double vy = choix ? choix->vy : 0.0;
+    const double wz = choix ? choix->wz : 0.0;
+    const double age_consigne = choix ? sources[static_cast<std::size_t>(choix->source)].age_s : -1.0;
 
     // Translation combinée : on mesure le couloir dans la direction réellement demandée,
     // avec le retrait du gabarit projeté sur ce cap. Sans cette mesure, la décision reste
@@ -149,7 +166,8 @@ class ReflexeTranslation : public rclcpp::Node {
     json += "\"left_m\":" + nombre(c.left_m) + ",\"right_m\":" + nombre(c.right_m) + ",";
     json += "\"corridor_m\":" + nombre(corridor_mesure_) + ",";
     json += "\"age_scan_s\":" + nombre(age_scan) + ",";
-    json += "\"age_consigne_s\":" + nombre(age_consigne) + "}";
+    json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
+    json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\"}";
     std_msgs::msg::String msg;
     msg.data = json;
     pub_->publish(msg);
@@ -186,6 +204,16 @@ class ReflexeTranslation : public rclcpp::Node {
     return "inconnu";
   }
 
+  static const char* nom(Source s) {
+    switch (s) {
+      case Source::manette: return "manette";
+      case Source::hermes: return "hermes";
+      case Source::nav2: return "nav2";
+      case Source::skill: return "skill";
+    }
+    return "inconnue";
+  }
+
   static std::string nombre(const std::optional<double>& v) {
     return v ? nombre(*v) : std::string("null");
   }
@@ -208,8 +236,10 @@ class ReflexeTranslation : public rclcpp::Node {
 
   std::optional<Balayage> balayage_;
   std::chrono::steady_clock::time_point scan_recu_{};
-  geometry_msgs::msg::Twist consigne_{};
-  std::chrono::steady_clock::time_point consigne_recue_{};
+  // Pas d'initialisation par accolades : le constructeur de Twist est explicite, et les
+  // éléments sont de toute façon construits à zéro par leur constructeur par défaut.
+  std::array<geometry_msgs::msg::Twist, kNbSources> consignes_;
+  std::array<std::chrono::steady_clock::time_point, kNbSources> recues_{};
 
   bool pilote_{false};
   std::optional<double> corridor_mesure_{};
@@ -220,7 +250,7 @@ class ReflexeTranslation : public rclcpp::Node {
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pub_cmd_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_;
-  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr sub_consigne_;
+  std::array<rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr, kNbSources> subs_{};
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

@@ -50,6 +50,10 @@ if(BUILD_TESTING)
   add_executable(test_rotation test/test_rotation.cpp)
   target_link_libraries(test_rotation ${PROJECT_NAME})
   add_test(NAME rotation COMMAND test_rotation)
+
+  add_executable(test_commands test/test_commands.cpp)
+  target_link_libraries(test_commands ${PROJECT_NAME})
+  add_test(NAME commands COMMAND test_commands)
 endif()
 
 ament_package()
