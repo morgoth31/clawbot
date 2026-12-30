@@ -85,3 +85,17 @@ Reste      : le réflexe ne pilote que la translation : en mode actif il annule 
              sur le robot. Le déficit de 6,5 % sur l'avance n'est pas expliqué (piste : la
              boucle du skill, qui s'arrête sur sa propre mesure).
 Ensuite    : étape 1, tâche 1.1 du plan — couvrir le couloir diagonal déjà codé, puis rotation.
+
+## 2026-12-30 12:45 — étape 1, tâche 1.1 : le couloir diagonal est enfin couvert
+
+Fait       : `s1_reflexes/test/test_corridor.cpp` — 9 cas sur `degagement_directionnel` et sur
+             la branche `corridor_m` de `evaluate_translation`, c'est-à-dire la règle qui
+             décidait déjà d'un arrêt sans qu'aucun test ne la tienne.
+Preuve     : `test_corridor` = 9 passed, 0 failed ; `clawbot test s1_reflexes` = 3 tests CTest,
+             0 échec (24 translation + 9 distance + 9 corridor) ; `clawbot test` = 448 tests,
+             0 échec, rc=0.
+Commit     : da1d657 sur main (github.com/morgoth31/clawbot), poussé et vérifié par ls-remote.
+Reste      : le banc teste la géométrie, pas le nœud : la valeur de `corridor_m` que le nœud
+             calcule depuis `/cmd_vel/skill` n'est couverte par aucune mesure de bout en bout.
+Ensuite    : tâche 1.2 — rotation : le réflexe n'écrit jamais `angular.z`, donc en mode actif
+             il annule toute rotation (mesuré : NO_PROGRESS, 0,0 rad).
