@@ -221,6 +221,21 @@ dans la géométrie, pour que l'axe du joint reste (0 1 0).
     </joint>
 
     <!-- ── systèmes ───────────────────────────────────────────────────────────── -->
+    <!-- Backend cinématique (VelocityControl) plutôt que dynamique (MecanumDrive).
+
+         Mesuré : avec MecanumDrive et des roues cylindriques à friction isotrope
+         (mu = mu2 = 1,0), une consigne latérale de 0,20 m/s donne 0,000 m de déplacement
+         en y — les galets mécanum n'existent pas dans la géométrie, donc les quatre roues
+         ripent au lieu de glisser. Le même modèle perdait aussi 6 % sur une marche avant
+         (frottement converti en glissement).
+
+         VelocityControl impose la vitesse du corps : translation avant, arrière, latérale
+         et rotation fonctionnent toutes, sans glissement. Ce que ce backend NE simule PAS :
+         la dynamique des roues, l'inertie réelle et le patinage. Il suffit pour la logique
+         des réflexes ; il ne qualifie pas la dynamique du robot.
+
+         MecanumDrive reste décrit ci-dessous pour le jour où les roues auront leurs galets. -->
+    <!--
     <plugin filename="ignition-gazebo-mecanum-drive-system"
             name="ignition::gazebo::systems::MecanumDrive">
       <front_left_joint>front_left_joint</front_left_joint>
@@ -231,6 +246,13 @@ dans la géométrie, pour que l'axe du joint reste (0 1 0).
       <wheelbase>0.225</wheelbase>
       <wheel_radius>0.040</wheel_radius>
       <topic>cmd_vel</topic>
+    </plugin>
+    -->
+    <plugin filename="ignition-gazebo-velocity-control-system"
+            name="ignition::gazebo::systems::VelocityControl">
+      <link_name>base_link</link_name>
+      <initial_linear>0 0 0</initial_linear>
+      <initial_angular>0 0 0</initial_angular>
     </plugin>
 
     <!-- Odometrie : le plugin mecanum annonce un topic sans jamais rien y publier (verifie :

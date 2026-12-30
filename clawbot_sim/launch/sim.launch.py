@@ -27,7 +27,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, TimerAction
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import IfElseSubstitution, LaunchConfiguration
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
@@ -127,8 +127,14 @@ def generate_launch_description() -> LaunchDescription:
             # Remplacement démontré, pas suppression : S1 reste vivant, continue d'évaluer
             # ses protections et de publier /safety/state ; seule sa sortie de vitesse est
             # déviée pour que le réflexe pilote. On peut ainsi comparer les deux.
-            remappings=[("/cmd_vel_safe", "/s1/legacy/cmd_vel_safe")]
-            if LaunchConfiguration("reflexe_actif") else [],
+            # ⚠️ Un `if LaunchConfiguration(...)` en Python teste l'objet, pas sa valeur :
+            # la condition est donc toujours vraie et S1 était remappé même en mode
+            # observation — la base ne bougeait plus, sans erreur visible. IfElseSubstitution
+            # est évalué au lancement, avec la valeur réelle de l'argument.
+            remappings=[("/cmd_vel_safe",
+                         IfElseSubstitution(reflexe_actif,
+                                            "/s1/legacy/cmd_vel_safe",
+                                            "/cmd_vel_safe"))],
         ),
 
         # S2 : le serveur d'actions.

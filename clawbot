@@ -61,6 +61,21 @@ commande_test() {
 }
 
 # --- sim : Gazebo et les nœuds, sur la station -----------------------------------------
+# Deux simulations Gazebo sur le même hôte partagent le réseau et les ports de transport :
+# la seconde démarre, mais son modèle et son pont ne se voient pas toujours, et /odom reste
+# muet sans la moindre erreur. Constaté ici. On attend donc que la précédente soit sortie.
+attendre_libre() {
+    local image=$1 i=0
+    while docker ps --format '{{.Image}}' | grep -qx "$image"; do
+        i=$((i+1))
+        if [ $i -ge 30 ]; then
+            echo "une simulation tourne encore ($image) : laisser finir, ou docker stop" >&2
+            return 1
+        fi
+        sleep 2
+    done
+}
+
 commande_sim() {
     local rviz=false gui=false
     for option in "$@"; do
@@ -71,6 +86,7 @@ commande_sim() {
         esac
     done
     verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
 
     # Affichage : on ne monte le socket X que s'il existe. Sans écran, tout tourne sans
     # interface — c'est ce que fait la CI et ce qui permet de vérifier que ça démarre.
@@ -115,6 +131,7 @@ commande_sil() {
     if [ -z "$dx" ] && [ -z "$dy" ] && [ -z "$dyaw" ]; then dx=0.30; fi
     dx=${dx:-0.0}; dy=${dy:-0.0}; dyaw=${dyaw:-0.0}
     verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
 
     # Le jeton est un geste opérateur : on ne le fabrique pas ici, on refuse de continuer
     # s'il manque — sans jeton, S1 refuse l'armement et le scénario ne prouve rien.
@@ -129,7 +146,11 @@ commande_sil() {
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
 
-    docker run "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" --entrypoint bash "$IMAGE_SIM" -lc "
+    # Nom fixe et arrêt garanti : interrompre le client (Ctrl-C, timeout) laissait sinon un
+    # conteneur vivant qui monopolisait le domaine et faisait échouer l'essai suivant.
+    local nom="clawbot-sil-$$"
+    trap 'docker stop '"$nom"' >/dev/null 2>&1 || true' EXIT
+    docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
         colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
@@ -138,20 +159,20 @@ commande_sil() {
         # Attendre que /odom PUBLIE, pas seulement qu'il existe : le pont crée ses éditeurs
         # avant que Gazebo ne simule, donc un topic présent peut rester muet. Un délai fixe
         # donnait un échec sur deux ; on attend la première mesure, avec une limite dure.
-        i=0
-        until timeout 6 ros2 topic echo /odom --once --field header.frame_id >/dev/null 2>&1; do
-            i=$((i+1))
-            if [ $i -ge 12 ]; then
-                echo 'aucune odometrie sur /odom apres 72 s : la base ne publie pas' >&2
-                if ! ign model --list 2>/dev/null | grep -q clawbot; then
-                    echo 'le robot n est pas dans le monde : pose echouee' >&2
-                fi
-                grep -iE 'poser_robot|echec|error' /tmp/sim.log | head -5 >&2
-                exit 1
+        # Attente de la premiere mesure par une sonde rclpy, jamais par la CLI ros2.
+        # Le demon de la CLI ecoute la boucle locale ; avec --network host, un demon lance
+        # par un autre conteneur repond a la place du notre et « ros2 topic echo » se tait
+        # alors que le graphe est sain -- constate ici : apres « ros2 daemon stop », la meme
+        # commande rend une mesure immediate. Une garde qui depend d'un demon partage n'est
+        # pas une garde.
+        if ! timeout 90 python3 /ws/clawbot_sim/scripts/attente_odom.py 90 /odom; then
+            echo 'la base ne publie pas : diagnostic' >&2
+            if ! ign model --list 2>/dev/null | grep -q clawbot; then
+                echo 'le robot n est pas dans le monde : pose echouee' >&2
             fi
-            sleep 2
-        done
-        echo 'base prete : /odom publie' 
+            grep -iE 'poser_robot|echec|error' /tmp/sim.log | head -5 >&2
+            exit 1
+        fi
         timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --dy $dy --dyaw $dyaw --tolerance $tolerance
         code=\$?
         echo '--- journal de la simulation (dernières lignes) ---'

@@ -41,8 +41,10 @@
 
 # Consigne : c'est /cmd_vel_safe, la sortie de S1, qui pilote la base. Rien d'autre ne
 # doit atteindre les roues, ni en simulation ni sur le robot.
+# Le backend cinématique (VelocityControl) écoute /model/<modèle>/cmd_vel, pas un topic
+# global : c'est son interface, pas un choix de style.
 - ros_topic_name: "/cmd_vel_safe"
-  gz_topic_name: "/cmd_vel"
+  gz_topic_name: "/model/clawbot/cmd_vel"
   ros_type_name: "geometry_msgs/msg/Twist"
   gz_type_name: "ignition.msgs.Twist"
   direction: ROS_TO_GZ
