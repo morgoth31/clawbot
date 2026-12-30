@@ -117,3 +117,24 @@ Reste      : le refus de rotation n'est prouvé qu'au niveau du banc : aucun ess
              0,2625 m — erreur d'arithmétique du plan, vérifiée par le test.
 Ensuite    : tâche 1.3 — priorités des consignes (manette > Hermes > Nav2 > skills) et
              expiration à 0,3 s.
+
+## 2026-12-30 13:55 — étape 1, tâche 1.3 : quatre sources, une consigne qui expire
+
+Fait       : `commands.hpp` — `Source {manette, hermes, nav2, skill}`, l'ordre de l'énumération
+             étant la priorité ; `choisir_consigne()` rend la première source fraîche et non
+             nulle, ou rien. Le nœud écoute les quatre topics, horodate chacun, et publie la
+             source retenue dans sa décision.
+Preuve     : 17 cas de banc supplémentaires (75 au total sur le paquet, 0 échec) ;
+             `clawbot test` = 450 tests, 0 échec. Simulation : nav2 seule → 0,100 m/s ;
+             manette 0,300 m/s par-dessus sans que nav2 se taise → bascule en 42 ms et vitesse
+             mesurée 0,300 m/s ; silence complet → source « aucune », base arrêtée en 380 ms
+             (300 ms d'expiration + marge de boucle).
+Commit     : c3a9fd5 sur main, poussé.
+Reste      : (a) un zéro de la manette n'est pas un ordre : Nav2 reprend la main quand les
+             sticks sont au neutre — règle du §4, fixée par un banc comme choix assumé ;
+             (b) anomalie non expliquée : dans un conteneur lancé à la main, `/scan` ne rend
+             que 18 à 20 rayons valides sur 360 (seul le mur avant est vu), alors que dans le
+             harnais `clawbot sil` le même monde donne un tour complet (arrière 5,33 m mesuré).
+             Conséquence pratique : le réflexe refuse alors la rotation, ce qui est le
+             comportement sûr, mais l'écart entre les deux lancements reste à élucider.
+Ensuite    : tâche 1.4 — validité des mesures (scan périmé, portées aberrantes, angles morts).
