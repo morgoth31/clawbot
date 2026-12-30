@@ -22,7 +22,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-        "laserscan_to_point_pulisher = laserscan_to_point_pulisher.laserscan_to_point_publish:main"
+            "laserscan_to_point_pulisher = "
+            "laserscan_to_point_pulisher.laserscan_to_point_publish:main"
         ],
     },
 )

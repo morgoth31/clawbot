@@ -36,12 +36,29 @@ class Scenario(Node):
         self.args = args
         self.trajectoire: list[tuple[float, float, float]] = []
         self.create_subscription(Odometry, "/odom", self._sur_odom, 20)
-        self.etat_s1 = ""
+        self.etat_s1 = ''
+        self.reflexe: list[dict] = []
         from std_msgs.msg import String as _String
         self.create_subscription(_String, "/safety/state", self._sur_etat, 10)
+        # Le réflexe publie sa décision en observation : on l'enregistre pour comparer ce
+        # qu'il décide avec ce que S1 fait réellement.
+        self.create_subscription(_String, "/s1/reflex/decision", self._sur_reflexe, 10)
         self.client_pbit = self.create_client(Trigger, "/safety/complete_pbit")
         self.client_arm = self.create_client(Trigger, "/safety/arm_autonomous")
         self.client_skill = ActionClient(self, ExecuteSkill, "/clawbot/execute_skill")
+
+    def _sur_reflexe(self, msg) -> None:
+        # On ne garde que les changements de statut : une trace lisible de la décision.
+        try:
+            d = json.loads(msg.data)
+        except ValueError:
+            return
+        if not self.reflexe or self.reflexe[-1].get("status") != d.get("status"):
+            self.reflexe.append({"t_regle": round(time.monotonic(), 2),
+                                 "status": d.get("status"),
+                                 "demande_vx": d.get("demande_vx"),
+                                 "front_m": d.get("front_m"),
+                                 "rear_m": d.get("rear_m")})
 
     def _sur_etat(self, msg) -> None:
         self.etat_s1 = msg.data
@@ -129,9 +146,14 @@ class Scenario(Node):
         res = fin.result().result
         arrivee = self._position()
 
-        net = math.hypot(arrivee[0] - depart[0], arrivee[1] - depart[1])
+        # Déplacement projeté sur l'axe demandé : une marche arrière est un déplacement
+        # négatif, pas une grandeur absolue. Comparer |déplacement| à un dx négatif donnait
+        # un écart de 193 % pour un mouvement parfaitement correct.
+        dx_mesure = arrivee[0] - depart[0]
+        dy_mesure = arrivee[1] - depart[1]
+        net = math.hypot(dx_mesure, dy_mesure)
         chemin = self._chemin()
-        ecart = net - self.args.dx
+        ecart = dx_mesure - self.args.dx
         resultat |= {
             "goal": {
                 "accepte": True,
@@ -143,12 +165,16 @@ class Scenario(Node):
             "odom_arrivee": {"x": round(arrivee[0], 4), "y": round(arrivee[1], 4)},
             "mesure": {
                 "net_m": round(net, 4),
+                "deplacement_x_m": round(dx_mesure, 4),
+                "deplacement_y_m": round(dy_mesure, 4),
                 "chemin_m": round(chemin, 4),
                 "ecart_m": round(ecart, 4),
                 "ecart_relatif_pct": (round(100.0 * ecart / self.args.dx, 2)
                                       if self.args.dx else None),
                 "echantillons_odom": len(self.trajectoire),
             },
+            # Ce que le réflexe a décidé, comparé à ce que S1 a fait.
+            "reflexe": self.reflexe,
             "verdict": "OK" if abs(ecart) <= self.args.tolerance else "ECART",
         }
         return resultat

@@ -1,4 +1,3 @@
-import math
 from typing import List, Literal
 
 from pydantic import BaseModel, Field
@@ -12,6 +11,7 @@ from pydantic import BaseModel, Field
 class SetVelocity(BaseModel):
     """
     Set the robot's velocity. Always call Stop() after a timed move.
+
     The X3 Plus uses Mecanum wheels — lateral (y) movement is fully supported.
 
     ⚠️ SAFETY LIMITS (hard-enforced by hardware service):
@@ -35,7 +35,8 @@ class SetVelocity(BaseModel):
     )
     angular_z: float = Field(
         ...,
-        description="Rotational velocity in rad/s. Positive = counter-clockwise. HARD LIMIT: ±0.25 rad/s.",
+        description="Rotational velocity in rad/s. Positive = counter-clockwise. "
+                    "HARD LIMIT: ±0.25 rad/s.",
         ge=-0.25,
         le=0.25,
     )
@@ -44,6 +45,7 @@ class SetVelocity(BaseModel):
 class Stop(BaseModel):
     """
     Stop the robot immediately by publishing zero velocity on /cmd_vel.
+
     Always call this after a timed movement to prevent the robot from
     continuing indefinitely.
     """
@@ -52,9 +54,7 @@ class Stop(BaseModel):
 
 
 class Speak(BaseModel):
-    """
-    Command the robot to speak a sentence via its text-to-speech system.
-    """
+    """Command the robot to speak a sentence via its text-to-speech system."""
 
     text: str = Field(..., description="The sentence the robot should say aloud.")
 
@@ -67,6 +67,7 @@ class Speak(BaseModel):
 class NavigateTo(BaseModel):
     """
     Autonomously navigate to a Cartesian coordinate using SLAM/Nav2.
+
     The robot plans a path and avoids obstacles. Blocks until the goal is
     reached or fails. Requires Nav2 and a map to be active.
     """
@@ -86,8 +87,9 @@ class NavigateTo(BaseModel):
 
 class CaptureCamera(BaseModel):
     """
-    Capture a JPEG frame from one of the robot's cameras and save it to the
-    workspace. Returns the saved file path and a base64-encoded image.
+    Capture a JPEG frame from one of the robot's cameras and save it to the workspace.
+
+    Returns the saved file path and a base64-encoded image.
     Use the image tool on the returned saved_path to visually analyse the frame.
 
     Cameras:
@@ -104,6 +106,7 @@ class CaptureCamera(BaseModel):
 class RecognizeFace(BaseModel):
     """
     Capture the front camera frame and return it for face recognition.
+
     After calling this tool, use the image tool on the saved_path to identify
     any faces in the scene.
     """
@@ -114,6 +117,7 @@ class RecognizeFace(BaseModel):
 class RecognizeObject(BaseModel):
     """
     Capture the front camera frame and return it for object detection.
+
     After calling this tool, use the image tool on the saved_path to detect
     and list all objects present in the scene.
     """
@@ -124,6 +128,7 @@ class RecognizeObject(BaseModel):
 class RecognizeQRCode(BaseModel):
     """
     Capture the front camera frame and return it for QR code decoding.
+
     After calling this tool, use the image tool on the saved_path to decode
     any QR codes visible in the frame.
     """
@@ -134,6 +139,7 @@ class RecognizeQRCode(BaseModel):
 class AnalyzeScene(BaseModel):
     """
     Capture the front camera and return the frame for full scene analysis.
+
     After calling this tool, use the image tool on the saved_path to describe
     the environment, objects, spatial layout, and anything noteworthy.
     """
@@ -149,6 +155,7 @@ class AnalyzeScene(BaseModel):
 class Listen(BaseModel):
     """
     Record audio from the microphone and return a speech-to-text transcript.
+
     (Not yet implemented — stub.)
     """
 
@@ -163,6 +170,7 @@ class Listen(BaseModel):
 class ControlServo(BaseModel):
     """
     Directly set a single servo to a target angle.
+
     Use this for precise individual joint control.
 
     Servo map:
@@ -191,6 +199,7 @@ class ControlServo(BaseModel):
 class ControlArm(BaseModel):
     """
     Send joint angles (degrees) to the 5-DOF robotic arm servos 1–5.
+
     Provide exactly 5 values ordered: [base, shoulder, elbow, wrist-tilt, wrist-rotate].
     Each value must be in the range 0–180°. Use ControlClaw separately for the claw.
 
@@ -212,6 +221,7 @@ class ControlArm(BaseModel):
 class ControlClaw(BaseModel):
     """
     Open or close the robot's end-effector claw (servo 6).
+
       - 'open'  → 0°   (fully open)
       - 'close' → 180° (fully closed / gripping)
     """
@@ -227,9 +237,7 @@ class ControlClaw(BaseModel):
 
 
 class Beep(BaseModel):
-    """
-    Sound the robot's buzzer for a fixed duration.
-    """
+    """Sound the robot's buzzer for a fixed duration."""
 
     delay_ms: int = Field(
         200,
@@ -240,9 +248,7 @@ class Beep(BaseModel):
 
 
 class SetLamps(BaseModel):
-    """
-    Set the colour of the robot's RGB LED lamps (all lamps at once).
-    """
+    """Set the colour of the robot's RGB LED lamps (all lamps at once)."""
 
     r: int = Field(0, description="Red channel intensity (0–255).", ge=0, le=255)
     g: int = Field(0, description="Green channel intensity (0–255).", ge=0, le=255)
@@ -251,8 +257,10 @@ class SetLamps(BaseModel):
 
 class GetBatteryVoltage(BaseModel):
     """
-    Read the current battery voltage. Returns voltage in volts and estimated
-    charge percentage based on the 3S LiPo curve (9.6 V–12.6 V).
+    Read the current battery voltage.
+
+    Returns voltage in volts and estimated charge percentage based on the
+    3S LiPo curve (9.6 V–12.6 V).
     """
 
     pass
@@ -261,6 +269,7 @@ class GetBatteryVoltage(BaseModel):
 class SetArmPose(BaseModel):
     """
     Move the robot arm to a named predefined pose by ID.
+
       1 → Anti-collision  (arm folded back, safe for navigation)
       2 → Dance           (arm extended level forward)
       3 → Line-tracking   (arm low, camera pointing forward/down)

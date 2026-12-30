@@ -46,3 +46,21 @@ Commit     : `main` ec1510c et suivants.
 Reste      : l'arrêt se fait par le critère du défaut 1 (un obstacle annule toute consigne, y compris
              reculer) — c'est justement ce que les réflexes en C++ doivent remplacer.
 Ensuite    : défaut 1 traité proprement, test rouge d'abord.
+
+## 2026-12-30 — étape 0 terminée, étape 1 ouverte
+
+Fait       : les quatre échecs hérités sont corrigés à la source (flake8 et copyright des paquets
+             laserscan/yahboom, docstrings de ros2_llm_bridge, uncrustify du pilote, schéma XML
+             embarqué pour xmllint hors ligne) ; l'image de simulation compile tout le dépôt
+             (ros2_control + gz_ros2_control installés) ; la base roule et s'arrête sous contrôle,
+             et le réflexe de translation C++ arrête puis autorise le recul.
+Preuve     : `clawbot sil --dx 0.30` → 0,282 m mesurés sur /odom pour 0,300 demandés (−6 %).
+             S1 seul, mur à 2 m : arrêt à 1,72 m puis marche arrière refusée (NO_PROGRESS, 0,0 m)
+             — défaut 1 reproduit. Réflexe actif : arrêt à 1,60 m (front 0,105 m depuis le
+             gabarit) puis recul exécuté, −0,280 m mesurés, décisions allowed→obstacle→allowed.
+Commit     : voir main sur github.com/morgoth31/clawbot.
+Reste      : `clawbot test` doit encore passer pep257 de ros2_llm_bridge ; aucun `mecanum_kin`
+             ni `VelocityControl` n'existe dans l'historique Git — le seul backend Gazebo archivé
+             est le xacro Yahboom pour Gazebo Classic (gazebo_ros_planar_move), inutilisable sous
+             Fortress ; le backend Fortress reste le plugin mécanum + OdometryPublisher.
+Ensuite    : rotation et translation combinée du réflexe, puis bascule de S1 vers le réflexe.

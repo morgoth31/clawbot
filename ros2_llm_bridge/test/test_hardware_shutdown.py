@@ -1,4 +1,5 @@
-"""Arrêt propre du service matériel (P02, REQ-OPS-011).
+"""
+Arrêt propre du service matériel (P02, REQ-OPS-011).
 
 `hardware_service.py` n'avait pas de `main()` : `uvicorn.run` était appelé au
 niveau module. Un point d'entrée explicite rend l'arrêt testable et symétrique

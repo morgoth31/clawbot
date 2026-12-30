@@ -84,27 +84,29 @@ class ActionHandler:
 
         self._registry: Dict[str, _ToolEntry] = {
             # Motion
-            "SetVelocity":        _ToolEntry(SetVelocity,        self._exec_set_velocity,        5.0),
-            "Stop":               _ToolEntry(Stop,               self._exec_stop,                2.0),
-            "Speak":              _ToolEntry(Speak,              self._exec_speak,               15.0),
-            "NavigateTo":         _ToolEntry(NavigateTo,         self._exec_navigate_to,         60.0),
+            "SetVelocity": _ToolEntry(SetVelocity, self._exec_set_velocity, 5.0),
+            "Stop": _ToolEntry(Stop, self._exec_stop, 2.0),
+            "Speak": _ToolEntry(Speak, self._exec_speak, 15.0),
+            "NavigateTo": _ToolEntry(NavigateTo, self._exec_navigate_to, 60.0),
             # Vision
-            "CaptureCamera":      _ToolEntry(CaptureCamera,      self._exec_capture_camera,      10.0),
-            "AnalyzeScene":       _ToolEntry(AnalyzeScene,       self._exec_analyze_scene,       15.0),
-            "RecognizeFace":      _ToolEntry(RecognizeFace,      self._exec_recognize_face,      10.0),
-            "RecognizeObject":    _ToolEntry(RecognizeObject,    self._exec_recognize_object,    10.0),
-            "RecognizeQRCode":    _ToolEntry(RecognizeQRCode,    self._exec_recognize_qrcode,    10.0),
+            "CaptureCamera": _ToolEntry(CaptureCamera, self._exec_capture_camera, 10.0),
+            "AnalyzeScene": _ToolEntry(AnalyzeScene, self._exec_analyze_scene, 15.0),
+            "RecognizeFace": _ToolEntry(RecognizeFace, self._exec_recognize_face, 10.0),
+            "RecognizeObject": _ToolEntry(RecognizeObject, self._exec_recognize_object, 10.0),
+            "RecognizeQRCode": _ToolEntry(RecognizeQRCode, self._exec_recognize_qrcode, 10.0),
             # Audio
-            "Listen":             _ToolEntry(Listen,             self._exec_listen,              30.0),
+            "Listen": _ToolEntry(Listen, self._exec_listen, 30.0),
             # Arm & claw
-            "ControlServo":       _ToolEntry(ControlServo,       self._exec_control_servo,        5.0),
-            "ControlArm":         _ToolEntry(ControlArm,         self._exec_control_arm,         10.0),
-            "ControlClaw":        _ToolEntry(ControlClaw,        self._exec_control_claw,         5.0),
-            "SetArmPose":         _ToolEntry(SetArmPose,         self._exec_set_arm_pose,        10.0),
+            "ControlServo": _ToolEntry(ControlServo, self._exec_control_servo, 5.0),
+            "ControlArm": _ToolEntry(ControlArm, self._exec_control_arm, 10.0),
+            "ControlClaw": _ToolEntry(ControlClaw, self._exec_control_claw, 5.0),
+            "SetArmPose": _ToolEntry(SetArmPose, self._exec_set_arm_pose, 10.0),
             # Peripherals
-            "Beep":               _ToolEntry(Beep,               self._exec_beep,                 5.0),
-            "SetLamps":           _ToolEntry(SetLamps,           self._exec_set_lamps,            2.0),
-            "GetBatteryVoltage":  _ToolEntry(GetBatteryVoltage,  self._exec_get_battery_voltage,  3.0),
+            "Beep": _ToolEntry(Beep, self._exec_beep, 5.0),
+            "SetLamps": _ToolEntry(SetLamps, self._exec_set_lamps, 2.0),
+            "GetBatteryVoltage": _ToolEntry(
+                GetBatteryVoltage, self._exec_get_battery_voltage, 3.0
+            ),
         }
         logger.info(
             "ActionHandler initialised with %d tools: %s",
@@ -138,7 +140,8 @@ class ActionHandler:
         except ValidationError as exc:
             raise ValueError(f"Invalid arguments for '{func_name}': {exc}") from exc
         result = await entry.handler(cid, validated)
-        logger.info("[CID: %s] Result: %s", cid, result[:200] if len(str(result)) > 200 else result)
+        logger.info("[CID: %s] Result: %s", cid, result[:200]
+                    if len(str(result)) > 200 else result)
         return result
 
     # ------------------------------------------------------------------

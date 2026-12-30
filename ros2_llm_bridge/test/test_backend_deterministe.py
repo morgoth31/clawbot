@@ -1,4 +1,5 @@
-"""Tests déterministes du client HTTP du pont, sans aucun service réel.
+"""
+Tests déterministes du client HTTP du pont, sans aucun service réel.
 
 Le client du pont est un `httpx.AsyncClient`. On lui substitue un
 `httpx.MockTransport` : le code exercé est celui de production (`_hw_get`,
@@ -24,7 +25,7 @@ from ros2_llm_bridge.bridge_node import BridgeNode
 
 
 def _noeud_avec(handler):
-    """BridgeNode sans initialisation ROS : seul le client HTTP nous intéresse."""
+    """Construit un BridgeNode sans initialisation ROS : seul le client HTTP nous intéresse."""
     noeud = object.__new__(BridgeNode)
     noeud._hw = httpx.AsyncClient(
         base_url="http://hardware.test", transport=httpx.MockTransport(handler)

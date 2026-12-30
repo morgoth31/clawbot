@@ -4,7 +4,6 @@ import os
 from typing import List
 
 import httpx
-import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
 
@@ -16,11 +15,16 @@ HW_TIMEOUT = float(os.getenv("HARDWARE_SERVICE_TIMEOUT", "10.0"))
 
 
 class BridgeNode(Node):
-    """ROS 2 Node that bridges LLM tool calls to ROS 2 topics/services and
-    the host hardware service (Rosmaster_Lib + OpenCV cameras).
+    """
+    ROS 2 Node that bridges LLM tool calls to ROS 2 topics and services.
 
-    Attributes:
-        cmd_vel_pub: Publisher for geometry_msgs/msg/Twist velocity commands.
+    Also relays commands to the host hardware service
+    (Rosmaster_Lib + OpenCV cameras).
+
+    Attributes
+    ----------
+    cmd_vel_pub: Publisher for geometry_msgs/msg/Twist velocity commands.
+
     """
 
     def __init__(self):
@@ -66,7 +70,8 @@ class BridgeNode(Node):
         linear_y: float,
         angular_z: float,
     ) -> str:
-        """Send velocity commands to the hardware service.
+        """
+        Send velocity commands to the hardware service.
 
         The hardware service enforces safety limits and checks ultrasonic sensors
         for obstacles before moving. If blocked, the robot will not move.
@@ -77,8 +82,10 @@ class BridgeNode(Node):
             linear_y: Left/right sliding speed in meters per second (mecanum wheels).
             angular_z: Rotational speed in radians per second.
 
-        Returns:
-            A string indicating whether the command succeeded, was clamped, or was blocked.
+        Returns
+        -------
+        A string indicating whether the command succeeded, was clamped, or was blocked.
+
         """
         self.log_with_correlation(
             correlation_id,
@@ -93,7 +100,10 @@ class BridgeNode(Node):
             )
             clamped = data.get("clamped", False)
             note = " [speed was clamped to safe limit]" if clamped else ""
-            return f"Velocity set: vx={data['linear_x']}, vy={data['linear_y']}, wz={data['angular_z']}.{note}"
+            return (
+                f"Velocity set: vx={data['linear_x']}, vy={data['linear_y']}, "
+                f"wz={data['angular_z']}.{note}"
+            )
         except httpx.HTTPStatusError as exc:
             # 409 = obstacle detected — surface the reason clearly
             detail = exc.response.json().get("detail", str(exc))
@@ -102,7 +112,8 @@ class BridgeNode(Node):
             return f"ERROR: hardware service unreachable — {exc}. Robot not moved."
 
     async def execute_stop(self, correlation_id: str) -> str:
-        """Immediately stop the robot.
+        """
+        Immediately stop the robot.
 
         Attempts to stop the robot via the hardware service. If the hardware service
         is unreachable, it falls back to publishing an empty Twist message to `/cmd_vel`.
@@ -110,8 +121,10 @@ class BridgeNode(Node):
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A string confirming the stop command was processed.
+        Returns
+        -------
+        A string confirming the stop command was processed.
+
         """
         self.log_with_correlation(correlation_id, "Stop: zeroing all velocities")
         try:
@@ -123,14 +136,17 @@ class BridgeNode(Node):
             return "Stop sent to /cmd_vel (hardware service unreachable)."
 
     async def execute_speak(self, correlation_id: str, text: str) -> str:
-        """Perform text-to-speech.
+        """
+        Perform text-to-speech.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             text: The sentence or phrase for the robot to speak.
 
-        Returns:
-            A string acknowledging the command.
+        Returns
+        -------
+        A string acknowledging the command.
+
         """
         self.log_with_correlation(correlation_id, f"Speak: '{text}'")
         # TODO: wire to TTS ROS 2 service when available
@@ -143,22 +159,26 @@ class BridgeNode(Node):
     async def execute_navigate_to(
         self, correlation_id: str, target_x: float, target_y: float
     ) -> str:
-        """Navigate autonomously to a target coordinate.
+        """
+        Navigate autonomously to a target coordinate.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             target_x: The X coordinate in the map frame.
             target_y: The Y coordinate in the map frame.
 
-        Returns:
-            A JSON string containing the status.
+        Returns
+        -------
+        A JSON string containing the status.
+
         """
         self.log_with_correlation(
             correlation_id, f"NavigateTo: ({target_x}, {target_y})"
         )
         # TODO: send Nav2 NavigateToPose goal and await result
         return json.dumps(
-            {"status": "stub", "message": "Nav2 not wired yet — implement NavigateToPose action client."}
+            {"status": "stub",
+             "message": "Nav2 not wired yet — implement NavigateToPose action client."}
         )
 
     # ------------------------------------------------------------------ #
@@ -168,7 +188,8 @@ class BridgeNode(Node):
     async def execute_capture_camera(
         self, correlation_id: str, camera: str
     ) -> str:
-        """Capture a frame from the specified camera and save it to the workspace.
+        """
+        Capture a frame from the specified camera and save it to the workspace.
 
         Returns a JSON object with the saved file path and base64 image data so
         the caller can either display the file or analyse the base64 blob.
@@ -188,13 +209,16 @@ class BridgeNode(Node):
         })
 
     async def execute_analyze_scene(self, correlation_id: str) -> str:
-        """Capture the front camera and prompt the LLM to analyze the scene.
+        """
+        Capture the front camera and prompt the LLM to analyze the scene.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string with the image path and base64 data.
+        Returns
+        -------
+        A JSON string with the image path and base64 data.
+
         """
         """Capture the front camera and return the image for LLM analysis."""
         self.log_with_correlation(correlation_id, "AnalyzeScene → CaptureCamera(front)")
@@ -210,13 +234,16 @@ class BridgeNode(Node):
         })
 
     async def execute_recognize_face(self, correlation_id: str) -> str:
-        """Capture the front camera and prompt the LLM to recognize faces.
+        """
+        Capture the front camera and prompt the LLM to recognize faces.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string with the image path and base64 data.
+        Returns
+        -------
+        A JSON string with the image path and base64 data.
+
         """
         self.log_with_correlation(correlation_id, "RecognizeFace → CaptureCamera(front)")
         data = await self._hw_get("/capture", camera="front", save=True)
@@ -227,13 +254,16 @@ class BridgeNode(Node):
         })
 
     async def execute_recognize_object(self, correlation_id: str) -> str:
-        """Capture the front camera and prompt the LLM to recognize objects.
+        """
+        Capture the front camera and prompt the LLM to recognize objects.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string with the image path and base64 data.
+        Returns
+        -------
+        A JSON string with the image path and base64 data.
+
         """
         self.log_with_correlation(correlation_id, "RecognizeObject → CaptureCamera(front)")
         data = await self._hw_get("/capture", camera="front", save=True)
@@ -244,13 +274,16 @@ class BridgeNode(Node):
         })
 
     async def execute_recognize_qrcode(self, correlation_id: str) -> str:
-        """Capture the front camera and prompt the LLM to decode QR codes.
+        """
+        Capture the front camera and prompt the LLM to decode QR codes.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string with the image path and base64 data.
+        Returns
+        -------
+        A JSON string with the image path and base64 data.
+
         """
         self.log_with_correlation(correlation_id, "RecognizeQRCode → CaptureCamera(front)")
         data = await self._hw_get("/capture", camera="front", save=True)
@@ -261,13 +294,16 @@ class BridgeNode(Node):
         })
 
     async def execute_listen(self, correlation_id: str) -> str:
-        """Listen to ambient audio and perform speech-to-text.
+        """
+        Listen to ambient audio and perform speech-to-text.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string containing the transcribed text.
+        Returns
+        -------
+        A JSON string containing the transcribed text.
+
         """
         self.log_with_correlation(correlation_id, "Listen")
         # TODO: call speech-to-text service
@@ -280,15 +316,18 @@ class BridgeNode(Node):
     async def execute_control_servo(
         self, correlation_id: str, servo_id: int, angle: float
     ) -> str:
-        """Move a specific servomotor to an absolute angle.
+        """
+        Move a specific servomotor to an absolute angle.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             servo_id: The ID of the servomotor (e.g., 1 for camera pan).
             angle: The target angle in degrees (0 to 180).
 
-        Returns:
-            A string indicating success or failure.
+        Returns
+        -------
+        A string indicating success or failure.
+
         """
         self.log_with_correlation(
             correlation_id, f"ControlServo: id={servo_id}, angle={angle}°"
@@ -301,14 +340,17 @@ class BridgeNode(Node):
     async def execute_control_arm(
         self, correlation_id: str, joints_array: List[float]
     ) -> str:
-        """Control the robotic arm by specifying joint angles.
+        """
+        Control the robotic arm by specifying joint angles.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             joints_array: A list of target angles (in degrees) for the arm joints.
 
-        Returns:
-            A string indicating success or failure.
+        Returns
+        -------
+        A string indicating success or failure.
+
         """
         self.log_with_correlation(
             correlation_id, f"ControlArm: joints={joints_array}"
@@ -317,28 +359,34 @@ class BridgeNode(Node):
         return f"Arm moved to joints (deg): {joints_array}. status={data.get('status')}"
 
     async def execute_control_claw(self, correlation_id: str, state: str) -> str:
-        """Open or close the robotic claw.
+        """
+        Open or close the robotic claw.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             state: Either 'open' or 'close'.
 
-        Returns:
-            A string indicating the new claw state.
+        Returns
+        -------
+        A string indicating the new claw state.
+
         """
         self.log_with_correlation(correlation_id, f"ControlClaw: {state}")
         data = await self._hw_post("/claw", json_body={"state": state})
         return f"Claw is now {state} (angle={data.get('angle')}°)."
 
     async def execute_set_arm_pose(self, correlation_id: str, pose_id: int) -> str:
-        """Set the robotic arm to a predefined pose.
+        """
+        Set the robotic arm to a predefined pose.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             pose_id: An ID corresponding to a known pose (e.g., 1 for driving position).
 
-        Returns:
-            A string detailing the selected pose name and angles.
+        Returns
+        -------
+        A string detailing the selected pose name and angles.
+
         """
         self.log_with_correlation(correlation_id, f"SetArmPose: pose_id={pose_id}")
         data = await self._hw_post(f"/arm/pose/{pose_id}")
@@ -352,14 +400,17 @@ class BridgeNode(Node):
     # ------------------------------------------------------------------ #
 
     async def execute_beep(self, correlation_id: str, delay_ms: int) -> str:
-        """Sound the robot's buzzer.
+        """
+        Sound the robot's buzzer.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
             delay_ms: Duration of the beep in milliseconds.
 
-        Returns:
-            A string acknowledging the buzzer was activated.
+        Returns
+        -------
+        A string acknowledging the buzzer was activated.
+
         """
         self.log_with_correlation(correlation_id, f"Beep: {delay_ms} ms")
         data = await self._hw_post("/beep", params={"delay_ms": delay_ms})
@@ -368,7 +419,8 @@ class BridgeNode(Node):
     async def execute_set_lamps(
         self, correlation_id: str, r: int, g: int, b: int
     ) -> str:
-        """Change the color of the robot's LED lamps.
+        """
+        Change the color of the robot's LED lamps.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
@@ -376,8 +428,10 @@ class BridgeNode(Node):
             g: Green intensity (0-255).
             b: Blue intensity (0-255).
 
-        Returns:
-            A string acknowledging the new LED colors.
+        Returns
+        -------
+        A string acknowledging the new LED colors.
+
         """
         self.log_with_correlation(
             correlation_id, f"SetLamps: r={r}, g={g}, b={b}"
@@ -386,13 +440,16 @@ class BridgeNode(Node):
         return f"LEDs set to RGB({r}, {g}, {b}). status={data.get('status')}"
 
     async def execute_get_battery_voltage(self, correlation_id: str) -> str:
-        """Check the current battery voltage of the robot.
+        """
+        Check the current battery voltage of the robot.
 
         Args:
             correlation_id: A unique ID for tracking this specific request.
 
-        Returns:
-            A JSON string containing the battery voltage.
+        Returns
+        -------
+        A JSON string containing the battery voltage.
+
         """
         self.log_with_correlation(correlation_id, "GetBatteryVoltage")
         data = await self._hw_get("/battery")

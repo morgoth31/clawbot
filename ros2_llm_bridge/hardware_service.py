@@ -26,7 +26,6 @@ import time
 import cv2
 import numpy as np
 import uvicorn
-import yaml as _yaml
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -37,7 +36,6 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import OccupancyGrid
 from sensor_msgs.msg import CompressedImage, Imu
-from std_srvs.srv import Trigger
 from std_msgs.msg import Bool, Float32, Int32, Int32MultiArray, String
 
 try:                                     # P07 : gestionnaire de capacités
@@ -52,13 +50,13 @@ logging.basicConfig(
 logger = logging.getLogger("hardware_service")
 
 # ── Safety limits ───────────────────────────────────────────────────────────
-MAX_LINEAR_MS  = float(os.getenv("MAX_LINEAR_MS",  "0.5"))
+MAX_LINEAR_MS = float(os.getenv("MAX_LINEAR_MS", "0.5"))
 MAX_ANGULAR_RS = float(os.getenv("MAX_ANGULAR_RS", "1.5"))
 MOTION_WATCHDOG_S = float(os.getenv("MOTION_WATCHDOG_S", "1.5"))
 
-SAFETY_FILE     = "/tmp/lidar_safety.json"
-SAFETY_MAX_AGE  = 2.0
-LIDAR_REQUIRED  = os.getenv("LIDAR_SAFETY_REQUIRED", "true").lower() != "false"
+SAFETY_FILE = "/tmp/lidar_safety.json"
+SAFETY_MAX_AGE = 2.0
+LIDAR_REQUIRED = os.getenv("LIDAR_SAFETY_REQUIRED", "true").lower() != "false"
 
 # ── ROS 2 domain ────────────────────────────────────────────────────────────
 ROS_DOMAIN_ID = int(os.getenv("ROS_DOMAIN_ID", "28"))
@@ -66,7 +64,7 @@ ROS_DOMAIN_ID = int(os.getenv("ROS_DOMAIN_ID", "28"))
 # ── Camera devices ──────────────────────────────────────────────────────────
 CAMERA_DEVICES = {
     "front": int(os.getenv("CAMERA_FRONT_INDEX", "0")),
-    "claw":  int(os.getenv("CAMERA_CLAW_INDEX",  "2")),
+    "claw": int(os.getenv("CAMERA_CLAW_INDEX", "2")),
 }
 WORKSPACE = os.getenv("WORKSPACE_PATH", "/home/jetson/.openclaw/workspace")
 
@@ -74,7 +72,8 @@ WORKSPACE = os.getenv("WORKSPACE_PATH", "/home/jetson/.openclaw/workspace")
 # ── ROS 2 node ──────────────────────────────────────────────────────────────
 
 class HardwareNode(Node):
-    """ROS2 node for hardware control and sensor data aggregation.
+    """
+    ROS2 node for hardware control and sensor data aggregation.
 
     Publishers:
         /cmd_vel       — robot velocity commands
@@ -113,23 +112,23 @@ class HardwareNode(Node):
             String, "/clawbot/capabilities/state", self._sur_capacites,
             QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                        durability=DurabilityPolicy.TRANSIENT_LOCAL))
-        self.servo_pub   = self.create_publisher(Int32MultiArray, "/servo_ctrl", 10)
-        self.buzzer_pub  = self.create_publisher(Bool,            "/Buzzer",     10)
-        self.rgb_pub     = self.create_publisher(Int32,           "/RGBLight",   10)
+        self.servo_pub = self.create_publisher(Int32MultiArray, "/servo_ctrl", 10)
+        self.buzzer_pub = self.create_publisher(Bool, "/Buzzer", 10)
+        self.rgb_pub = self.create_publisher(Int32, "/RGBLight", 10)
 
         # ── Sensor state ──────────────────────────────────────────────────
         self.battery_volt = 0.0
 
         # IMU — real accelerometer + gyroscope data from driver
-        self.imu_accel   = {"x": 0.0, "y": 0.0, "z": 0.0}
-        self.imu_gyro    = {"x": 0.0, "y": 0.0, "z": 0.0}
-        self.imu_stamp   = 0.0
+        self.imu_accel = {"x": 0.0, "y": 0.0, "z": 0.0}
+        self.imu_gyro = {"x": 0.0, "y": 0.0, "z": 0.0}
+        self.imu_stamp = 0.0
 
         # Velocity — measured by wheel encoders (Rosmaster internal)
-        self.vel_vx      = 0.0
-        self.vel_vy      = 0.0
+        self.vel_vx = 0.0
+        self.vel_vy = 0.0
         self.vel_angular = 0.0
-        self.vel_stamp   = 0.0
+        self.vel_stamp = 0.0
 
         # Servo angles — last commanded value per ID (1-indexed, IDs 1-6)
         # Actual read-back requires direct serial access (conflicts with driver)
@@ -137,9 +136,9 @@ class HardwareNode(Node):
         self.servo_angles: dict[int, int] = {i: -1 for i in range(1, 7)}
 
         # ── Subscriptions ─────────────────────────────────────────────────
-        self.create_subscription(Float32, "/voltage",      self._bat_cb,  best_effort)
-        self.create_subscription(Imu,     "/imu/data_raw", self._imu_cb,  best_effort)
-        self.create_subscription(Twist,   "/vel_raw",      self._vel_cb,  best_effort)
+        self.create_subscription(Float32, "/voltage", self._bat_cb, best_effort)
+        self.create_subscription(Imu, "/imu/data_raw", self._imu_cb, best_effort)
+        self.create_subscription(Twist, "/vel_raw", self._vel_cb, best_effort)
 
         # SLAM map — transient-local so we get the last published map on connect
         map_qos = QoSProfile(
@@ -173,19 +172,19 @@ class HardwareNode(Node):
         a = msg.linear_acceleration
         g = msg.angular_velocity
         self.imu_accel = {"x": round(a.x, 3), "y": round(a.y, 3), "z": round(a.z, 3)}
-        self.imu_gyro  = {"x": round(g.x, 4), "y": round(g.y, 4), "z": round(g.z, 4)}
+        self.imu_gyro = {"x": round(g.x, 4), "y": round(g.y, 4), "z": round(g.z, 4)}
         self.imu_stamp = time.time()
 
     def _vel_cb(self, msg: Twist) -> None:
         """Update measured velocity from /vel_raw topic."""
-        self.vel_vx      = round(msg.linear.x,  4)
-        self.vel_vy      = round(msg.linear.y,  4)
+        self.vel_vx = round(msg.linear.x, 4)
+        self.vel_vy = round(msg.linear.y, 4)
         self.vel_angular = round(msg.angular.z, 4)
-        self.vel_stamp   = time.time()
+        self.vel_stamp = time.time()
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
         """Store latest occupancy grid from /map topic."""
-        self.map_data  = msg
+        self.map_data = msg
         self.map_stamp = time.time()
 
     def _sur_capacites(self, msg: String) -> None:
@@ -279,10 +278,10 @@ def _lidar_ok(vx: float, vy: float) -> tuple[bool, str]:
     safe = data.get("safe_to_move", {})
     dist = data.get("distances", {})
     checks = [
-        (vx >  0.001, "forward",  "front"),
+        (vx > 0.001, "forward", "front"),
         (vx < -0.001, "backward", "back"),
-        (vy >  0.001, "left",     "left"),
-        (vy < -0.001, "right",    "right"),
+        (vy > 0.001, "left", "left"),
+        (vy < -0.001, "right", "right"),
     ]
     for cond, direction, sector in checks:
         if cond and not safe.get(direction, False):
@@ -294,7 +293,8 @@ MAPS_DIR = os.getenv("MAPS_DIR", "/home/jetson/clawbot/maps")
 
 
 def _occupancy_grid_to_png_bytes(msg: OccupancyGrid) -> bytes:
-    """Convert a ROS OccupancyGrid to a PNG image (bytes).
+    """
+    Convert a ROS OccupancyGrid to a PNG image (bytes).
 
     Colour mapping:
       0   (free)     → white  (255,255,255)
@@ -305,8 +305,8 @@ def _occupancy_grid_to_png_bytes(msg: OccupancyGrid) -> bytes:
     h = msg.info.height
     data = np.array(msg.data, dtype=np.int8).reshape((h, w))
     img = np.full((h, w, 3), 128, dtype=np.uint8)      # default: unknown=gray
-    img[data == 0]   = [255, 255, 255]                  # free = white
-    img[data == 100] = [0,   0,   0]                    # occupied = black
+    img[data == 0] = [255, 255, 255]                  # free = white
+    img[data == 100] = [0, 0, 0]                    # occupied = black
     img = np.flipud(img)                                 # ROS origin is bottom-left
     _, buf = cv2.imencode(".png", img)
     return buf.tobytes()
@@ -315,36 +315,42 @@ def _occupancy_grid_to_png_bytes(msg: OccupancyGrid) -> bytes:
 # ── Motion ────────────────────────────────────────────────────────────────────
 
 class MotionRequest(BaseModel):
-    linear_x:  float = Field(0.0, ge=-MAX_LINEAR_MS,  le=MAX_LINEAR_MS)
-    linear_y:  float = Field(0.0, ge=-MAX_LINEAR_MS,  le=MAX_LINEAR_MS)
+    linear_x: float = Field(0.0, ge=-MAX_LINEAR_MS, le=MAX_LINEAR_MS)
+    linear_y: float = Field(0.0, ge=-MAX_LINEAR_MS, le=MAX_LINEAR_MS)
     angular_z: float = Field(0.0, ge=-MAX_ANGULAR_RS, le=MAX_ANGULAR_RS)
 
 
 @app.post("/motion")
 async def set_motion(req: MotionRequest) -> dict:
-    """Set the robot's velocity after checking safety limits and obstacles.
+    """
+    Set the robot's velocity after checking safety limits and obstacles.
 
     Args:
         req: MotionRequest containing linear and angular velocity.
 
-    Returns:
-        Status and applied velocities after clamping.
-        
-    Raises:
-        HTTPException: 503 if ROS is not ready, 409 if obstructed.
+    Returns
+    -------
+    Status and applied velocities after clamping.
+
+    Raises
+    ------
+    HTTPException: 503 if ROS is not ready, 409 if obstructed.
+
     """
     global _last_motion_t
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
-    vx = _clamp(req.linear_x,  MAX_LINEAR_MS)
-    vy = _clamp(req.linear_y,  MAX_LINEAR_MS)
+    vx = _clamp(req.linear_x, MAX_LINEAR_MS)
+    vy = _clamp(req.linear_y, MAX_LINEAR_MS)
     wz = _clamp(req.angular_z, MAX_ANGULAR_RS)
     if abs(vx) > 0.001 or abs(vy) > 0.001:
         ok, reason = _lidar_ok(vx, vy)
         if not ok:
             raise HTTPException(409, f"Obstacle — {reason}")
     msg = Twist()
-    msg.linear.x = vx; msg.linear.y = vy; msg.angular.z = wz
+    msg.linear.x = vx
+    msg.linear.y = vy
+    msg.angular.z = wz
     ros_node.cmd_vel_pub.publish(msg)
     _last_motion_t = time.time()
     return {"linear_x": vx, "linear_y": vy, "angular_z": wz,
@@ -353,7 +359,8 @@ async def set_motion(req: MotionRequest) -> dict:
 
 @app.post("/estop/reset")
 def reset_estop() -> dict:
-    """RETIRÉ — le pont n'a plus la faculté de réarmer un arrêt d'urgence.
+    """
+    RETIRÉ — le pont n'a plus la faculté de réarmer un arrêt d'urgence.
 
     Décision opérateur du 29/12 (livraison 002, arbitrage n°1) : un pont HTTP/LLM ne
     doit pas pouvoir effacer un verrou d'arrêt d'urgence, même quand le signal matériel
@@ -375,13 +382,17 @@ def reset_estop() -> dict:
 
 @app.post("/motion/stop")
 async def stop_motion() -> dict:
-    """Immediately publish zero velocity to stop the robot.
+    """
+    Immediately publish zero velocity to stop the robot.
 
-    Returns:
-        A status confirmation.
+    Returns
+    -------
+    A status confirmation.
 
-    Raises:
-        HTTPException: 503 if ROS is not ready.
+    Raises
+    ------
+    HTTPException: 503 if ROS is not ready.
+
     """
     global _last_motion_t
     if ros_node is None:
@@ -394,19 +405,22 @@ async def stop_motion() -> dict:
 # ── Servos ────────────────────────────────────────────────────────────────────
 
 class ServoRequest(BaseModel):
-    servo_id: int   = Field(..., ge=1, le=6)
-    angle:    float = Field(..., ge=0, le=180)
+    servo_id: int = Field(..., ge=1, le=6)
+    angle: float = Field(..., ge=0, le=180)
 
 
 @app.post("/servo")
 async def control_servo(req: ServoRequest) -> dict:
-    """Control a single servomotor by ID.
+    """
+    Control a single servomotor by ID.
 
     Args:
         req: ServoRequest with servo ID and target angle (0-180).
 
-    Returns:
-        A status confirmation.
+    Returns
+    -------
+    A status confirmation.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
@@ -423,13 +437,16 @@ class ArmRequest(BaseModel):
 
 @app.post("/arm")
 async def control_arm(req: ArmRequest) -> dict:
-    """Control the 5-DOF robotic arm.
+    """
+    Control the 5-DOF robotic arm.
 
     Args:
         req: ArmRequest containing exactly 5 joint angles (0-180).
 
-    Returns:
-        A status confirmation.
+    Returns
+    -------
+    A status confirmation.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
@@ -449,13 +466,16 @@ class ClawRequest(BaseModel):
 
 @app.post("/claw")
 async def control_claw(req: ClawRequest) -> dict:
-    """Open or close the robotic claw.
+    """
+    Open or close the robotic claw.
 
     Args:
         req: ClawRequest containing the state ('open' or 'close').
 
-    Returns:
-        A status confirmation with the executed angle.
+    Returns
+    -------
+    A status confirmation with the executed angle.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
@@ -469,23 +489,27 @@ async def control_claw(req: ClawRequest) -> dict:
 
 ARM_POSES = {
     1: {"name": "Anti-collision", "angles": [90, 130, 10, 60, 90]},
-    2: {"name": "Dance",          "angles": [90, 90,  90, 90, 90]},
-    3: {"name": "Line-tracking",  "angles": [90, 160, 30, 90, 90]},
+    2: {"name": "Dance", "angles": [90, 90, 90, 90, 90]},
+    3: {"name": "Line-tracking", "angles": [90, 160, 30, 90, 90]},
 }
 
 
 @app.post("/arm/pose/{pose_id}")
 async def set_arm_pose(pose_id: int) -> dict:
-    """Move the arm to a predefined pose.
+    """
+    Move the arm to a predefined pose.
 
     Args:
         pose_id: The ID of the pose (1, 2, or 3).
 
-    Returns:
-        The selected pose name and applied angles.
+    Returns
+    -------
+    The selected pose name and applied angles.
 
-    Raises:
-        HTTPException: 400 if the pose ID is unknown.
+    Raises
+    ------
+    HTTPException: 400 if the pose ID is unknown.
+
     """
     pose = ARM_POSES.get(pose_id)
     if not pose:
@@ -500,18 +524,23 @@ async def set_arm_pose(pose_id: int) -> dict:
 
 @app.post("/beep")
 async def beep(delay_ms: int = Query(200, gt=0, le=5000)) -> dict:
-    """Sound the buzzer for a specified duration.
+    """
+    Sound the buzzer for a specified duration.
 
     Args:
         delay_ms: Duration in milliseconds (default 200).
 
-    Returns:
-        A status confirmation.
+    Returns
+    -------
+    A status confirmation.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
-    on = Bool(); on.data = True
-    off = Bool(); off.data = False
+    on = Bool()
+    on.data = True
+    off = Bool()
+    off.data = False
     ros_node.buzzer_pub.publish(on)
     await asyncio.sleep(delay_ms / 1000.0)
     ros_node.buzzer_pub.publish(off)
@@ -526,29 +555,36 @@ class LampsRequest(BaseModel):
 
 @app.post("/lamps")
 async def set_lamps(req: LampsRequest) -> dict:
-    """Set the color of the robot's RGB LED lamps.
+    """
+    Set the color of the robot's RGB LED lamps.
 
     Args:
         req: LampsRequest containing R, G, B intensity values (0-255).
 
-    Returns:
-        A status confirmation.
+    Returns
+    -------
+    A status confirmation.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
     # Encode RGB as a single int: 0xRRGGBB
     val = (req.r << 16) | (req.g << 8) | req.b
-    msg = Int32(); msg.data = val
+    msg = Int32()
+    msg.data = val
     ros_node.rgb_pub.publish(msg)
     return {"r": req.r, "g": req.g, "b": req.b, "status": "ok"}
 
 
 @app.get("/battery")
 async def get_battery() -> dict:
-    """Read the current battery voltage.
+    """
+    Read the current battery voltage.
 
-    Returns:
-        Voltage reading and estimated percentage.
+    Returns
+    -------
+    Voltage reading and estimated percentage.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
@@ -561,7 +597,8 @@ async def get_battery() -> dict:
 
 @app.get("/telemetry")
 async def get_telemetry() -> dict:
-    """Return live sensor telemetry from the robot.
+    """
+    Return live sensor telemetry from the robot.
 
     Aggregates all sensor data available without requiring direct serial access:
     - IMU accelerometer and gyroscope (from /imu/data_raw)
@@ -569,9 +606,11 @@ async def get_telemetry() -> dict:
     - Last commanded servo angles for arm joints 1-6
     - Battery voltage and percentage
 
-    Returns:
-        Dict containing imu, velocity, servos, and battery sub-dicts.
-        Each field includes a 'stamp' (Unix timestamp) for staleness checks.
+    Returns
+    -------
+    Dict containing imu, velocity, servos, and battery sub-dicts.
+    Each field includes a 'stamp' (Unix timestamp) for staleness checks.
+
     """
     if ros_node is None:
         raise HTTPException(503, "ROS 2 node not ready.")
@@ -582,16 +621,16 @@ async def get_telemetry() -> dict:
     return {
         "imu": {
             "accel": ros_node.imu_accel,          # m/s²
-            "gyro":  ros_node.imu_gyro,           # rad/s
+            "gyro": ros_node.imu_gyro,           # rad/s
             "stamp": ros_node.imu_stamp,
             "stale": (time.time() - ros_node.imu_stamp) > 1.0 if ros_node.imu_stamp else True,
         },
         "velocity": {
-            "vx":      ros_node.vel_vx,           # m/s forward
-            "vy":      ros_node.vel_vy,            # m/s lateral
+            "vx": ros_node.vel_vx,           # m/s forward
+            "vy": ros_node.vel_vy,            # m/s lateral
             "angular": ros_node.vel_angular,       # rad/s
-            "stamp":   ros_node.vel_stamp,
-            "stale":   (time.time() - ros_node.vel_stamp) > 1.0 if ros_node.vel_stamp else True,
+            "stamp": ros_node.vel_stamp,
+            "stale": (time.time() - ros_node.vel_stamp) > 1.0 if ros_node.vel_stamp else True,
         },
         "servos": {
             # Last commanded angle per ID (1-6). -1 = not yet commanded this session.
@@ -599,7 +638,7 @@ async def get_telemetry() -> dict:
             for sid, angle in ros_node.servo_angles.items()
         },
         "battery": {
-            "voltage":    round(v, 2),
+            "voltage": round(v, 2),
             "percentage": pct,
         },
     }
@@ -618,7 +657,8 @@ QOS_CAPACITES = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
 
 def demander_capacite(client, capacite: str, actif: bool, timeout_s: float = 90.0,
                       attente_s: float = 120.0) -> dict:
-    """Appelle /clawbot/capabilities/set et rend la réponse du gestionnaire.
+    """
+    Appelle /clawbot/capabilities/set et rend la réponse du gestionnaire.
 
     Fonction pure vis-à-vis du processus : elle ne connaît que le client injecté,
     ce qui la rend testable sans robot.
@@ -691,20 +731,25 @@ def _run(cmd: list[str], timeout: float = 2.0) -> str:
 
 @app.get("/system/status")
 async def system_status() -> dict:
-    """Return full system status: services, ROS2 nodes/topics, LiDAR, battery.
+    """
+    Return full system status: services, ROS2 nodes/topics, LiDAR, battery.
 
-    Returns:
-        Aggregated status dict for the monitoring dashboard.
+    Returns
+    -------
+    Aggregated status dict for the monitoring dashboard.
+
     """
     loop = asyncio.get_event_loop()
 
     # ── Systemd services ──────────────────────────────────────────────────────
     svc_names = ["ros2-hardware-service", "ros2-driver-node", "ros2-llm-bridge"]
+
     def _svc_status(name: str) -> str:
         return _run(["systemctl", "is-active", name]) or "unknown"
 
     # ── Docker containers ─────────────────────────────────────────────────────
     docker_containers = ["clawbot-llm_bridge-1", "clawbot-clawbot_monitoring-1"]
+
     def _docker_status(name: str) -> str:
         out = _run(["docker", "inspect", "--format", "{{.State.Status}}", name])
         return out or "unknown"
@@ -734,7 +779,7 @@ async def system_status() -> dict:
     for name in docker_containers:
         services[name] = await loop.run_in_executor(None, _docker_status, name)
 
-    nodes  = await loop.run_in_executor(None, _ros2_nodes)
+    nodes = await loop.run_in_executor(None, _ros2_nodes)
     topics = await loop.run_in_executor(None, _ros2_topics)
 
     # ── LiDAR ─────────────────────────────────────────────────────────────────
@@ -745,10 +790,10 @@ async def system_status() -> dict:
             data = json.load(f)
         age = round(time.time() - data.get("timestamp", 0), 1)
         lidar.update({
-            "enabled":      LIDAR_REQUIRED,
+            "enabled": LIDAR_REQUIRED,
             "safe_to_move": data.get("safe_to_move"),
-            "distances":    data.get("distances"),
-            "age_s":        age,
+            "distances": data.get("distances"),
+            "age_s": age,
         })
     except Exception:
         pass
@@ -759,11 +804,11 @@ async def system_status() -> dict:
 
     return {
         "timestamp": time.time(),
-        "services":  services,
+        "services": services,
         "ros2_nodes": nodes,
         "ros2_topics": topics,
-        "lidar":     lidar,
-        "battery":   {"voltage": round(v, 2), "percentage": pct},
+        "lidar": lidar,
+        "battery": {"voltage": round(v, 2), "percentage": pct},
     }
 
 
@@ -776,7 +821,8 @@ def _capture(camera: str) -> bytes:
     cap = cv2.VideoCapture(idx)
     if not cap.isOpened():
         raise RuntimeError(f"Cannot open camera {camera} (index {idx})")
-    for _ in range(3): cap.read()
+    for _ in range(3):
+        cap.read()
     ret, frame = cap.read()
     cap.release()
     if not ret:
@@ -788,16 +834,19 @@ def _capture(camera: str) -> bytes:
 @app.get("/capture")
 async def capture_camera(
     camera: str = Query("front"),
-    save:   bool = Query(True),
+    save: bool = Query(True),
 ) -> dict:
-    """Capture a raw frame from the specified camera.
+    """
+    Capture a raw frame from the specified camera.
 
     Args:
         camera: 'front' or 'claw' camera selection.
         save: Whether to save the image to disk.
 
-    Returns:
-        The image as a base64 encoded string and saved path.
+    Returns
+    -------
+    The image as a base64 encoded string and saved path.
+
     """
     try:
         jpeg = _capture(camera)
@@ -816,7 +865,8 @@ async def capture_camera(
 
 @app.get("/yolo/frame")
 async def yolo_frame() -> dict:
-    """Return the latest YOLO annotated frame as base64 JPEG.
+    """
+    Return the latest YOLO annotated frame as base64 JPEG.
 
     Returns 204 (no content) if no frame has been received yet (yolo-detector
     not running or not yet published).
@@ -863,7 +913,8 @@ def _shutdown_ros() -> None:
 
 
 def main() -> int:
-    """Point d'entrée du service (P02, REQ-OPS-011).
+    """
+    Point d'entrée du service (P02, REQ-OPS-011).
 
     SIGTERM coupe uvicorn proprement ; SIGINT lève KeyboardInterrupt. Dans les
     deux cas on rend 0 pour que l'unité ne finisse pas en `failed`.

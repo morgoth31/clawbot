@@ -31,8 +31,8 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from sensor_msgs.msg import LaserScan
 
-SAFETY_FILE   = os.getenv("SAFETY_FILE", "/tmp/lidar_safety.json")
-MIN_DIST      = float(os.getenv("LIDAR_MIN_DIST", "0.35"))   # metres
+SAFETY_FILE = os.getenv("SAFETY_FILE", "/tmp/lidar_safety.json")
+MIN_DIST = float(os.getenv("LIDAR_MIN_DIST", "0.35"))   # metres
 ROS_DOMAIN_ID = int(os.getenv("ROS_DOMAIN_ID", "28"))
 
 # Sector angle ranges (degrees, relative to robot front = 0°)
@@ -42,8 +42,8 @@ ROS_DOMAIN_ID = int(os.getenv("ROS_DOMAIN_ID", "28"))
 # Right: -150° to -30°
 SECTORS = {
     "front": (-30, 30),
-    "left":  (30, 150),
-    "back":  (150, 210),
+    "left": (30, 150),
+    "back": (150, 210),
     "right": (210, 330),
 }
 
@@ -71,7 +71,6 @@ class ScanSafetyNode(Node):
         )
 
     def _scan_cb(self, msg: LaserScan):
-        n = len(msg.ranges)
         distances = {"front": float("inf"), "back": float("inf"),
                      "left": float("inf"), "right": float("inf")}
 
@@ -94,16 +93,16 @@ class ScanSafetyNode(Node):
                 distances[k] = round(distances[k], 3)
 
         safe = {
-            "forward":  distances["front"] >= MIN_DIST,
-            "backward": distances["back"]  >= MIN_DIST,
-            "left":     distances["left"]  >= MIN_DIST,
-            "right":    distances["right"] >= MIN_DIST,
+            "forward": distances["front"] >= MIN_DIST,
+            "backward": distances["back"] >= MIN_DIST,
+            "left": distances["left"] >= MIN_DIST,
+            "right": distances["right"] >= MIN_DIST,
         }
 
         payload = {
-            "timestamp":   time.time(),
+            "timestamp": time.time(),
             "safe_to_move": safe,
-            "distances":    distances,
+            "distances": distances,
         }
 
         tmp = SAFETY_FILE + ".tmp"

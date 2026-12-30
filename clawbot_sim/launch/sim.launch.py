@@ -28,6 +28,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, TimerAction
 from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 RACINE_DEPOT = "/ws"
@@ -71,6 +72,7 @@ def generate_launch_description() -> LaunchDescription:
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
     jeton = LaunchConfiguration("jeton_operateur")
+    reflexe_actif = LaunchConfiguration("reflexe_actif")
 
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="false",
@@ -79,6 +81,10 @@ def generate_launch_description() -> LaunchDescription:
                               description="Gazebo sans interface graphique"),
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
                               description="fichier du jeton qui autorise l'armement de S1"),
+        DeclareLaunchArgument(
+            "reflexe_actif", default_value="false",
+            description="le réflexe de translation prend /cmd_vel_safe ; S1 continue de "
+                        "calculer et de publier son état, mais sur un topic de comparaison"),
 
         LogInfo(msg="clawbot sim : Gazebo + pont + S1 + S2 ; la base roule sous contrôle de S1"),
 
@@ -118,6 +124,11 @@ def generate_launch_description() -> LaunchDescription:
             output="screen",
             parameters=[parametres_s1,
                         {"operator_token_file": jeton, "use_sim_time": True}],
+            # Remplacement démontré, pas suppression : S1 reste vivant, continue d'évaluer
+            # ses protections et de publier /safety/state ; seule sa sortie de vitesse est
+            # déviée pour que le réflexe pilote. On peut ainsi comparer les deux.
+            remappings=[("/cmd_vel_safe", "/s1/legacy/cmd_vel_safe")]
+            if LaunchConfiguration("reflexe_actif") else [],
         ),
 
         # S2 : le serveur d'actions.
@@ -135,6 +146,17 @@ def generate_launch_description() -> LaunchDescription:
                 "preconditions": preconditions,
                 "bail_state": bail,
             }],
+        ),
+
+        # Réflexe de translation de S1, en observation : il lit /scan et /cmd_vel/skill et
+        # publie /s1/reflex/decision. Il n'écrit pas sur /cmd_vel_safe tant que son
+        # remplacement des protections de S1 n'a pas été démontré.
+        Node(
+            package="s1_reflexes",
+            executable="reflex_translation_node",
+            name="reflex_translation",
+            output="screen",
+            parameters=[{"pilote": ParameterValue(reflexe_actif, value_type=bool)}],
         ),
 
         # Ce que Gazebo ne fournit pas, déclaré pour ce qu'il est : simulé.

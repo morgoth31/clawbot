@@ -1,4 +1,5 @@
-"""Le pont HTTP/LLM ne peut plus réarmer un arrêt d'urgence.
+"""
+Le pont HTTP/LLM ne peut plus réarmer un arrêt d'urgence.
 
 Décision opérateur du 29/12 (livraison 002, arbitrage n°1) : retirer la faculté active
 de réarmement E-stop du pont LLM, conserver l'affichage de l'état de sûreté, ne
@@ -52,7 +53,8 @@ def test_aucun_client_ros_de_rearmement_ne_subsiste():
         "un client Trigger subsiste dans le pont : la faculté de réarmement pourrait "
         "être rebranchée par un futur appel")
     texte = SOURCE.read_text(encoding="utf-8")
-    assert "/safety/reset_estop" not in texte.split('"""')[0], "aucun client ne doit viser reset_estop"
+    assert "/safety/reset_estop" not in texte.split(
+        '"""')[0], "aucun client ne doit viser reset_estop"
     assert "cli_reset_estop" not in texte
 
 

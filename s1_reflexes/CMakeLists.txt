@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.8)
+project(s1_reflexes CXX)
+
+# Décisions pures du système 1, plus un nœud d'observation. Aucune décision de ce paquet ne
+# dépend d'une horloge système, d'un nœud ou d'un modèle physique : c'est ce qui permet de
+# les tester avant de les brancher.
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+
+add_library(${PROJECT_NAME} INTERFACE)
+target_include_directories(${PROJECT_NAME} INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+ament_export_include_directories(include)
+install(DIRECTORY include/ DESTINATION include)
+
+# Nœud d'observation : publie sa décision, n'écrit jamais sur /cmd_vel_safe.
+add_executable(reflex_translation_node src/reflex_translation_node.cpp)
+target_link_libraries(reflex_translation_node ${PROJECT_NAME})
+ament_target_dependencies(reflex_translation_node rclcpp geometry_msgs sensor_msgs std_msgs)
+install(TARGETS reflex_translation_node DESTINATION lib/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  # Chaque banc est un binaire autonome qui rend un code de sortie : CTest enregistre chaque
+  # banc comme un test, ce qui laisse colcon compter les échecs sans les diluer.
+  add_executable(test_translation test/test_translation.cpp)
+  target_link_libraries(test_translation ${PROJECT_NAME})
+  add_test(NAME translation COMMAND test_translation)
+
+  add_executable(test_distance test/test_distance.cpp)
+  target_link_libraries(test_distance ${PROJECT_NAME})
+  add_test(NAME distance COMMAND test_distance)
+endif()
+
+ament_package()

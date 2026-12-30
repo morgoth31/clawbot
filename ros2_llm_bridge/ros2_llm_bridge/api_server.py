@@ -29,7 +29,8 @@ _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 async def _verify_api_key(api_key: str = Security(_API_KEY_HEADER)) -> None:
-    """Enforce X-API-Key when the API_KEY environment variable is set.
+    """
+    Enforce X-API-Key when the API_KEY environment variable is set.
 
     If API_KEY is not configured the check is skipped, making auth opt-in for
     development. Set API_KEY=<secret> in the environment (or .env file) to
@@ -127,7 +128,7 @@ app = FastAPI(
 
 
 def _get_action_handler(request: Request) -> ActionHandler:
-    """FastAPI dependency: return the shared ActionHandler or raise 503."""
+    """Return the shared ActionHandler or raise 503 (FastAPI dependency)."""
     handler: ActionHandler | None = getattr(
         request.app.state, "action_handler", None
     )
