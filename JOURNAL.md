@@ -35,3 +35,14 @@ Reste      : le bras n'existe pas dans le modèle physique (angles de repos simu
              Gazebo est une vérité terrain, pas un comptage de roues ; la caméra Astra n'est pas branchée ;
              `gz_ros2_control` absent (la base est pilotée par le plugin mécanum, pas par ros2_control).
 Ensuite    : étape 1b — les réflexes de S1 en C++, en commençant par le défaut 1.
+
+## 2026-12-30 — étape 1b : la protection de S1 arrête vraiment le robot simulé
+
+Fait       : scénario d'échec joué dans Gazebo : on demande 2 m, l'obstacle est à 2 m. S1 doit
+             arrêter la base, et le skill doit le dire au lieu de prétendre avoir réussi.
+Preuve     : `clawbot sil --dx 2.0` → goal outcome 1, code **SAFETY_OBSTACLE**, mesure /odom
+             **1,7166 m** parcourus (175 échantillons), robot arrêté avant l'obstacle, aucun contact.
+Commit     : `main` ec1510c et suivants.
+Reste      : l'arrêt se fait par le critère du défaut 1 (un obstacle annule toute consigne, y compris
+             reculer) — c'est justement ce que les réflexes en C++ doivent remplacer.
+Ensuite    : défaut 1 traité proprement, test rouge d'abord.
