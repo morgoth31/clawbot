@@ -99,3 +99,21 @@ Reste      : le banc teste la géométrie, pas le nœud : la valeur de `corridor
              calcule depuis `/cmd_vel/skill` n'est couverte par aucune mesure de bout en bout.
 Ensuite    : tâche 1.2 — rotation : le réflexe n'écrit jamais `angular.z`, donc en mode actif
              il annule toute rotation (mesuré : NO_PROGRESS, 0,0 rad).
+
+## 2026-12-30 13:10 — étape 1, tâche 1.2 : la rotation est jugée et transmise
+
+Fait       : `rayon_balaye()` mesure le disque balayé depuis le LiDAR (0,2625 m avec le déport
+             de 10,5 cm, contre 0,1656 m en l'ignorant) ; `rotation_possible()` exige en plus
+             que le tour soit réellement observé sur 360° ; `evaluate_rotation()` sépare
+             l'arbitrage de la géométrie ; le nœud lit `angular.z`, publie `angular.z` et
+             expose `rotation_libre` dans sa décision.
+Preuve     : bancs 24 + 9 + 9 + 16 = 58 cas, 0 échec ; `clawbot test` = 449 tests, 0 échec ;
+             `clawbot sil --dyaw 1.5708 --reflexe-actif` → 1,5511 rad mesurés, outcome SUCCEEDED,
+             décision `allowed` avec `demande_wz=0.8`, `rotation_libre=true`, `wz=0.8`.
+Commit     : 6acfc3f sur main, poussé.
+Reste      : le refus de rotation n'est prouvé qu'au niveau du banc : aucun essai en
+             simulation ne place un obstacle à moins de 0,3125 m pour voir la base refuser de
+             tourner. Écarté aussi : le plan annonçait 0,2683 m de rayon, le calcul exact donne
+             0,2625 m — erreur d'arithmétique du plan, vérifiée par le test.
+Ensuite    : tâche 1.3 — priorités des consignes (manette > Hermes > Nav2 > skills) et
+             expiration à 0,3 s.
