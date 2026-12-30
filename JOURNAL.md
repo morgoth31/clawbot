@@ -210,3 +210,22 @@ Ensuite    : étape 2 — `clawbot hil`, même launch avec backend matériel fac
 3. **256 tests de l'exécutif ne tournaient pas** : à `ROS_DOMAIN_ID=99`, `colcon test` annonce
    « 1 test, 1 skipped » pour `clawbot_executive` ; à 98, il en exécute 257. Le harnais fait
    désormais une seconde passe à 98. Total : 452 → 708 tests.
+
+## 2026-12-30 18:40 — étape 2 : un seul fichier de lancement, trois sources de mouvement
+
+Fait       : `backend:=sim|hil|robot` dans `sim.launch.py` — Gazebo et le pont seulement en `sim`,
+             un nœud `materiel_factice` en `hil` (horloge, odométrie intégrée, scan 360×5 m, IMU),
+             rien en `robot` et horloge réelle. `clawbot hil` réutilise le harnais de mesure de
+             `sil` : même scénario, même sonde, backend différent.
+Preuve     : avancer 0,30 → sim 0,2804 m / hil 0,2811 m (+0,25 %) ; rotation 1,5708 → 1,5513 rad
+             dans les deux modes (0,0 %). Cible du §8 : ±5 %. `clawbot test` = 718 tests, 0 échec
+             (dont 11 nouveaux cas de cinématique du backend factice).
+Commit     : à venir.
+Reste      : (a) le mode `robot` est écrit mais jamais exécuté — il n'y a pas de robot accessible
+             depuis ce poste, et rien ne prouve qu'un lancement sur le Jetson se comporte comme
+             ici ; (b) le backend factice n'intègre que la cinématique : ni friction, ni patinage,
+             ni dynamique de roue, et il ne remplace donc pas la qualification d'un déplacement
+             réel ; (c) le §8 demande aussi la vérification de l'inhibition indépendante des
+             moteurs et des servos en mode hil — elle dépend du matériel et reste à faire.
+Ensuite    : étape 3 — SLAM Toolbox + Nav2 sur un monde enrichi d'une pièce, retour au départ
+             à moins de 20 cm.

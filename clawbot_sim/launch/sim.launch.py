@@ -27,7 +27,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, TimerAction
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import IfElseSubstitution, LaunchConfiguration
+from launch.substitutions import IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
@@ -73,6 +73,19 @@ def generate_launch_description() -> LaunchDescription:
     headless = LaunchConfiguration("headless")
     jeton = LaunchConfiguration("jeton_operateur")
     reflexe_actif = LaunchConfiguration("reflexe_actif")
+    backend = LaunchConfiguration("backend")
+    # Conditions composées : launch n'a pas de « et » entre conditions, seulement la
+    # substitution Python. `headless` arrive ici en texte ("true"/"false").
+    backend_sim = PythonExpression(["'", backend, "' == 'sim'"])
+    gazebo_gui = PythonExpression(
+        ["'", backend, "' == 'sim' and '", headless, "' == 'false'"])
+    gazebo_serveur = PythonExpression(
+        ["'", backend, "' == 'sim' and '", headless, "' == 'true'"])
+    backend_factice = PythonExpression(["'", backend, "' == 'hil'"])
+    horloge_simulee = PythonExpression(["'", backend, "' != 'robot'"])
+    # `IfElseSubstitution` choisit une valeur de paramètre ; ParameterValue la type.
+    sim_time = ParameterValue(IfElseSubstitution(horloge_simulee, "true", "false"),
+                              value_type=bool)
 
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="false",
@@ -94,19 +107,31 @@ def generate_launch_description() -> LaunchDescription:
                         "rejoués sous les deux autorités et donnent les mêmes chiffres "
                         "(voir JOURNAL). S1 ne sera retiré qu'après revue."),
 
-        LogInfo(msg="clawbot sim : Gazebo + pont + S1 + S2 ; la base roule sous contrôle de S1"),
+        # Trois modes, un seul fichier (§8 de la V3) : seule change la source des capteurs
+        # et des moteurs. `sim` : Gazebo et le pont sur cette machine. `hil` : les mêmes
+        # nœuds, sans pilote matériel, alimentés par un backend factice — c'est le mode
+        # dans lequel le Jetson rejoint la simulation, et celui qu'on peut mesurer ici.
+        # `robot` : aucun backend simulé, horloge réelle, pilotes réels côté robot.
+        DeclareLaunchArgument("backend", default_value="sim",
+                              description="sim | hil | robot"),
+
+        LogInfo(msg=["clawbot ", LaunchConfiguration("backend"),
+                     " : S1 + réflexe + exécutif ; backend ",
+                     IfElseSubstitution(PythonExpression(
+                         ["'", LaunchConfiguration("backend"), "' == 'sim'"]),
+                         "Gazebo (sim), ", "factice (hil / robot) ")]),
 
         ExecuteProcess(
             cmd=["ign", "gazebo", "-r", "-v", "2", monde],
             additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
-            condition=UnlessCondition(headless),
+            condition=IfCondition(gazebo_gui),
         ),
         ExecuteProcess(
             cmd=["ign", "gazebo", "-s", "-r", "-v", "2", monde],
             additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
-            condition=IfCondition(headless),
+            condition=IfCondition(gazebo_serveur),
         ),
 
         # Pont : une seule chose descend vers les roues, /cmd_vel_safe.
@@ -114,13 +139,16 @@ def generate_launch_description() -> LaunchDescription:
             cmd=["ros2", "run", "ros_gz_bridge", "parameter_bridge", "--ros-args",
                  "-p", ["config_file:=", pont]],
             output="screen",
+            # En hil, il n'y a pas de Gazebo à relier : le backend factice parle ROS
+            # directement. C'est le « HIL sans pont » du §8.
+            condition=IfCondition(backend_sim),
         ),
 
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
             output="screen",
-            parameters=[{"robot_description": description, "use_sim_time": True}],
+            parameters=[{"robot_description": description, "use_sim_time": sim_time}],
         ),
 
         # S1 : l'arbitre. Les services d'armement ne sont ouverts qu'à l'opérateur, par un
@@ -131,7 +159,7 @@ def generate_launch_description() -> LaunchDescription:
             name="safety_arbitrator",
             output="screen",
             parameters=[parametres_s1,
-                        {"operator_token_file": jeton, "use_sim_time": True}],
+                        {"operator_token_file": jeton, "use_sim_time": sim_time}],
             # Remplacement démontré, pas suppression : S1 reste vivant, continue d'évaluer
             # ses protections et de publier /safety/state ; seule sa sortie de vitesse est
             # déviée pour que le réflexe pilote. On peut ainsi comparer les deux.
@@ -152,7 +180,7 @@ def generate_launch_description() -> LaunchDescription:
             name="skill_server",
             output="screen",
             parameters=[{
-                "use_sim_time": True,
+                "use_sim_time": sim_time,
                 # Ces trois fichiers vivent à la racine du dépôt et ne sont installés par
                 # aucun paquet : les nommer évite le chemin par défaut, qui pointe dans
                 # l'arborescence d'installation et n'existe pas.
@@ -173,13 +201,23 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{"pilote": ParameterValue(reflexe_actif, value_type=bool)}],
         ),
 
+        # Backend factice : en hil, il tient la place de Gazebo — horloge, odométrie,
+        # scan, IMU — et n'ouvre aucun chemin vers un moteur ou un servo.
+        Node(
+            package="clawbot_sim",
+            executable="materiel_factice",
+            name="materiel_factice",
+            output="screen",
+            condition=IfCondition(backend_factice),
+        ),
+
         # Ce que Gazebo ne fournit pas, déclaré pour ce qu'il est : simulé.
         Node(
             package="clawbot_sim",
             executable="capteurs_factices",
             name="capteurs_factices",
             output="screen",
-            parameters=[{"use_sim_time": True,
+            parameters=[{"use_sim_time": sim_time,
                          "tension_v": LaunchConfiguration("tension_v")}],
         ),
 
@@ -202,7 +240,7 @@ def generate_launch_description() -> LaunchDescription:
                 output="screen",
                 arguments=["-d", os.path.join(os.path.dirname(partage_sim), "..", "..",
                                               "..", "rviz", "clawbot.rviz")],
-                parameters=[{"use_sim_time": True}],
+                parameters=[{"use_sim_time": sim_time}],
                 condition=IfCondition(rviz),
             ),
         ]),

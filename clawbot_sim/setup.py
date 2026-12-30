@@ -16,5 +16,6 @@ setup(
     entry_points={"console_scripts": [
         "fake_inputs = clawbot_sim.fake_inputs:main",
         "capteurs_factices = clawbot_sim.capteurs_factices:main",
+        "materiel_factice = clawbot_sim.materiel_factice:main",
     ]},
 )
