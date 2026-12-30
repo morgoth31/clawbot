@@ -110,6 +110,12 @@ int main() {
   const auto fort = valider_mesures(incline, l, kDemande);
   check("inclinaison 20 deg : arret", fort.vitesse_max_m_s == 0.0);
   check("inclinaison 20 deg : alerte inclinaison", (fort.alertes & kInclinaison) != 0u);
+  check("inclinaison 20 deg : arret impose", fort.arret_impose);
+
+  // Une rotation pure a une demande lineaire nulle : elle ne doit pas passer pour un arret.
+  const auto rotation_seule = valider_mesures(tout_va_bien(), l, 0.0);
+  check("rotation pure : pas d'arret impose", !rotation_seule.arret_impose);
+  check("rotation pure : aucune alerte", rotation_seule.alertes == kAucune);
 
   Mesures presque = tout_va_bien();
   presque.roulis_rad = 11.0 * kPi / 180.0;

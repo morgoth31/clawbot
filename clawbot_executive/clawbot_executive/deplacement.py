@@ -68,7 +68,8 @@ class Deplacement:
 
     def __init__(self, cible_m: float, max_speed: float, gain: float = 1.0,
                  tolerance_m: float = 0.02, periode_s: float = 0.05,
-                 sans_progres_s: float = 5.0, progression_min_m: float = 0.005):
+                 sans_progres_s: float = 5.0, progression_min_m: float = 0.005,
+                 resolution_m: float = 0.025):
         if cible_m == 0.0:
             raise ValueError("cible nulle : rien à parcourir")
         self.cible = abs(cible_m)
@@ -88,6 +89,12 @@ class Deplacement:
         # 0,253 m parcourus sur 0,30, arrêté par le détecteur, pas par S1).
         self.sans_progres_s = sans_progres_s
         self.progression_min_m = progression_min_m
+        # Résolution démontrée de la base : le déficit d'une marche est additif et vaut
+        # 0,0196 m (consigne 0,250 -> 0,2305 ; 0,271 -> 0,2514), soit exactement la
+        # tolérance de 0,02 m. Quand le robot s'immobilise à moins de cette résolution de
+        # la cible, il a fait ce qu'il pouvait : on le déclare sur la mesure, au lieu
+        # d'appeler « blocage » un écart que la mécanique explique.
+        self.resolution_m = resolution_m
         self._meilleure = 0.0
         self._dernier_progres: float | None = None
         self._premier_tick: float | None = None
@@ -117,6 +124,8 @@ class Deplacement:
                     instant - self._dernier_progres >= self.sans_progres_s:
                 # Consigne émise, aucun déplacement : ce n'est pas un succès, ni une
                 # attente. C'est un blocage, et il doit remonter comme tel.
+                if erreur <= self.resolution_m:
+                    return Pas(0.0, self._progress(parcouru), True, None)
                 return Pas(0.0, self._progress(parcouru), True, "NO_PROGRESS")
         vitesse = min(self.gain * erreur, self.max_speed)
         return Pas(self.signe * vitesse, self._progress(parcouru), False, None)

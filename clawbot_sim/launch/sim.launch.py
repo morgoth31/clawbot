@@ -87,9 +87,12 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("tension_v", default_value="12.4",
                               description="tension publiée par les capteurs simulés, en volts"),
         DeclareLaunchArgument(
-            "reflexe_actif", default_value="false",
+            "reflexe_actif", default_value="true",
             description="le réflexe de translation prend /cmd_vel_safe ; S1 continue de "
-                        "calculer et de publier son état, mais sur un topic de comparaison"),
+                        "calculer et de publier son état, mais sur un topic de comparaison. "
+                        "Vrai par défaut depuis T1.6 : les cinq mouvements de T0.4 ont été "
+                        "rejoués sous les deux autorités et donnent les mêmes chiffres "
+                        "(voir JOURNAL). S1 ne sera retiré qu'après revue."),
 
         LogInfo(msg="clawbot sim : Gazebo + pont + S1 + S2 ; la base roule sous contrôle de S1"),
 

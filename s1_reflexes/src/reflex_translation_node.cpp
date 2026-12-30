@@ -221,7 +221,10 @@ class ReflexeTranslation : public rclcpp::Node {
         demande_norme > 0.0
             ? std::min(1.0, validation_.vitesse_max_m_s / demande_norme)
             : 1.0;
-    if (validation_.vitesse_max_m_s <= 0.0) {
+    // Une rotation pure n'a aucune demande linéaire : son plafond de vitesse est donc nul
+    // sans que rien n'interdise de tourner. Seul un arrêt imposé par la mesure coupe le
+    // lacet — sinon la garde de tension ou d'IMU ci-dessus éteindrait la rotation.
+    if (validation_.arret_impose) {
       wz_sortie = 0.0;
     }
     const double cmd_vx = decision.vx * facteur;

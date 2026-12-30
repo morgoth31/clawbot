@@ -177,3 +177,36 @@ Reste      : défaut 7 du §4 — une carte moteur qui garde la dernière vitess
              dans le dépôt : à écrire au moment du déploiement, pas ici.
 Ensuite    : tâche 1.6 — bascule de l'autorité (reflexe actif par défaut, S1 conservé en
              comparaison, cinq démonstrations de T0.4 rejouées).
+
+## 2026-12-30 17:10 — étape 1, tâche 1.6 : le réflexe devient l'autorité, S1 reste témoin
+
+Fait       : `reflexe_actif` par défaut à `true` ; S1 reste vivant, remappé sur
+             `/s1/legacy/cmd_vel_safe`, et continue de publier `/safety/state`. Le harnais SIL
+             suit le défaut du launch (`--sans-reflexe` reproduit l'ancienne autorité). Les cinq
+             mouvements de T0.4 ont été rejoués sous la nouvelle autorité.
+Preuve     : avancer 0,30 → 0,2804 m, « arrivé à 0.280 », verdict OK ; reculer 0,30 → −0,2802 m
+             (S1 seul refusait : 0,0 m) ; latéral 0,20 → 0,1794 m, « arrivé à 0.179 » ;
+             rotation 1,5708 → 1,5513 rad ; mur à 2 m → 1,5884 m puis arrêt.
+             `clawbot test` = **708 tests, 0 échec, 10 skipped** (contre 452 avant la journée).
+Commit     : à venir (voir ci-dessous).
+Reste      : (a) le code rendu pour l'arrêt sur obstacle est NO_PROGRESS et non
+             SAFETY_OBSTACLE : l'exécutif lit encore l'état de S1, pas la décision du réflexe ;
+             (b) le scan simulé rend parfois 18/360 rayons — le harnais refuse désormais de
+             mesurer (il le nomme) au lieu de mesurer un refus de capteur.
+Ensuite    : étape 2 — `clawbot hil`, même launch avec backend matériel factice.
+
+### Trois défauts trouvés en chemin (tous corrigés, tous mesurés)
+
+1. **Rotation tuée par la garde de vitesse linéaire** (introduite en T1.4) : une rotation pure a
+   une demande linéaire nulle, donc un plafond nul, et le nœud en déduisait l'arrêt. Le lacet
+   sortait à 0 alors que `rotation_libre` valait `true`. Séparé en `arret_impose`, qui ne
+   dépend que de la mesure (inclinaison, demande impossible).
+2. **Le seuil de réussite était égal au défaut de la base** : le déplacement laisse
+   systématiquement ~0,0196 m en route, et la tolérance vaut 0,02 m. Un latéral de 0,20 m
+   s'arrêtait à 0,1794 m — 0,6 mm sous le seuil — et l'exécutif annonçait « blocage : aucune
+   progression » après avoir accepté le mouvement. Ajout d'une résolution mesurée (0,025 m)
+   utilisée quand la base s'immobilise, et dans le contrôle final. Le chiffre rendu reste la
+   mesure (0,179), pas la cible.
+3. **256 tests de l'exécutif ne tournaient pas** : à `ROS_DOMAIN_ID=99`, `colcon test` annonce
+   « 1 test, 1 skipped » pour `clawbot_executive` ; à 98, il en exécute 257. Le harnais fait
+   désormais une seconde passe à 98. Total : 452 → 708 tests.

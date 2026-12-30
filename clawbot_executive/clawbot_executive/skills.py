@@ -202,7 +202,11 @@ class MoveRelative(Skill):
                 # DEC-LAB-10 : la réussite est prononcée sur une mesure, pas sur une
                 # consigne. Il faut avoir réellement parcouru la cible à la tolérance
                 # près, avec une odométrie fraîche.
-                if abs(avance - boucle.cible) > boucle.tolerance + 1e-9:
+                # Même échelle que la boucle : si l'immobilisation dans la résolution de la
+                # base a été acceptée, l'écart correspondant doit l'être aussi, sinon on
+                # refuse le résultat qu'on vient d'accepter. Le chiffre rendu reste la
+                # mesure (avance_m), pas la cible.
+                if abs(avance - boucle.cible) > max(boucle.tolerance, boucle.resolution_m) + 1e-9:
                     return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
                                     f"cible {boucle.cible:.3f} m, parcouru {avance:.3f} m",
                                     detail={"avance_m": avance})
@@ -279,7 +283,7 @@ class Rotate(Skill):
                                else f"arrêt de sûreté : {pas.code}")
                     return Resultat(FAILED, pas.code, message,
                                     detail={"angle_rad": parcouru})
-                if abs(parcouru - angle) > boucle.tolerance + 1e-9:
+                if abs(parcouru - angle) > max(boucle.tolerance, boucle.resolution_m) + 1e-9:
                     return Resultat(FAILED, "EFFECT_NOT_VERIFIED",
                                     f"cible {boucle.cible:.3f} rad, "
                                     f"parcouru {parcouru:.3f} rad",

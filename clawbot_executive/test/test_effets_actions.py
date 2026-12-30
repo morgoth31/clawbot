@@ -40,6 +40,37 @@ def test_absence_de_progression_rend_un_echec_explicite():
     assert pas.vitesse_mps == 0.0
 
 
+def test_immobilisation_dans_la_resolution_declare_sur_la_mesure():
+    """Cible 0,20 m, robot arrêté à 0,1794 m : ce n'est pas un blocage, c'est la résolution.
+
+    Mesuré : le déficit d'une marche est additif et vaut 0,0196 m. Avec une tolérance de
+    0,02 m, un déplacement latéral de 0,20 m s'arrête à 0,1794 m — 0,6 mm sous la
+    tolérance — et l'ancienne boucle le déclarait « blocage : aucune progression » alors
+    que la base avait fait exactement ce qu'elle sait faire.
+    """
+    boucle = Deplacement(cible_m=0.20, max_speed=0.20, sans_progres_s=2.0)
+    t = 100.0
+    assert boucle.pas(0.1794, None, t).termine is False
+    t += 2.1
+    pas = boucle.pas(0.1794, None, t)
+    assert pas.termine is True
+    assert pas.code is None, f"resolution mal appliquee : {pas.code}"
+    assert pas.vitesse_mps == 0.0
+    # progress est une fraction de la cible : 0,1794/0,20 = 0,897, pas 0,1794.
+    assert 0.85 < pas.progress < 1.0, f"progression incoherente : {pas.progress}"
+
+
+def test_immobilisation_hors_resolution_reste_un_blocage():
+    """0,10 m parcourus sur 0,50 : là, c'est bien un blocage."""
+    boucle = Deplacement(cible_m=0.50, max_speed=0.20, sans_progres_s=2.0)
+    t = 100.0
+    assert boucle.pas(0.10, None, t).termine is False
+    t += 2.1
+    pas = boucle.pas(0.10, None, t)
+    assert pas.termine is True
+    assert pas.code == "NO_PROGRESS"
+
+
 def test_une_progression_reelle_efface_le_risque_de_faux_blocage():
     boucle = Deplacement(cible_m=0.5, max_speed=0.15, sans_progres_s=2.0)
     t = 0.0

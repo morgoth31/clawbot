@@ -69,14 +69,26 @@ class Scenario(Node):
         cle = (d.get("status"), d.get("demande_wz"))
         if not self.reflexe or (self.reflexe[-1].get("status"),
                                 self.reflexe[-1].get("demande_wz")) != cle:
+            # Toutes les grandeurs qui ont servi au jugement, pas seulement celles qui
+            # l'ont validé : sans left/right/corridor et sans la demande latérale, un refus
+            # de déplacement latéral est illisible (« allowed » puis rien ne bouge).
             self.reflexe.append({"t_regle": round(time.monotonic(), 2),
                                  "status": d.get("status"),
                                  "demande_vx": d.get("demande_vx"),
+                                 "demande_vy": d.get("demande_vy"),
                                  "demande_wz": d.get("demande_wz"),
+                                 "vx": d.get("vx"),
+                                 "vy": d.get("vy"),
                                  "wz": d.get("wz"),
                                  "rotation_libre": d.get("rotation_libre"),
                                  "front_m": d.get("front_m"),
-                                 "rear_m": d.get("rear_m")})
+                                 "rear_m": d.get("rear_m"),
+                                 "left_m": d.get("left_m"),
+                                 "right_m": d.get("right_m"),
+                                 "corridor_m": d.get("corridor_m"),
+                                 "source": d.get("source"),
+                                 "age_scan_s": d.get("age_scan_s"),
+                                 "alertes": d.get("alertes")})
 
     def _sur_etat(self, msg) -> None:
         self.etat_s1 = msg.data

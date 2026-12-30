@@ -63,13 +63,19 @@ struct Limites {
 struct Validation {
   double vitesse_max_m_s{0.0};
   unsigned alertes{kAucune};
+  // Arrêt imposé par la mesure, indépendant de l'allure demandée. Sert à couper aussi la
+  // rotation : une base inclinée ne tourne pas non plus. « Vitesse max nulle » ne suffit
+  // pas — une rotation pure a une demande linéaire nulle, donc un plafond nul sans que
+  // rien n'interdise de tourner.
+  bool arret_impose{false};
 };
 
 inline Validation valider_mesures(const Mesures& m, const Limites& l, double vitesse_demandee) {
   Validation v{};
   if (!std::isfinite(vitesse_demandee) || !std::isfinite(l.vitesse_reduite_m_s) ||
       !std::isfinite(l.inclinaison_max_rad)) {
-    return v;  // 0 m/s, aucune alerte : l'appelant a passé quelque chose d'impossible
+    v.arret_impose = true;  // demande impossible : on ne roule pas et on ne tourne pas
+    return v;
   }
   const double demande = std::abs(vitesse_demandee);
   double plafond = demande;
@@ -88,6 +94,7 @@ inline Validation valider_mesures(const Mesures& m, const Limites& l, double vit
     // Une base inclinée n'est pas une base posée : on ne roule pas dessus.
     v.alertes |= kInclinaison;
     plafond = 0.0;
+    v.arret_impose = true;
   } else if (presents && !finis) {
     v.alertes |= kImuAberrante;
     reduire();

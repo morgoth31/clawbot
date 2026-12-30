@@ -2,7 +2,10 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
-#   clawbot sil [--dx m] [--dy m] [--dyaw rad] [--reflexe-actif]  scénario SIL mesuré
+#   clawbot sil [--dx m] [--dy m] [--dyaw rad] [--sans-reflexe]  scénario SIL mesuré
+#                                                                  (réflexe = autorité par
+#                                                                  défaut ; --sans-reflexe
+#                                                                  reproduit S1 seul)
 #   clawbot test [paquet]           compilation et tests dans la sandbox, sans réseau
 #   clawbot rviz sim|robot          RViz seul
 #   clawbot hil | robot | deploy    pas encore implémenté (étapes 2 et suivantes)
@@ -56,6 +59,13 @@ commande_test() {
             # pytest existent et n'ont jamais tourné. C'est un faux vert, pas un résultat.
             colcon test --build-base /tmp/b --install-base /tmp/i ${portee_test[*]} \
                 --python-testing pytest --return-code-on-test-failure || exit 1
+            # Deuxième passe, domaine 98 : les tests rclpy de l'exécutif exigent
+            # ROS_DOMAIN_ID=98 et sont ignorés en silence à 99 — mesuré 257 cas à 98,
+            # 0 à 99. L'exécutif porte les skills et les codes de sûreté : le laisser
+            # hors du test serait exactement le faux vert qu'on a déjà corrigé deux fois.
+            ROS_DOMAIN_ID=98 colcon test --build-base /tmp/b --install-base /tmp/i \
+                --packages-select ${paquet:-clawbot_executive} --python-testing pytest \
+                --return-code-on-test-failure || exit 1
             colcon test-result --test-result-base /tmp/b --verbose | tail -5
         "
 }
@@ -114,7 +124,10 @@ commande_sim() {
 # Le serveur d'actions dit « arrivé à 0,281 m » ; ce n'est pas une preuve. La preuve, c'est
 # /odom relu par un nœud qui ne fait que mesurer, avant et après le goal.
 commande_sil() {
-    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=false
+    # Le réflexe est l'autorité depuis T1.6 : le harnais suit le défaut du launch. Pour
+    # reproduire l'ancienne autorité (S1 seul), --sans-reflexe ; les deux colonnes se
+    # comparent alors dans les mêmes conditions.
+    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=true
     while [ $# -gt 0 ]; do
         case "$1" in
             --dx) dx=$2; shift 2 ;;
@@ -122,6 +135,7 @@ commande_sil() {
             --dyaw) dyaw=$2; shift 2 ;;
             --tolerance) tolerance=$2; shift 2 ;;
             --reflexe-actif) reflexe_actif=true; shift ;;
+            --sans-reflexe) reflexe_actif=false; shift ;;
             *) echo "option inconnue : $1" >&2; return 2 ;;
         esac
     done
@@ -165,7 +179,9 @@ commande_sil() {
         # alors que le graphe est sain -- constate ici : apres « ros2 daemon stop », la meme
         # commande rend une mesure immediate. Une garde qui depend d'un demon partage n'est
         # pas une garde.
-        if ! timeout 90 python3 /ws/clawbot_sim/scripts/attente_odom.py 90 /odom; then
+        # 150 s : le lancement comprend la compilation incrémentale et le démarrage de
+        # Gazebo ; 90 s suffisaient à l'odométrie seule, pas au scan complet.
+        if ! timeout 150 python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom; then
             echo 'la base ne publie pas : diagnostic' >&2
             if ! ign model --list 2>/dev/null | grep -q clawbot; then
                 echo 'le robot n est pas dans le monde : pose echouee' >&2
