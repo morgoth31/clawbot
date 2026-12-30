@@ -146,12 +146,13 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{"use_sim_time": True}],
         ),
 
-        # Pose du robot dans le monde, dès que Gazebo écoute.
-        TimerAction(period=6.0, actions=[
+        # Pose du robot dans le monde, et vérification qu'il y est. `create` peut répondre
+        # avant que le serveur n'accepte la requête : le modèle n'apparaît alors jamais, et le
+        # pont publie /odom dans le vide (topic présent, zéro message).
+        TimerAction(period=4.0, actions=[
             ExecuteProcess(
-                cmd=["ros2", "run", "ros_gz_sim", "create", "-world", "vide",
-                     "-file", [modeles, "/clawbot/model.sdf"],
-                     "-name", "clawbot", "-x", "0", "-y", "0", "-z", "0.01"],
+                cmd=["bash", os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
+                                          "poser_robot.sh"), modeles, "vide", "clawbot"],
                 output="screen",
             ),
         ]),

@@ -119,7 +119,14 @@ commande_sil() {
             || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
         ( timeout 200 ros2 launch clawbot_sim sim.launch.py headless:=true >/tmp/sim.log 2>&1 & )
-        sleep 26
+        sleep 24
+        # Sans modèle dans le monde, /odom existe (le pont crée ses éditeurs) mais ne publie
+        # rien : le scénario échouerait sur « aucune odométrie » au lieu de dire la vraie cause.
+        if ! ign model --list 2>/dev/null | grep -q clawbot; then
+            echo 'le robot n est pas dans le monde : pose echouee' >&2
+            grep -iE 'poser_robot|echec|error' /tmp/sim.log | head -5 >&2
+            exit 1
+        fi
         timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --tolerance $tolerance
         code=\$?
         echo '--- journal de la simulation (dernières lignes) ---'
