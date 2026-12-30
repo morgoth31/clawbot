@@ -51,6 +51,21 @@
   gz_type_name: "ignition.msgs.Twist"
   direction: ROS_TO_GZ
 
+# Caméra de profondeur (Astra). Gazebo publie la profondeur brute sur /astra en 32FC1 —
+# des mètres par pixel, sans facteur d'échelle — et les paramètres sur /camera_info.
+# Les noms ROS sont ceux qu'attendent RTAB-Map et la vision.
+- ros_topic_name: "/camera/depth/image_raw"
+  gz_topic_name: "/astra"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/depth/camera_info"
+  gz_topic_name: "/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+
 # Repères : odom -> base_footprint, publié par le plugin mécanum.
 - ros_topic_name: "/tf"
   gz_topic_name: "/tf"

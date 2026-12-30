@@ -2,6 +2,7 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
+#   clawbot profondeur              caméra de profondeur : trois distances à 5 cm près
 #   clawbot nav [--distance m]      SLAM + Nav2 dans la pièce, retour au départ mesuré
 #   clawbot hil [--dx m] [--dy m] [--dyaw rad]   même scénario, backend factice (pas de Gazebo)
 #   clawbot sil [--dx m] [--dy m] [--dyaw rad] [--sans-reflexe]  scénario SIL mesuré
@@ -211,6 +212,45 @@ commande_hil() {
     commande_sil --backend hil "$@"
 }
 
+# --- profondeur : trois distances de référence, tolérance 5 cm ------------------------
+# Le monde `profondeur.sdf` place trois panneaux à 1,50 / 2,00 / 3,00 m sous trois azimuts.
+# La mesure se fait sur une seule image : les références viennent de la géométrie du monde,
+# jamais d'une odométrie.
+commande_profondeur() {
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
+    if [ ! -s "$JETON_SIM" ]; then
+        echo "jeton opérateur absent : lancer d'abord" >&2
+        echo "    $RACINE/clawbot_sim/scripts/operateur_jeton.sh $JETON_SIM" >&2
+        return 1
+    fi
+
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+
+    local nom="clawbot-prof-$$"
+    trap 'docker stop '"$nom"' >/dev/null 2>&1 || true' EXIT
+    docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
+        --entrypoint bash "$IMAGE_SIM" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source install/setup.bash
+        ( timeout 200 ros2 launch clawbot_sim sim.launch.py monde:=profondeur.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/prof.log 2>&1 & )
+        sleep 10
+        if ! timeout 120 python3 /ws/clawbot_sim/scripts/attente_odom.py 120 /odom; then
+            echo 'la base ne publie pas : diagnostic' >&2
+            grep -iE 'error|echec' /tmp/prof.log | head -5 >&2
+            exit 1
+        fi
+        timeout 90 python3 /ws/clawbot_sim/scripts/scenario_profondeur.py
+        code=\$?
+        grep -iE 'error|traceback' /tmp/prof.log | head -3
+        exit \$code
+    "
+}
+
 # --- nav : SLAM et Nav2 dans la pièce, mesure du retour au départ ----------------------
 # Le critère de l'étape 3 est un chiffre : la distance entre le départ et l'arrivée, lue sur
 # /odom par le scénario lui-même. Un goal réussi n'est pas un retour au départ.
@@ -285,6 +325,7 @@ case "${1:-}" in
     rviz)   shift; commande_rviz "${1:-sim}" ;;
     hil)    shift; commande_hil "$@" ;;
     nav)    shift; commande_nav "$@" ;;
+    profondeur) shift; commande_profondeur "$@" ;;
     robot)  echo "clawbot robot : étape 2. Le déploiement sur le Jetson se fera par 'clawbot deploy'." ; exit 3 ;;
     deploy) echo "clawbot deploy : étape 2. Aujourd'hui, le robot tourne sur la version publiée du 23/11." ; exit 3 ;;
     ""|-h|--help) usage ;;

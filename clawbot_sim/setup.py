@@ -7,7 +7,8 @@ setup(
         ("share/clawbot_sim", ["package.xml"]),
         # Le monde, le modèle, le pont et le lancement sont installés : `clawbot sim` doit
         # fonctionner depuis un clone neuf, sans chemin en dur.
-        ("share/clawbot_sim/worlds", ["worlds/vide.sdf", "worlds/piece.sdf"]),
+        ("share/clawbot_sim/worlds", ["worlds/vide.sdf", "worlds/piece.sdf",
+                                      "worlds/profondeur.sdf"]),
         ("share/clawbot_sim/launch", ["launch/sim.launch.py",
                                      "launch/navigation.launch.py"]),
         ("share/clawbot_sim/config", ["config/pont.yaml", "config/slam.yaml",

@@ -1,0 +1,110 @@
+<?xml version="1.0" ?>
+<!-- Monde de référence pour la profondeur : la pièce, plus trois panneaux dont les
+     distances sont exactes par construction.
+
+Pourquoi des panneaux et pas les murs : les trois murs d'une pièce sont à la même distance
+depuis le centre, et un capteur qui rendrait trois fois la même valeur fausse passerait le
+test. Ici, trois distances distinctes — 1,50 m, 2,00 m, 3,00 m — sous trois azimuts
+distincts — −15°, 0°, +15° — tombent dans le champ étroit de l'Astra (60°). Chaque panneau
+est tourné pour faire face au capteur : une face inclinée rendrait une distance qui dépend
+de l'angle, et le test mesurerait la géométrie du monde au lieu de la justesse du capteur.
+
+Les distances sont mesurées depuis l'origine du monde, où le robot est posé, à hauteur de
+caméra (0,4196 m + 0,03 m de berceau).
+-->
+<sdf version="1.9">
+  <world name="profondeur">
+    <physics name="defaut" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.81</gravity>
+
+    <plugin filename="ignition-gazebo-physics-system"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="ignition-gazebo-user-commands-system"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="ignition-gazebo-scene-broadcaster-system"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="ignition-gazebo-sensors-system"
+            name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="ignition-gazebo-contact-system"
+            name="ignition::gazebo::systems::Contact"/>
+    <plugin filename="ignition-gazebo-imu-system"
+            name="ignition::gazebo::systems::Imu"/>
+
+    <!-- Éclairage diffus : sans lui, une caméra de profondeur rend quand même ses
+         distances, mais la couleur est noire et l'image inutilisable à l'œil. -->
+    <light type="directional" name="soleil">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>1.0 1.0 1.0 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.3 0.2 -0.9</direction>
+    </light>
+
+    <model name="sol">
+      <static>true</static>
+      <link name="lien">
+        <collision name="c"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry></collision>
+        <visual name="v"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><ambient>0.6 0.6 0.6 1</ambient><diffuse>0.6 0.6 0.6 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Panneau central : 2,00 m devant, face au capteur. -->
+    <model name="cible_2m">
+      <static>true</static>
+      <pose>2.0 0 0.45 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.02 0.40 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.02 0.40 0.40</size></box></geometry>
+          <material><ambient>0.8 0.8 0.2 1</ambient><diffuse>0.8 0.8 0.2 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Panneau gauche : 1,50 m à l'azimut +15° (vers +y), tourné de 15° pour rester
+         perpendiculaire au rayon. x = 1.5·cos15°, y = 1.5·sin15°. -->
+    <model name="cible_1m5">
+      <static>true</static>
+      <pose>1.44889 0.38823 0.45 0 0 0.261799</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.02 0.40 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.02 0.40 0.40</size></box></geometry>
+          <material><ambient>0.2 0.7 0.3 1</ambient><diffuse>0.2 0.7 0.3 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Panneau droit : 3,00 m à l'azimut −15°. -->
+    <model name="cible_3m">
+      <static>true</static>
+      <pose>2.89777 -0.77646 0.45 0 0 -0.261799</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.02 0.40 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.02 0.40 0.40</size></box></geometry>
+          <material><ambient>0.2 0.4 0.8 1</ambient><diffuse>0.2 0.4 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Mur derrière les panneaux, hors du champ : il évite qu'un rayon manqué rende
+         l'infini, ce qui masquerait une erreur d'orientation du capteur. -->
+    <model name="mur_fond">
+      <static>true</static>
+      <pose>5.0 0 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.1 8.0 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 8.0 1.0</size></box></geometry>
+          <material><ambient>0.4 0.4 0.4 1</ambient><diffuse>0.4 0.4 0.4 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <gui fullscreen="false">
+      <plugin filename="GzScene3D" name="3D View">
+        <engine>ogre2</engine>
+        <camera><pose>2 -3 2.0 0 0.35 0.7</pose></camera>
+      </plugin>
+    </gui>
+  </world>
+</sdf>

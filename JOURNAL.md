@@ -262,3 +262,30 @@ Ensuite    : étape 4 — caméra profondeur et RTAB-Map.
    alors que le monde chargé était `piece`, le service `/world/piece/create` n'était jamais
    appelé et `/odom` restait muet, sans message d'erreur. Le nom du monde est maintenant
    déduit du fichier demandé.
+
+## 2026-12-30 21:05 — étape 4 : caméra de profondeur, trois distances de référence
+
+Fait       : capteur `depth_camera` (Astra, 640 × 480, champ 60°, 30 Hz) dans `model.sdf`, sur
+             `camera_link` en (−0,0436 ; 0 ; 0,4196) ; pont vers `/camera/depth/image_raw` et
+             `/camera/depth/camera_info` ; monde `profondeur.sdf` avec trois panneaux à
+             1,50 / 2,00 / 3,00 m sous trois azimuts (−15°, 0°, +15°) ; `clawbot profondeur`.
+Preuve     : portées mesurées 1,5326 / 2,0336 / 3,0319 m contre 1,5322 / 2,0336 / 3,0321 m
+             attendues — **pire écart 0,5 mm** (critère 5 cm). Image 32FC1, focale 554,4 px.
+             `clawbot test` = 729 tests, 0 échec.
+Commit     : à venir.
+Reste      : (a) RTAB-Map n'est pas installé dans l'image `lab-desktop` — le paquet
+             `ros-humble-rtabmap-ros` est absent, donc la carte 3D du §9 n'est pas faite ;
+             la caméra et sa justesse sont le préalable. (b) Le bruit du capteur est nul :
+             la justesse géométrique est mesurée, pas la répétabilité sous bruit.
+             (c) `piece.sdf` ne contient pas encore de caméra utile à RTAB-Map (pas de
+             texture) : un nuage 3D dans une pièce unie ne se referme pas.
+
+### Deux erreurs de méthode, trouvées par les chiffres et non par la lecture
+
+1. **Signe de l'azimut.** Mon premier calcul plaçait le panneau de +15° à droite dans
+   l'image ; il est à gauche (`u` croît vers les y négatifs). Résultat du premier essai :
+   2,9275 m au lieu de 1,4489 — le panneau d'en face. Sans erreur, sans avertissement.
+2. **Offset du capteur.** La distance se mesure depuis l'objectif, 4,4 cm derrière le centre
+   du robot : l'oublier, c'est 4,4 cm sur un budget de 5 cm. Et la demi-épaisseur du panneau
+   était comptée deux fois — biais systématique de +1,00 cm sur les trois cibles, qui
+   ressemblait à une imprécision du capteur.
