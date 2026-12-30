@@ -80,7 +80,7 @@ commande_sim() {
     # Sans écran (CI, ssh), Gazebo démarre en serveur seul : sa fenêtre Qt planterait.
     local sans_ecran=false
     [ -n "${DISPLAY:-}" ] || sans_ecran=true
-    local lancer="source /opt/ros/humble/setup.bash && colcon build >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran jeton_operateur:=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}"
+    local lancer="source /opt/ros/humble/setup.bash && colcon build --packages-skip clawbot_hardware_interface clawbot_moveit_config >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran jeton_operateur:=$JETON_SIM"
     echo "clawbot sim — domaine 30, image $IMAGE_SIM"
     echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
     docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"
@@ -118,7 +118,7 @@ commande_sil() {
         colcon build --packages-skip clawbot_hardware_interface clawbot_moveit_config >/tmp/b.log 2>&1 \
             || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
-        ( timeout 200 ros2 launch clawbot_sim sim.launch.py headless:=true >/tmp/sim.log 2>&1 & )
+        ( timeout 200 ros2 launch clawbot_sim sim.launch.py headless:=true jeton_operateur:=$JETON_SIM >/tmp/sim.log 2>&1 & )
         sleep 24
         # Sans modèle dans le monde, /odom existe (le pont crée ses éditeurs) mais ne publie
         # rien : le scénario échouerait sur « aucune odométrie » au lieu de dire la vraie cause.
