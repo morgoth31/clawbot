@@ -30,6 +30,17 @@ from nav_msgs.msg import Odometry
 from std_srvs.srv import Trigger
 
 
+def composantes(dx: float = 0.0, dy: float = 0.0, dyaw: float = 0.0) -> tuple:
+    """Traduit la demande en (dx, dy, dyaw). Les zéros restent des zéros : rien n'est inventé."""
+    return (float(dx), float(dy), float(dyaw))
+
+
+def lacet(quaternion) -> float:
+    """Lacet (rad) d'un quaternion ROS (x, y, z, w), ramené dans ]-pi, pi]."""
+    _, _, z, w = quaternion
+    return math.atan2(2.0 * (w * z), 1.0 - 2.0 * z * z)
+
+
 class Scenario(Node):
     def __init__(self, args: argparse.Namespace) -> None:
         super().__init__("scenario_deplacement_sil")
@@ -65,7 +76,8 @@ class Scenario(Node):
 
     def _sur_odom(self, msg: Odometry) -> None:
         p = msg.pose.pose.position
-        self.trajectoire.append((time.monotonic(), p.x, p.y))
+        q = msg.pose.pose.orientation
+        self.trajectoire.append((time.monotonic(), p.x, p.y, lacet((q.x, q.y, q.z, q.w))))
 
     # ── appels de service ────────────────────────────────────────────────────
     def _appeler(self, client, nom: str) -> tuple[bool, str]:
@@ -92,19 +104,28 @@ class Scenario(Node):
                                       self.get_clock().now().nanoseconds / 1e9))
         if not self.trajectoire:
             raise RuntimeError("aucune odométrie reçue sur /odom en 10 s")
-        _, x, y = self.trajectoire[-1]
+        _, x, y, _ = self.trajectoire[-1]
         return x, y
+
+    def _lacet_actuel(self) -> float:
+        if not self.trajectoire:
+            raise RuntimeError("aucun lacet reçu sur /odom")
+        return self.trajectoire[-1][3]
 
     def _chemin(self) -> float:
         total = 0.0
-        for (_, x0, y0), (_, x1, y1) in zip(self.trajectoire, self.trajectoire[1:]):
+        for (_, x0, y0, _), (_, x1, y1, _) in zip(self.trajectoire, self.trajectoire[1:]):
             total += math.hypot(x1 - x0, y1 - y0)
         return total
 
     def executer(self) -> dict:
-        resultat: dict = {"demande_m": self.args.dx}
+        dx, dy, dyaw = composantes(self.args.dx, self.args.dy, self.args.dyaw)
+        resultat: dict = {"demande": {"dx_m": dx, "dy_m": dy, "dyaw_rad": dyaw}}
         depart = self._position()
-        resultat["odom_depart"] = {"x": round(depart[0], 4), "y": round(depart[1], 4)}
+        lacet_depart = self._lacet_actuel()
+        resultat["odom_depart"] = {
+            "x": round(depart[0], 4), "y": round(depart[1], 4),
+            "lacet_rad": round(lacet_depart, 4)}
 
         ok, message = self._appeler(self.client_pbit, "/safety/complete_pbit")
         resultat["pbit"] = {"ok": ok, "message": message}
@@ -128,8 +149,14 @@ class Scenario(Node):
 
         goal = ExecuteSkill.Goal()
         goal.mission_id = ""
-        goal.skill = "move_relative"
-        goal.params_json = json.dumps({"dx_m": self.args.dx})
+        if dyaw != 0.0:
+            # La rotation est une skill distincte : son effet se mesure au lacet, pas au
+            # déplacement. Mélanger les deux fausserait la mesure.
+            goal.skill = "rotate"
+            goal.params_json = json.dumps({"angle_rad": dyaw})
+        else:
+            goal.skill = "move_relative"
+            goal.params_json = json.dumps({"dx_m": dx, "dy_m": dy})
         goal.timeout_s = float(self.args.timeout)
         envoi = self.client_skill.send_goal_async(goal)
         rclpy.spin_until_future_complete(self, envoi, timeout_sec=15.0)
@@ -151,9 +178,18 @@ class Scenario(Node):
         # un écart de 193 % pour un mouvement parfaitement correct.
         dx_mesure = arrivee[0] - depart[0]
         dy_mesure = arrivee[1] - depart[1]
+        rotation_mesuree = self._lacet_actuel() - lacet_depart
+        # Repli dans ]-pi, pi] : un demi-tour peut être rapporté +pi ou -pi selon le sens.
+        rotation_mesuree = math.atan2(math.sin(rotation_mesuree), math.cos(rotation_mesuree))
         net = math.hypot(dx_mesure, dy_mesure)
         chemin = self._chemin()
-        ecart = dx_mesure - self.args.dx
+        if dyaw != 0.0:
+            # En rotation, c'est le lacet qui compte ; un déplacement résiduel est un défaut.
+            ecart = rotation_mesuree - dyaw
+        elif dy != 0.0:
+            ecart = dy_mesure - dy
+        else:
+            ecart = dx_mesure - dx
         resultat |= {
             "goal": {
                 "accepte": True,
@@ -162,15 +198,18 @@ class Scenario(Node):
                 "message": res.message,
                 "result_json": res.result_json,
             },
-            "odom_arrivee": {"x": round(arrivee[0], 4), "y": round(arrivee[1], 4)},
+            "odom_arrivee": {"x": round(arrivee[0], 4), "y": round(arrivee[1], 4),
+                             "lacet_rad": round(self._lacet_actuel(), 4)},
             "mesure": {
                 "net_m": round(net, 4),
                 "deplacement_x_m": round(dx_mesure, 4),
                 "deplacement_y_m": round(dy_mesure, 4),
+                "rotation_rad": round(rotation_mesuree, 4),
                 "chemin_m": round(chemin, 4),
                 "ecart_m": round(ecart, 4),
-                "ecart_relatif_pct": (round(100.0 * ecart / self.args.dx, 2)
-                                      if self.args.dx else None),
+                "ecart_relatif_pct": (round(100.0 * ecart / dyaw, 2) if dyaw else
+                                      round(100.0 * ecart / dy, 2) if dy else
+                                      round(100.0 * ecart / dx, 2) if dx else None),
                 "echantillons_odom": len(self.trajectoire),
             },
             # Ce que le réflexe a décidé, comparé à ce que S1 a fait.
@@ -182,7 +221,9 @@ class Scenario(Node):
 
 def main() -> int:
     parseur = argparse.ArgumentParser()
-    parseur.add_argument("--dx", type=float, default=0.30, help="déplacement demandé, en m")
+    parseur.add_argument("--dx", type=float, default=0.0, help="déplacement avant, en m")
+    parseur.add_argument("--dy", type=float, default=0.0, help="déplacement latéral, en m")
+    parseur.add_argument("--dyaw", type=float, default=0.0, help="rotation relative, en rad")
     parseur.add_argument("--vitesse", type=float, default=0.10)
     parseur.add_argument("--timeout", type=float, default=60.0)
     parseur.add_argument("--tolerance", type=float, default=0.02)

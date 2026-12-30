@@ -2,7 +2,7 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
-#   clawbot sil [--dx 0,30] [--reflexe-actif]   scénario SIL : PBIT, armement, goal, mesure
+#   clawbot sil [--dx m] [--dy m] [--dyaw rad] [--reflexe-actif]  scénario SIL mesuré
 #   clawbot test [paquet]           compilation et tests dans la sandbox, sans réseau
 #   clawbot rviz sim|robot          RViz seul
 #   clawbot hil | robot | deploy    pas encore implémenté (étapes 2 et suivantes)
@@ -35,9 +35,13 @@ EOF
 commande_test() {
     local paquet="${1:-}"
     verifier_image "$IMAGE_TEST" ci || return 1
-    local portee=()
+    local portee=() portee_test=()
     if [ -n "$paquet" ]; then
-        portee=(--packages-select "$paquet")
+        # --packages-up-to et non --packages-select : les tests d'un paquet importent ses
+        # dépendances (clawbot_sim importe les interfaces de clawbot_executive), et un
+        # paquet seul se contente de ne rien trouver et de sortir « 0 test, OK ».
+        portee=(--packages-up-to "$paquet")
+        portee_test=(--packages-select "$paquet")
     fi
     docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
         -e ROS_DOMAIN_ID=99 \
@@ -47,7 +51,11 @@ commande_test() {
             # par une exécution précédente ne doit pas décider du résultat.
             colcon build --build-base /tmp/b --install-base /tmp/i ${portee[*]} || exit 1
             source /tmp/i/setup.bash
-            colcon test --build-base /tmp/b --install-base /tmp/i ${portee[*]} --return-code-on-test-failure || exit 1
+            # --python-testing pytest : sans ce drapeau, colcon choisit unittest pour un
+            # paquet ament_python et annonce « Ran 0 tests — OK » alors que les tests
+            # pytest existent et n'ont jamais tourné. C'est un faux vert, pas un résultat.
+            colcon test --build-base /tmp/b --install-base /tmp/i ${portee_test[*]} \
+                --python-testing pytest --return-code-on-test-failure || exit 1
             colcon test-result --test-result-base /tmp/b --verbose | tail -5
         "
 }
@@ -90,15 +98,22 @@ commande_sim() {
 # Le serveur d'actions dit « arrivé à 0,281 m » ; ce n'est pas une preuve. La preuve, c'est
 # /odom relu par un nœud qui ne fait que mesurer, avant et après le goal.
 commande_sil() {
-    local dx=0.30 tolerance=0.03 reflexe_actif=false
+    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=false
     while [ $# -gt 0 ]; do
         case "$1" in
             --dx) dx=$2; shift 2 ;;
+            --dy) dy=$2; shift 2 ;;
+            --dyaw) dyaw=$2; shift 2 ;;
             --tolerance) tolerance=$2; shift 2 ;;
             --reflexe-actif) reflexe_actif=true; shift ;;
             *) echo "option inconnue : $1" >&2; return 2 ;;
         esac
     done
+    # Aucune demande explicite : on avance de 30 cm, comme avant. Dès qu'une demande est
+    # donnée, les autres axes valent zéro -- on ne cumule pas une valeur par défaut avec
+    # une intention exprimée.
+    if [ -z "$dx" ] && [ -z "$dy" ] && [ -z "$dyaw" ]; then dx=0.30; fi
+    dx=${dx:-0.0}; dy=${dy:-0.0}; dyaw=${dyaw:-0.0}
     verifier_image "$IMAGE_SIM" lab-desktop || return 1
 
     # Le jeton est un geste opérateur : on ne le fabrique pas ici, on refuse de continuer
@@ -137,7 +152,7 @@ commande_sil() {
             sleep 2
         done
         echo 'base prete : /odom publie' 
-        timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --tolerance $tolerance
+        timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --dy $dy --dyaw $dyaw --tolerance $tolerance
         code=\$?
         echo '--- journal de la simulation (dernières lignes) ---'
         grep -iE 'error|traceback' /tmp/sim.log | head -5

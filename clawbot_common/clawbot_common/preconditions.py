@@ -74,11 +74,37 @@ _CACHE: dict[str, Preconditions] = {}
 
 
 def chemin_par_defaut() -> Path:
+    """Où lire l'enveloppe quand l'appelant n'impose rien.
+
+    L'ancienne version ne connaissait qu'un chemin absolu du Jetson et, à défaut, un chemin
+    relatif au module : les deux échouent dès qu'on change de machine ou qu'on exécute
+    depuis l'espace d'installation. On cherche donc, dans l'ordre : la variable
+    d'environnement, le chemin historique du robot, le partage installé du paquet, l'arbre
+    source remonté depuis le répertoire courant.
+    """
     impose = os.environ.get(VARIABLE_ENV)
     if impose:
         return Path(impose).expanduser()
     if CHEMIN_PAR_DEFAUT.is_file():
         return CHEMIN_PAR_DEFAUT
+    try:  # paquet installé : le fichier vit dans share/, pas à côté du module Python
+        from ament_index_python.packages import get_package_share_directory
+        installe = Path(get_package_share_directory("clawbot_common")) / "config" / "preconditions.yaml"
+        if installe.is_file():
+            return installe
+    except Exception:  # ament absent : on continue avec l'arbre source
+        pass
+    ici = Path(__file__).resolve()
+    for parent in list(ici.parents)[:3]:
+        candidat = parent / "config" / "preconditions.yaml"
+        if candidat.is_file():
+            return candidat
+    # Dernier recours : remonter depuis le répertoire courant (tests lancés dans le dépôt).
+    courant = Path.cwd().resolve()
+    for parent in [courant, *list(courant.parents)[:4]]:
+        candidat = parent / "config" / "preconditions.yaml"
+        if candidat.is_file():
+            return candidat
     return Path(__file__).resolve().parents[2] / "config" / "preconditions.yaml"
 
 

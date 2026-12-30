@@ -20,6 +20,6 @@
   <exec_depend>clawbot_safety</exec_depend>
   <exec_depend>clawbot_executive</exec_depend>
   <exec_depend>rviz2</exec_depend>
-  <test_depend>pytest</test_depend>
+  <test_depend>python3-pytest</test_depend>
   <export><build_type>ament_python</build_type></export>
 </package>
