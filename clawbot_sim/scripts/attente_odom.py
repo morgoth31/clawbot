@@ -71,12 +71,17 @@ def main() -> int:
     """Rend 0 dès la première mesure, 1 si le délai expire."""
     limite = float(sys.argv[1]) if len(sys.argv) > 1 else 90.0
     topic = sys.argv[2] if len(sys.argv) > 2 else "/odom"
+    # Troisième argument : nombre de rayons exigé. Un scénario de bras ou de caméra n'a pas
+    # besoin du LiDAR ; lui imposer un scan complet le fait échouer sur un défaut qui ne le
+    # concerne pas. 0 = ne pas contrôler le scan.
+    rayons_imposes = int(sys.argv[3]) if len(sys.argv) > 3 else None
     rclpy.init()
     noeud = Attente(topic)
     fin = time.monotonic() + limite
     try:
         # Un scan sain remplit la quasi-totalité des 360 rayons dans ce monde vide.
-        seuil = 0.9 * noeud.total if noeud.total else 324
+        seuil = (rayons_imposes if rayons_imposes is not None
+                 else (0.9 * noeud.total if noeud.total else 324))
         while (noeud.recus == 0 or noeud.valides < seuil) and time.monotonic() < fin:
             try:
                 rclpy.spin_once(noeud, timeout_sec=0.2)

@@ -1,0 +1,44 @@
+# Copyright 2026 Clawbot
+# Contrôleurs du bras simulé, chargés par le plugin gz_ros2_control.
+#
+# Le gestionnaire de contrôleurs tourne dans le processus de Gazebo : ce fichier est lu par
+# le plugin, pas par un nœud séparé. Les contrôleurs, eux, doivent encore être chargés puis
+# activés (services `/controller_manager/*`) — le harnais le fait avec `spawner`.
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    bras_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    pince_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+bras_controller:
+  ros__parameters:
+    joints: [arm_joint1, arm_joint2, arm_joint3]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+    # Un mouvement de bras qui n'atteint pas sa consigne en 2 s doit échouer, pas traîner :
+    # un test de saisie qui attend indéfiniment ne mesure rien.
+    constraints:
+      stopped_velocity_tolerance: 0.05
+      goal_time: 2.0
+      # Tolérance de suivi large (0,6 rad) : elle sert à détecter un blocage mécanique, pas
+      # à juger la précision. À 0,35 une saisie sur deux était interrompue pour 0,005 rad
+      # de retard, et le cube tombait pour une raison qui n'avait rien à voir avec la pince.
+      arm_joint1: {trajectory: 0.9, goal: 0.05}
+      arm_joint2: {trajectory: 0.9, goal: 0.05}
+      arm_joint3: {trajectory: 0.9, goal: 0.05}
+
+pince_controller:
+  ros__parameters:
+    joints: [grip_joint]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.005
+      goal_time: 3.0
+      grip_joint: {trajectory: 0.05, goal: 0.005}

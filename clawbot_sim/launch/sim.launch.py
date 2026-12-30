@@ -58,6 +58,18 @@ def generate_launch_description() -> LaunchDescription:
         pont = os.path.join(RACINE_DEPOT, "clawbot_sim", "config", "pont.yaml")
     # Le monde est un argument : on joint le dossier d'installation et le nom demandé.
     chemin_monde = [os.path.join(partage_sim, "worlds") + os.sep, LaunchConfiguration("monde")]
+
+    # Les plugins *système* de ROS (gz_ros2_control) vivent dans /opt/ros/<distro>/lib, que
+    # Gazebo n'explore pas. Sans cette variable, le plugin n'est pas trouvé, le gestionnaire
+    # de contrôleurs n'existe pas, et aucune commande de bras n'aboutit — sans autre
+    # message que « couldn't find shared library » dans le journal de Gazebo.
+    env_gazebo = {
+        "IGN_GAZEBO_RESOURCE_PATH": modeles,
+        "IGN_GAZEBO_SYSTEM_PLUGIN_PATH": os.path.join(
+            os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
+        "GZ_SIM_SYSTEM_PLUGIN_PATH": os.path.join(
+            os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
+    }
     parametres_s1 = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                                  "clawbot_safety", "config", "arbitrator.yaml")
     if not os.path.exists(parametres_s1):
@@ -72,6 +84,44 @@ def generate_launch_description() -> LaunchDescription:
         os.path.join(os.path.dirname(partage_sim), "..", "..", "..", "urdf",
                      "clawbot_x3plus.urdf"),
         os.path.join(RACINE_DEPOT, "urdf", "clawbot_x3plus.urdf"))
+
+    # Interface de commande du bras, ajoutée à la description *seulement* en simulation.
+    # Le plugin gz_ros2_control lit `robot_description` sur robot_state_publisher : sans ce
+    # bloc il refuse de démarrer (« no ros2_control tag ») et aucun contrôleur n'existe.
+    # Le fichier `urdf/clawbot_x3plus.urdf` reste la description du robot réel, sans plugin
+    # de simulation : sur le robot, l'interface est le bus de servos, pas Gazebo.
+    interface_bras = """
+  <ros2_control name="clawbot_sim" type="system">
+    <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+    <joint name="arm_joint1">
+      <command_interface name="position"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="arm_joint2">
+      <command_interface name="position"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="arm_joint3">
+      <command_interface name="position"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="grip_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+"""
+    if description.count("</robot>") != 1:
+        raise RuntimeError("description URDF sans balise </robot> unique")
+    _coupe = description.rfind("</robot>")
+    # Insertion conditionnelle : le bloc n'existe qu'en mode `sim`, où Gazebo est présent.
+    description_avec_bras = [
+        description[:_coupe],
+        IfElseSubstitution(
+            PythonExpression(["'", LaunchConfiguration("backend"), "' == 'sim'"]),
+            interface_bras, ""),
+        description[_coupe:],
+    ]
 
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
@@ -129,13 +179,13 @@ def generate_launch_description() -> LaunchDescription:
 
         ExecuteProcess(
             cmd=["ign", "gazebo", "-r", "-v", "2", chemin_monde],
-            additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
+            additional_env=env_gazebo,
             output="screen",
             condition=IfCondition(gazebo_gui),
         ),
         ExecuteProcess(
             cmd=["ign", "gazebo", "-s", "-r", "-v", "2", chemin_monde],
-            additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
+            additional_env=env_gazebo,
             output="screen",
             condition=IfCondition(gazebo_serveur),
         ),
@@ -154,7 +204,9 @@ def generate_launch_description() -> LaunchDescription:
             package="robot_state_publisher",
             executable="robot_state_publisher",
             output="screen",
-            parameters=[{"robot_description": description, "use_sim_time": sim_time}],
+            parameters=[{"robot_description": ParameterValue(description_avec_bras,
+                                                             value_type=str),
+                         "use_sim_time": sim_time}],
         ),
 
         # S1 : l'arbitre. Les services d'armement ne sont ouverts qu'à l'opérateur, par un
@@ -215,6 +267,17 @@ def generate_launch_description() -> LaunchDescription:
             output="screen",
             parameters=[{"use_sim_time": sim_time}],
             condition=IfCondition(backend_sim),
+        ),
+
+        # Perception : la balle rouge vue par la caméra couleur, située par la profondeur.
+        # Elle tourne dans les trois backends (hil et robot ont aussi une caméra) ; en `sim`
+        # elle trouve sa cible dans Gazebo.
+        Node(
+            package="clawbot_sim",
+            executable="perception_balle",
+            name="perception_balle",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time}],
         ),
 
         # L'arbre TF : Gazebo publie /odom, robot_state_publisher publie base_link -> les

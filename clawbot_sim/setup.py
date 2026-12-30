@@ -8,11 +8,12 @@ setup(
         # Le monde, le modèle, le pont et le lancement sont installés : `clawbot sim` doit
         # fonctionner depuis un clone neuf, sans chemin en dur.
         ("share/clawbot_sim/worlds", ["worlds/vide.sdf", "worlds/piece.sdf",
-                                      "worlds/profondeur.sdf"]),
+                                      "worlds/profondeur.sdf", "worlds/pince.sdf",
+                                      "worlds/mission.sdf"]),
         ("share/clawbot_sim/launch", ["launch/sim.launch.py",
                                      "launch/navigation.launch.py"]),
         ("share/clawbot_sim/config", ["config/pont.yaml", "config/slam.yaml",
-                                      "config/nav2.yaml"]),
+                                      "config/nav2.yaml", "config/controleurs.yaml"]),
         ("share/clawbot_sim/models/clawbot",
          ["models/clawbot/model.sdf", "models/clawbot/model.config"]),
     ],
@@ -22,5 +23,6 @@ setup(
         "materiel_factice = clawbot_sim.materiel_factice:main",
         "tf_odom = clawbot_sim.tf_odom:main",
         "scan_cadre = clawbot_sim.scan_cadre:main",
+        "perception_balle = clawbot_sim.perception_balle:main",
     ]},
 )

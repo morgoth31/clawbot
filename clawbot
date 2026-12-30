@@ -2,6 +2,8 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
+#   clawbot mission                trouver la balle rouge, s'en approcher, revenir
+#   clawbot pince                  bras simulé sous ros2_control : dix saisies de cube
 #   clawbot profondeur              caméra de profondeur : trois distances à 5 cm près
 #   clawbot nav [--distance m]      SLAM + Nav2 dans la pièce, retour au départ mesuré
 #   clawbot hil [--dx m] [--dy m] [--dyaw rad]   même scénario, backend factice (pas de Gazebo)
@@ -212,6 +214,87 @@ commande_hil() {
     commande_sil --backend hil "$@"
 }
 
+# --- mission : trouver la balle rouge, s'en approcher, revenir -------------------------
+# La pile de navigation complète (SLAM + Nav2) et la perception tournent ensemble : la
+# position de la balle est publiée dans `map`, donc elle n'existe qu'une fois SLAM démarré.
+commande_mission() {
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
+    if [ ! -s "$JETON_SIM" ]; then
+        echo "jeton opérateur absent : lancer d'abord" >&2
+        echo "    $RACINE/clawbot_sim/scripts/operateur_jeton.sh $JETON_SIM" >&2
+        return 1
+    fi
+
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+
+    local nom="clawbot-mission-$$"
+    trap 'docker stop '"$nom"' >/dev/null 2>&1 || true' EXIT
+    docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
+        --entrypoint bash "$IMAGE_SIM" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source install/setup.bash
+        ( timeout 500 ros2 launch clawbot_sim navigation.launch.py monde:=mission.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/mission.log 2>&1 & )
+        sleep 12
+        if ! timeout 150 python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom 0; then
+            echo 'la base ne publie pas : diagnostic' >&2
+            grep -iE 'error|echec' /tmp/mission.log | head -5 >&2
+            exit 1
+        fi
+        sleep 20
+        timeout 420 python3 /ws/clawbot_sim/scripts/scenario_mission.py
+        code=\$?
+        grep -iE 'TF map|error|traceback' /tmp/mission.log | head -4
+        exit \$code
+    "
+}
+
+# --- pince : ros2_control sur le bras, dix saisies comptées ---------------------------
+# Le contrôleur de trajectoire et le gestionnaire de contrôleurs tournent dans le processus
+# de Gazebo (plugin gz_ros2_control). Ils démarrent avec le modèle, mais restent « inactive »
+# tant qu'on ne les a pas chargés : les deux `spawner` font ce travail.
+commande_pince() {
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
+    if [ ! -s "$JETON_SIM" ]; then
+        echo "jeton opérateur absent : lancer d'abord" >&2
+        echo "    $RACINE/clawbot_sim/scripts/operateur_jeton.sh $JETON_SIM" >&2
+        return 1
+    fi
+
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+
+    local nom="clawbot-pince-$$"
+    trap 'docker stop '"$nom"' >/dev/null 2>&1 || true' EXIT
+    docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
+        --entrypoint bash "$IMAGE_SIM" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source install/setup.bash
+        ( timeout 400 ros2 launch clawbot_sim sim.launch.py monde:=pince.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/pince.log 2>&1 & )
+        sleep 12
+        if ! timeout 120 python3 /ws/clawbot_sim/scripts/attente_odom.py 120 /odom 0; then
+            echo 'la base ne publie pas : diagnostic' >&2
+            grep -iE 'error|echec' /tmp/pince.log | head -5 >&2
+            exit 1
+        fi
+        timeout 60 ros2 run controller_manager spawner joint_state_broadcaster --controller-manager /controller_manager 2>&1 | tail -2
+        timeout 60 ros2 run controller_manager spawner bras_controller --controller-manager /controller_manager 2>&1 | tail -2
+        timeout 60 ros2 run controller_manager spawner pince_controller --controller-manager /controller_manager 2>&1 | tail -2
+        timeout 300 python3 /ws/clawbot_sim/scripts/scenario_pince.py
+        code=\$?
+        grep -iE 'error|traceback' /tmp/pince.log | head -3
+        exit \$code
+    "
+}
+
 # --- profondeur : trois distances de référence, tolérance 5 cm ------------------------
 # Le monde `profondeur.sdf` place trois panneaux à 1,50 / 2,00 / 3,00 m sous trois azimuts.
 # La mesure se fait sur une seule image : les références viennent de la géométrie du monde,
@@ -326,6 +409,8 @@ case "${1:-}" in
     hil)    shift; commande_hil "$@" ;;
     nav)    shift; commande_nav "$@" ;;
     profondeur) shift; commande_profondeur "$@" ;;
+    pince)  shift; commande_pince "$@" ;;
+    mission) shift; commande_mission "$@" ;;
     robot)  echo "clawbot robot : étape 2. Le déploiement sur le Jetson se fera par 'clawbot deploy'." ; exit 3 ;;
     deploy) echo "clawbot deploy : étape 2. Aujourd'hui, le robot tourne sur la version publiée du 23/11." ; exit 3 ;;
     ""|-h|--help) usage ;;
