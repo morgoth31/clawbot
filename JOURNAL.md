@@ -156,3 +156,24 @@ Reste      : (a) l'IMU et le servo ne sont prouvés qu'indirectement — « aler
              la règle des 12° est prouvée au banc seulement ; (c) le défaut 7 du §4 (carte
              moteur qui garde la vitesse si le pilote plante) reste non vérifiable ici.
 Ensuite    : tâche 1.5 — arrêts sans rampe et latence mesure t_scan → t_cmd.
+
+## 2026-12-30 15:25 — étape 1, tâche 1.5 : la réaction suit la mesure, l'arrêt ne s'arrondit pas
+
+Fait       : (1) le réflexe calcule à chaque scan et non plus sur une horloge de 50 ms ; un
+             garde-fou de 10 ms ne sert plus qu'à l'expiration et à la péremption, et hors scan
+             il ne publie que si la décision change. (2) `ramp_cmd()` laissait passer le zéro
+             dans la rampe : corrigé, un zéro passe sans rampe et la montée reste lissée ;
+             cas de test ajouté.
+Preuve     : 200 paires scan/consigne, 219 consignes pour 220 scans → latence p50 0,6 ms,
+             p95 1,0 ms, max 1,3 ms (cible 20 ms). SIL : expiration 284 ms après le silence,
+             application du zéro 45 ms (budget 60 ms). `clawbot test` = 452 tests, 0 échec.
+             Défaut 4 quantifié avant correction : 0,30 m/s à zéro demandait 6 messages à
+             20 Hz, soit 300 ms, cinq fois le budget.
+Commit     : d1a2d69 sur main, poussé.
+Reste      : défaut 7 du §4 — une carte moteur qui garde la dernière vitesse si le pilote
+             plante ne se vérifie pas en simulation. Recommandation à appliquer au déploiement :
+             `ExecStopPost` sur l'unité du pilote, qui commande un zéro (ou coupe l'habilitation
+             moteur) avant que le processus ne meure. Aucune unité de ce type n'existe encore
+             dans le dépôt : à écrire au moment du déploiement, pas ici.
+Ensuite    : tâche 1.6 — bascule de l'autorité (reflexe actif par défaut, S1 conservé en
+             comparaison, cinq démonstrations de T0.4 rejouées).
