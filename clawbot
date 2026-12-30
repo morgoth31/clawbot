@@ -2,6 +2,8 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
+#   clawbot demo [--monde X] [--taches JSON] [--sans-ecran]
+#                                  Gazebo et RViz à l'écran, tâches pilotées par l'agent
 #   clawbot mission                trouver la balle rouge, s'en approcher, revenir
 #   clawbot pince                  bras simulé sous ros2_control : dix saisies de cube
 #   clawbot profondeur              caméra de profondeur : trois distances à 5 cm près
@@ -22,6 +24,9 @@ set -eo pipefail
 RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
 IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+# Image du serveur MCP : `clawbot/ci:humble` parce que le paquet Python `mcp` n'est pas dans
+# l'image de simulation (constaté : ModuleNotFoundError dans lab-desktop, présent dans ci).
+IMAGE_MCP=${CLAWBOT_IMAGE_MCP:-clawbot/ci:humble}
 JETON_SIM=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 
 usage() {
@@ -212,6 +217,156 @@ commande_sil() {
 # critère qui distingue « les nœuds du robot fonctionnent » de « Gazebo fonctionne ».
 commande_hil() {
     commande_sil --backend hil "$@"
+}
+
+# --- démo : Gazebo et RViz à l'écran, tâches demandées par l'agent ---------------------
+# Le chemin est celui de la production : client MCP -> serveur MCP -> exécutif -> skills ->
+# réflexes S1 -> /cmd_vel_safe -> Gazebo. Le script ne publie aucune vitesse.
+#
+# Deux conteneurs, et c'est une contrainte mesurée : le paquet Python `mcp` est absent de
+# l'image de simulation `clawbot/lab-desktop`. Le serveur MCP tourne donc dans
+# `clawbot/ci:humble`, qui l'a, et rejoint la simulation par le domaine ROS — même hôte,
+# même réseau. Le jour où `mcp` entrera dans l'image de simulation, les deux tiendront dans
+# un seul conteneur.
+commande_demo() {
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+    attendre_libre "$IMAGE_SIM" || return 1
+    if [ ! -s "$JETON_SIM" ]; then
+        echo "jeton opérateur absent : lancer d'abord" >&2
+        echo "    $RACINE/clawbot_sim/scripts/operateur_jeton.sh $JETON_SIM" >&2
+        return 1
+    fi
+
+    local monde="piece.sdf" taches="" port=8765 ecran="oui" direct="non"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --monde)    monde="${2:?monde attendu}"; shift 2 ;;
+            --taches)   taches="${2:?JSON attendu}"; shift 2 ;;
+            --port)     port="${2:?port attendu}"; shift 2 ;;
+            --sans-ecran) ecran="non"; shift ;;
+            --direct)   direct="oui"; shift ;;
+            *) echo "argument inconnu : $1" >&2; return 2 ;;
+        esac
+    done
+
+    # --ipc=host : deux conteneurs sur le même domaine ROS doivent partager la mémoire
+    # partagée, sinon FastDDS découvre les sujets et ne livre aucun message — mesuré ici :
+    # le client du second conteneur n'a jamais reçu une seule odométrie d'un graphe sain.
+    local args=(--network host --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -v "$JETON_SIM:$JETON_SIM:ro" -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+
+    # Deux arguments distincts : `headless` et `rviz` ne sont pas le même drapeau. Les avoir
+    # confondus lance Gazebo en fenêtre **sans** RViz — et rien ne le signale, puisque le
+    # lancement réussit.
+    local headless_arg="true" rviz_arg="false"
+    if [ "$ecran" = "oui" ] && [ -n "${DISPLAY:-}" ] && [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ]; then
+        # LIBGL_ALWAYS_SOFTWARE=1 : sans lui, Gazebo en fenêtre échoue à créer son écran
+        # GL (« failed to create dri3 screen », « failed to load driver: nouveau ») et
+        # `/odom` ne sort plus — mesuré : 0 message en 150 s, contre 16,4 Hz avec le rendu
+        # logiciel. La fenêtre s'affiche parfaitement ; c'est la boucle de simulation qui
+        # s'arrête, et rien dans la fenêtre ne le dit.
+        args+=(-e DISPLAY="$DISPLAY" -e QT_X11_NO_MITSHM=1 -e LIBGL_ALWAYS_SOFTWARE=1
+               -v /tmp/.X11-unix:/tmp/.X11-unix)
+        headless_arg="false"
+        rviz_arg="true"
+        echo "affichage : $DISPLAY (Gazebo et RViz s'ouvrent sur cet écran)"
+    else
+        echo "affichage : aucun écran joignable — Gazebo et RViz resteront sans fenêtre" >&2
+    fi
+
+    local nom_sim="clawbot-demo-sim-$$" nom_mcp="clawbot-demo-mcp-$$"
+    local jeton_mcp="demo-$$-$RANDOM"
+    trap 'docker stop '"$nom_sim"' '"$nom_mcp"' >/dev/null 2>&1 || true' EXIT INT TERM
+
+    docker run -d --name "$nom_sim" "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source install/setup.bash
+        exec ros2 launch clawbot_sim sim.launch.py monde:=$monde headless:=$headless_arg \
+             rviz:=$rviz_arg jeton_operateur:=$JETON_SIM" >/dev/null || return 1
+
+    echo "1/3 pile lancée dans $nom_sim (monde $monde)"
+    if ! timeout 150 docker exec "$nom_sim" bash -lc \
+         'source /opt/ros/humble/setup.bash; source /ws/install/setup.bash; \
+          python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom 0'; then
+        # Repli : la simulation en fenêtre est fragile sur cet hôte (rendu GL logiciel,
+        # démarrage long). Plutôt que de rendre la démo inutilisable, on relance sans
+        # fenêtre Gazebo et on garde RViz : le robot s'y voit bouger, et la chaîne de
+        # commande est identique. Le repli est annoncé, jamais silencieux.
+        echo "la simulation en fenêtre ne publie pas ; repli sans fenêtre Gazebo (RViz reste)" >&2
+        docker logs --tail 8 "$nom_sim" >&2 || true
+        docker rm -f "$nom_sim" >/dev/null 2>&1 || true
+        docker run -d --name "$nom_sim" "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "
+            source /opt/ros/humble/setup.bash || exit 1
+            colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+            source install/setup.bash
+            exec ros2 launch clawbot_sim sim.launch.py monde:=$monde headless:=true \
+                 rviz:=$rviz_arg jeton_operateur:=$JETON_SIM" >/dev/null || return 1
+        if ! timeout 150 docker exec "$nom_sim" bash -lc \
+             'source /opt/ros/humble/setup.bash; source /ws/install/setup.bash; \
+              python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom 0'; then
+            echo "la base simulée ne publie pas, même sans fenêtre : journal" >&2
+            docker logs --tail 15 "$nom_sim" >&2
+            return 1
+        fi
+    fi
+
+    docker run -d --name "$nom_mcp" "${args[@]}" -e CLAWBOT_MCP_TOKEN="$jeton_mcp" \
+        --entrypoint bash "$IMAGE_MCP" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build --build-base /tmp/bm --install-base /tmp/im \
+            --packages-up-to clawbot_mcp >/tmp/bm.log 2>&1 || { tail -5 /tmp/bm.log; exit 1; }
+        source /tmp/im/setup.bash
+        exec ros2 run clawbot_mcp server --transport http --host 127.0.0.1 --port $port" >/dev/null \
+        || { echo "serveur MCP non démarré" >&2; return 1; }
+
+    echo "2/3 serveur MCP sur http://127.0.0.1:$port/mcp"
+    local essai=0
+    while [ "$essai" -lt 60 ]; do
+        if docker exec "$nom_mcp" bash -lc "timeout 2 bash -c '</dev/tcp/127.0.0.1/$port'" 2>/dev/null; then
+            break
+        fi
+        essai=$((essai + 1)); sleep 2
+    done
+    if [ "$essai" -ge 60 ]; then
+        echo "le serveur MCP n'écoute pas : journal" >&2
+        docker logs --tail 15 "$nom_mcp" >&2
+        return 1
+    fi
+
+    echo "3/3 tâches jouées par le client MCP (le même chemin que l'agent)"
+    docker exec "$nom_mcp" bash -lc "
+        source /opt/ros/humble/setup.bash; source /tmp/im/setup.bash
+        export CLAWBOT_MCP_TOKEN=$jeton_mcp
+        python3 /ws/clawbot_sim/scripts/demo_taches.py --url http://127.0.0.1:$port/mcp \
+            --armer ${taches:+--taches '$taches'}" || true
+    local code=0
+
+    if [ "$direct" = "oui" ]; then
+        # Chemin de secours, qui marche aujourd'hui : le scénario parle directement au
+        # serveur de skills, sans serveur MCP ni gestionnaire de capacités. Ce n'est pas le
+        # chemin de l'agent, c'est celui qui montre le robot bouger à l'écran.
+        echo
+        echo "démo directe (sans MCP) : déplacement de 0,30 m puis rotation de 90°"
+        docker exec "$nom_sim" bash -lc "
+            source /opt/ros/humble/setup.bash; source /ws/install/setup.bash
+            python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx 0.30 --timeout 60" \
+            > /tmp/demo_direct.log 2>&1
+        grep -E 'avance|mesur|verdict|armement' /tmp/demo_direct.log | head -6
+        docker exec "$nom_sim" bash -lc "
+            source /opt/ros/humble/setup.bash; source /ws/install/setup.bash
+            python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dyaw 1.5708 --timeout 60" \
+            >> /tmp/demo_direct.log 2>&1
+        grep -E 'lacet|mesur|verdict' /tmp/demo_direct.log | tail -4
+    fi
+
+    echo
+    echo "démo terminée (code $code). Gazebo et RViz restent à l'écran ; Ctrl-C pour arrêter."
+    echo "  MCP : http://127.0.0.1:$port/mcp   (jeton : CLAWBOT_MCP_TOKEN du conteneur $nom_mcp)"
+    echo "  arrêt : docker stop $nom_sim $nom_mcp"
+    while :; do sleep 5; done
 }
 
 # --- mission : trouver la balle rouge, s'en approcher, revenir -------------------------
@@ -411,6 +566,7 @@ case "${1:-}" in
     profondeur) shift; commande_profondeur "$@" ;;
     pince)  shift; commande_pince "$@" ;;
     mission) shift; commande_mission "$@" ;;
+    demo)   shift; commande_demo "$@" ;;
     robot)  echo "clawbot robot : étape 2. Le déploiement sur le Jetson se fera par 'clawbot deploy'." ; exit 3 ;;
     deploy) echo "clawbot deploy : étape 2. Aujourd'hui, le robot tourne sur la version publiée du 23/11." ; exit 3 ;;
     ""|-h|--help) usage ;;

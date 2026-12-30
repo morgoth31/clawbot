@@ -75,7 +75,10 @@ def configurer_transport(transport: str, host: str, port: int) -> dict:
         raise ValueError("HTTP : une interface explicite est requise (pas 0.0.0.0)")
     if not 1 <= int(port) <= 65535:
         raise ValueError(f"port invalide : {port}")
-    return {"transport": "http", "host": host, "port": int(port)}
+    # Le SDK nomme ce transport « streamable-http » ; notre interface dit « http ». Lui
+    # passer « http » tel quel lève « Unknown transport: http » au démarrage, après avoir
+    # annoncé « 12 outils » — le serveur paraît prêt et n'écoute pas.
+    return {"transport": "streamable-http", "host": host, "port": int(port)}
 
 
 class ClawbotMCP(Node):
