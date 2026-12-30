@@ -46,6 +46,10 @@ if(BUILD_TESTING)
   add_executable(test_corridor test/test_corridor.cpp)
   target_link_libraries(test_corridor ${PROJECT_NAME})
   add_test(NAME corridor COMMAND test_corridor)
+
+  add_executable(test_rotation test/test_rotation.cpp)
+  target_link_libraries(test_rotation ${PROJECT_NAME})
+  add_test(NAME rotation COMMAND test_rotation)
 endif()
 
 ament_package()

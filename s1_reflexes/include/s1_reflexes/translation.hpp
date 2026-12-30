@@ -81,4 +81,29 @@ inline TranslationDecision evaluate_translation(
   return {vx, vy, Status::allowed};
 }
 
+// ── Rotation ────────────────────────────────────────────────────────────────────
+// La décision de rotation est séparée de celle de translation parce qu'elle porte sur un
+// autre volume : tout le tour, pas un couloir. `rotation_libre` vient de
+// `rotation_possible` (distance.hpp) — la géométrie reste là-bas, l'arbitrage est ici.
+struct RotationDecision {
+  double wz;
+  TranslationStatus status;
+};
+
+inline RotationDecision evaluate_rotation(double wz, bool rotation_libre, const Clearances& clear) {
+  if (!std::isfinite(wz)) {
+    return {0.0, TranslationStatus::invalid_input};
+  }
+  if (wz == 0.0) {
+    return {0.0, TranslationStatus::stationary};
+  }
+  if (!clear.scan_fresh) {
+    return {0.0, TranslationStatus::stale_scan};
+  }
+  if (!rotation_libre) {
+    return {0.0, TranslationStatus::obstacle};
+  }
+  return {wz, TranslationStatus::allowed};
+}
+
 }  // namespace s1_reflexes

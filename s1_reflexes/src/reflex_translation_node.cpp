@@ -29,6 +29,9 @@ class ReflexeTranslation : public rclcpp::Node {
   ReflexeTranslation() : Node("reflex_translation") {
     gabarit_ = declare_parameter("gabarit_demi_longueur_m", 0.145);
     gabarit_largeur_ = declare_parameter("gabarit_demi_largeur_m", 0.080);
+    // Déport du LiDAR devant le centre du gabarit : une rotation balaie un disque dont le
+    // rayon se mesure depuis le LiDAR, pas depuis le centre (défaut n°3 du §4).
+    offset_lidar_ = declare_parameter("offset_lidar_m", 0.105);
     modele_.margin_m = declare_parameter("marge_m", 0.05);
     modele_.reaction_s = declare_parameter("reaction_s", 0.35);
     fraicheur_s_ = declare_parameter("fraicheur_scan_s", 0.5);
@@ -94,6 +97,7 @@ class ReflexeTranslation : public rclcpp::Node {
     // obstacle est là. Le silence n'est pas un ordre de mouvement.
     const double vx = age_consigne <= delai_consigne_s_ ? consigne_.linear.x : 0.0;
     const double vy = age_consigne <= delai_consigne_s_ ? consigne_.linear.y : 0.0;
+    const double wz = age_consigne <= delai_consigne_s_ ? consigne_.angular.z : 0.0;
 
     // Translation combinée : on mesure le couloir dans la direction réellement demandée,
     // avec le retrait du gabarit projeté sur ce cap. Sans cette mesure, la décision reste
@@ -108,12 +112,39 @@ class ReflexeTranslation : public rclcpp::Node {
       corridor_mesure_.reset();
     }
 
-    const auto decision = evaluate_translation(vx, vy, c, modele_);
+    // Rotation : volume différent, donc jugement différent. Un tour engage tout le disque
+    // balayé ; le couloir ne dit rien de ce qui est derrière ou sur les côtés.
+    const bool rotation_demandee = std::abs(wz) > 1e-9;
+    std::optional<bool> rotation_libre;
+    if (rotation_demandee) {
+      rotation_libre = c.scan_fresh && balayage_.has_value() &&
+                       rotation_possible(*balayage_, gabarit_, gabarit_largeur_, offset_lidar_,
+                                         modele_.margin_m);
+    }
+
+    auto decision = evaluate_translation(vx, vy, c, modele_);
+    double wz_sortie = 0.0;
+    if (rotation_demandee) {
+      const auto rot = evaluate_rotation(wz, rotation_libre.value_or(false), c);
+      wz_sortie = rot.wz;
+      // Translation et rotation demandées ensemble : les deux volumes doivent être libres,
+      // sinon rien ne sort. Une composante refusée ne s'exécute pas « en attendant ».
+      if (rot.status != TranslationStatus::allowed) {
+        decision = TranslationDecision{0.0, 0.0, rot.status};
+      } else if (decision.status == TranslationStatus::stationary) {
+        decision = TranslationDecision{0.0, 0.0, TranslationStatus::allowed};
+      } else if (decision.status != TranslationStatus::allowed) {
+        wz_sortie = 0.0;
+      }
+    }
 
     std::string json = "{";
     json += "\"status\":\"" + std::string(nom(decision.status)) + "\",";
     json += "\"vx\":" + nombre(decision.vx) + ",\"vy\":" + nombre(decision.vy) + ",";
     json += "\"demande_vx\":" + nombre(vx) + ",\"demande_vy\":" + nombre(vy) + ",";
+    json += "\"demande_wz\":" + nombre(wz) + ",\"wz\":" + nombre(wz_sortie) + ",";
+    json += "\"rotation_libre\":" + std::string(rotation_libre && *rotation_libre ? "true" : "false")
+            + ",";
     json += "\"front_m\":" + nombre(c.front_m) + ",\"rear_m\":" + nombre(c.rear_m) + ",";
     json += "\"left_m\":" + nombre(c.left_m) + ",\"right_m\":" + nombre(c.right_m) + ",";
     json += "\"corridor_m\":" + nombre(corridor_mesure_) + ",";
@@ -128,14 +159,17 @@ class ReflexeTranslation : public rclcpp::Node {
       geometry_msgs::msg::Twist cmd;
       cmd.linear.x = decision.vx;
       cmd.linear.y = decision.vy;
+      cmd.angular.z = wz_sortie;
       pub_cmd_->publish(cmd);
     }
 
-    if (nom(decision.status) != dernier_ || std::abs(vx - dernier_vx_) > 1e-6) {
-      RCLCPP_INFO(get_logger(), "décision %s (demande %.2f m/s, avant %.3f m)",
-                  nom(decision.status), vx, c.front_m.value_or(-1.0));
+    if (nom(decision.status) != dernier_ || std::abs(vx - dernier_vx_) > 1e-6 ||
+        std::abs(wz - dernier_wz_) > 1e-6) {
+      RCLCPP_INFO(get_logger(), "décision %s (demande %.2f m/s, %.2f rad/s, avant %.3f m)",
+                  nom(decision.status), vx, wz, c.front_m.value_or(-1.0));
       dernier_ = nom(decision.status);
       dernier_vx_ = vx;
+      dernier_wz_ = wz;
     }
   }
 
@@ -167,6 +201,7 @@ class ReflexeTranslation : public rclcpp::Node {
 
   double gabarit_{0.145};
   double gabarit_largeur_{0.080};
+  double offset_lidar_{0.105};
   StopModel modele_{0.05, 0.35};
   double fraicheur_s_{0.5};
   double delai_consigne_s_{0.3};
@@ -180,6 +215,7 @@ class ReflexeTranslation : public rclcpp::Node {
   std::optional<double> corridor_mesure_{};
   std::string dernier_{};
   double dernier_vx_{0.0};
+  double dernier_wz_{0.0};
 
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pub_cmd_;

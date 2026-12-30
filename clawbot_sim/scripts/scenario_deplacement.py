@@ -64,10 +64,17 @@ class Scenario(Node):
             d = json.loads(msg.data)
         except ValueError:
             return
-        if not self.reflexe or self.reflexe[-1].get("status") != d.get("status"):
+        # On garde les changements de statut et, pour la rotation, la valeur du jugement :
+        # sans elle, une rotation exécutée ne prouverait pas que le réflexe l'a autorisée.
+        cle = (d.get("status"), d.get("demande_wz"))
+        if not self.reflexe or (self.reflexe[-1].get("status"),
+                                self.reflexe[-1].get("demande_wz")) != cle:
             self.reflexe.append({"t_regle": round(time.monotonic(), 2),
                                  "status": d.get("status"),
                                  "demande_vx": d.get("demande_vx"),
+                                 "demande_wz": d.get("demande_wz"),
+                                 "wz": d.get("wz"),
+                                 "rotation_libre": d.get("rotation_libre"),
                                  "front_m": d.get("front_m"),
                                  "rear_m": d.get("rear_m")})
 
