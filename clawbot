@@ -2,6 +2,7 @@
 # clawbot — la seule commande du projet (spécification §9).
 #
 #   clawbot sim [--rviz] [--gui]     Gazebo + tous les nœuds + RViz, sur la station
+#   clawbot sil [--dx 0,30]         scénario de déplacement en SIL : PBIT, armement, goal, mesure
 #   clawbot test [paquet]           compilation et tests dans la sandbox, sans réseau
 #   clawbot rviz sim|robot          RViz seul
 #   clawbot hil | robot | deploy    pas encore implémenté (étapes 2 et suivantes)
@@ -13,6 +14,7 @@ set -eo pipefail
 RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
 IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+JETON_SIM=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 
 usage() {
     sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -37,7 +39,8 @@ commande_test() {
     if [ -n "$paquet" ]; then
         portee=(--packages-select "$paquet")
     fi
-    docker run --rm --network none -e ROS_DOMAIN_ID=99 \
+    docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+        -e ROS_DOMAIN_ID=99 \
         -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_TEST" -lc "
             source /opt/ros/humble/setup.bash || exit 1
             # Compilation dans des répertoires internes au conteneur : un build/ laissé
@@ -63,8 +66,12 @@ commande_sim() {
 
     # Affichage : on ne monte le socket X que s'il existe. Sans écran, tout tourne sans
     # interface — c'est ce que fait la CI et ce qui permet de vérifier que ça démarre.
-    local args=(--rm --network host -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+    # --gpus all : le LiDAR de Gazebo passe par le rendu EGL ; sans GPU il ne publie rien.
+    # --user : build/ et install/ doivent appartenir à l'appelant, pas à root.
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
                 -v "$RACINE":/ws -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
     if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
         args+=(-e "DISPLAY=$DISPLAY" -v /tmp/.X11-unix:/tmp/.X11-unix:rw)
     fi
@@ -73,10 +80,52 @@ commande_sim() {
     # Sans écran (CI, ssh), Gazebo démarre en serveur seul : sa fenêtre Qt planterait.
     local sans_ecran=false
     [ -n "${DISPLAY:-}" ] || sans_ecran=true
-    local lancer="source /opt/ros/humble/setup.bash && colcon build --packages-select clawbot_sim >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran"
+    local lancer="source /opt/ros/humble/setup.bash && colcon build >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran jeton_operateur:=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}"
     echo "clawbot sim — domaine 30, image $IMAGE_SIM"
     echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
     docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"
+}
+
+# --- sil : scénario de déplacement, mesuré -------------------------------------------------
+# Le serveur d'actions dit « arrivé à 0,281 m » ; ce n'est pas une preuve. La preuve, c'est
+# /odom relu par un nœud qui ne fait que mesurer, avant et après le goal.
+commande_sil() {
+    local dx=0.30 tolerance=0.03
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --dx) dx=$2; shift 2 ;;
+            --tolerance) tolerance=$2; shift 2 ;;
+            *) echo "option inconnue : $1" >&2; return 2 ;;
+        esac
+    done
+    verifier_image "$IMAGE_SIM" lab-desktop || return 1
+
+    # Le jeton est un geste opérateur : on ne le fabrique pas ici, on refuse de continuer
+    # s'il manque — sans jeton, S1 refuse l'armement et le scénario ne prouve rien.
+    if [ ! -s "$JETON_SIM" ]; then
+        echo "jeton opérateur absent : lancer d'abord" >&2
+        echo "    $RACINE/clawbot_sim/scripts/operateur_jeton.sh $JETON_SIM" >&2
+        return 1
+    fi
+
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -v "$RACINE":/ws -w /ws)
+    docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+
+    docker run "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" --entrypoint bash "$IMAGE_SIM" -lc "
+        source /opt/ros/humble/setup.bash || exit 1
+        colcon build --packages-skip clawbot_hardware_interface clawbot_moveit_config >/tmp/b.log 2>&1 \
+            || { tail -5 /tmp/b.log; exit 1; }
+        source install/setup.bash
+        ( timeout 200 ros2 launch clawbot_sim sim.launch.py headless:=true >/tmp/sim.log 2>&1 & )
+        sleep 26
+        timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --tolerance $tolerance
+        code=\$?
+        echo '--- journal de la simulation (dernières lignes) ---'
+        grep -iE 'error|traceback' /tmp/sim.log | head -5
+        exit \$code
+    "
 }
 
 # --- rviz seul -------------------------------------------------------------------------
@@ -98,6 +147,7 @@ commande_rviz() {
 
 case "${1:-}" in
     sim)    shift; commande_sim "$@" ;;
+    sil)    shift; commande_sil "$@" ;;
     test)   shift; commande_test "${1:-}" ;;
     rviz)   shift; commande_rviz "${1:-sim}" ;;
     hil)    echo "clawbot hil : étape 2. Le mode HIL demande le superviseur et le calcul de"

@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Scénario de déplacement en simulation — la mesure décide, pas le message du serveur.
+
+Enchaînement, identique à celui du robot :
+
+  1. PBIT          /safety/complete_pbit   (capteurs sains : /scan et /voltage frais)
+  2. armement      /safety/arm_autonomous  (jeton opérateur lu dans un fichier)
+  3. goal          /clawbot/execute_skill  skill=move_relative, params={"dx_m": …}
+  4. mesure        /odom avant / après, déplacement net et chemin parcouru
+  5. verdict       succès si |mesuré − demandé| dans la tolérance, sinon échec
+
+Le résultat est écrit en JSON sur la sortie standard : c'est la preuve, pas le récit.
+
+Usage :
+  scenario_deplacement.py --dx 0.30 [--vitesse 0.10] [--jeton /tmp/clawbot_sim_jeton]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+
+import rclpy
+from clawbot_interfaces.action import ExecuteSkill
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from nav_msgs.msg import Odometry
+from std_srvs.srv import Trigger
+
+
+class Scenario(Node):
+    def __init__(self, args: argparse.Namespace) -> None:
+        super().__init__("scenario_deplacement_sil")
+        self.args = args
+        self.trajectoire: list[tuple[float, float, float]] = []
+        self.create_subscription(Odometry, "/odom", self._sur_odom, 20)
+        self.etat_s1 = ""
+        from std_msgs.msg import String as _String
+        self.create_subscription(_String, "/safety/state", self._sur_etat, 10)
+        self.client_pbit = self.create_client(Trigger, "/safety/complete_pbit")
+        self.client_arm = self.create_client(Trigger, "/safety/arm_autonomous")
+        self.client_skill = ActionClient(self, ExecuteSkill, "/clawbot/execute_skill")
+
+    def _sur_etat(self, msg) -> None:
+        self.etat_s1 = msg.data
+
+    def _sur_odom(self, msg: Odometry) -> None:
+        p = msg.pose.pose.position
+        self.trajectoire.append((time.monotonic(), p.x, p.y))
+
+    # ── appels de service ────────────────────────────────────────────────────
+    def _appeler(self, client, nom: str) -> tuple[bool, str]:
+        if not client.wait_for_service(timeout_sec=10.0):
+            return False, f"service {nom} absent"
+        futur = client.call_async(Trigger.Request())
+        rclpy.spin_until_future_complete(self, futur, timeout_sec=15.0)
+        if not futur.done() or futur.result() is None:
+            return False, f"{nom} sans réponse en 15 s"
+        return bool(futur.result().success), futur.result().message
+
+    # ── mesure ───────────────────────────────────────────────────────────────
+    def _position(self) -> tuple[float, float]:
+        attente = time.monotonic() + 10.0
+        dernier_diagnostic = 0.0
+        while not self.trajectoire and time.monotonic() < attente:
+            rclpy.spin_once(self, timeout_sec=0.1)
+            if time.monotonic() - dernier_diagnostic > 2.0:
+                dernier_diagnostic = time.monotonic()
+                self.get_logger().warning(
+                    "attente /odom : %d échantillons, %d éditeur(s) connu(s), "
+                    "horloge %.1f" % (len(self.trajectoire),
+                                      self.count_publishers("/odom"),
+                                      self.get_clock().now().nanoseconds / 1e9))
+        if not self.trajectoire:
+            raise RuntimeError("aucune odométrie reçue sur /odom en 10 s")
+        _, x, y = self.trajectoire[-1]
+        return x, y
+
+    def _chemin(self) -> float:
+        total = 0.0
+        for (_, x0, y0), (_, x1, y1) in zip(self.trajectoire, self.trajectoire[1:]):
+            total += math.hypot(x1 - x0, y1 - y0)
+        return total
+
+    def executer(self) -> dict:
+        resultat: dict = {"demande_m": self.args.dx}
+        depart = self._position()
+        resultat["odom_depart"] = {"x": round(depart[0], 4), "y": round(depart[1], 4)}
+
+        ok, message = self._appeler(self.client_pbit, "/safety/complete_pbit")
+        resultat["pbit"] = {"ok": ok, "message": message}
+        if not ok:
+            return resultat
+        ok, message = self._appeler(self.client_arm, "/safety/arm_autonomous")
+        resultat["armement"] = {"ok": ok, "message": message}
+        if not ok:
+            return resultat
+
+        # L'état de S1 arrive au serveur par /safety/state à 20 Hz : sans cette demi-seconde,
+        # le skill part avec l'état précédent et se refuse lui-même (SAFETY_NOT_ARMED).
+        fin_attente = time.monotonic() + 1.5
+        while time.monotonic() < fin_attente and "ARMED_AUTONOMOUS" not in self.etat_s1:
+            rclpy.spin_once(self, timeout_sec=0.05)
+        resultat["etat_s1_apres_armement"] = self.etat_s1[:400]
+
+        if not self.client_skill.wait_for_server(timeout_sec=15.0):
+            resultat["goal"] = {"envoye": False, "message": "serveur d'actions absent"}
+            return resultat
+
+        goal = ExecuteSkill.Goal()
+        goal.mission_id = ""
+        goal.skill = "move_relative"
+        goal.params_json = json.dumps({"dx_m": self.args.dx})
+        goal.timeout_s = float(self.args.timeout)
+        envoi = self.client_skill.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self, envoi, timeout_sec=15.0)
+        handle = envoi.result()
+        if handle is None or not handle.accepted:
+            resultat["goal"] = {"accepte": False}
+            return resultat
+
+        fin = handle.get_result_async()
+        rclpy.spin_until_future_complete(self, fin, timeout_sec=float(self.args.timeout) + 15.0)
+        if not fin.done() or fin.result() is None:
+            resultat["goal"] = {"accepte": True, "resultat": "délai dépassé"}
+            return resultat
+        res = fin.result().result
+        arrivee = self._position()
+
+        net = math.hypot(arrivee[0] - depart[0], arrivee[1] - depart[1])
+        chemin = self._chemin()
+        ecart = net - self.args.dx
+        resultat |= {
+            "goal": {
+                "accepte": True,
+                "outcome": int(res.outcome),
+                "code": res.error_code,
+                "message": res.message,
+                "result_json": res.result_json,
+            },
+            "odom_arrivee": {"x": round(arrivee[0], 4), "y": round(arrivee[1], 4)},
+            "mesure": {
+                "net_m": round(net, 4),
+                "chemin_m": round(chemin, 4),
+                "ecart_m": round(ecart, 4),
+                "ecart_relatif_pct": (round(100.0 * ecart / self.args.dx, 2)
+                                      if self.args.dx else None),
+                "echantillons_odom": len(self.trajectoire),
+            },
+            "verdict": "OK" if abs(ecart) <= self.args.tolerance else "ECART",
+        }
+        return resultat
+
+
+def main() -> int:
+    parseur = argparse.ArgumentParser()
+    parseur.add_argument("--dx", type=float, default=0.30, help="déplacement demandé, en m")
+    parseur.add_argument("--vitesse", type=float, default=0.10)
+    parseur.add_argument("--timeout", type=float, default=60.0)
+    parseur.add_argument("--tolerance", type=float, default=0.02)
+    args = parseur.parse_args()
+
+    rclpy.init()
+    noeud = Scenario(args)
+    try:
+        resultat = noeud.executer()
+    except Exception as exc:                      # noqa: BLE001 - on veut la cause au rapport
+        resultat = {"erreur": f"{type(exc).__name__}: {exc}"}
+    finally:
+        noeud.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+    print(json.dumps(resultat, indent=2, ensure_ascii=False))
+    return 0 if resultat.get("verdict") == "OK" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

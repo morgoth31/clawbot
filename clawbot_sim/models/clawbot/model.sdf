@@ -1,0 +1,269 @@
+<?xml version="1.0" ?>
+<!-- Modèle Gazebo du Clawbot X3 Plus.
+
+Ce modèle est la contrepartie physique de `urdf/clawbot_x3plus.urdf`, qui reste la
+description ROS (TF, RViz, robot_state_publisher). Les deux ne peuvent pas être le même
+fichier : les collisions de l'URDF sont des maillages STL de 130 000 triangles, que le
+moteur physique ne peut pas traiter à 500 Hz.
+
+Grandeurs reprises de l'URDF, une par une :
+  base_link            caisse 0,29 x 0,165 x 0,09 ; origine à 0,076 m du sol (base_joint)
+  roues                centre x = ±0,1125 (empattement 0,225), y = ±0,105 (voie 0,21),
+                       z = -0,036 ; rayon 0,040 (maillage 0,0646 x 1,2308 / 2),
+                       largeur 0,043 (0,0352 x 1,2308)
+  laser_link           (0,10478 ; 0 ; 0,0319)   LiDAR 360°, 10 Hz
+  imu_link             (0,001 ; 0,017 ; 0,0322)
+  camera_link          (-0,0436 ; 0 ; 0,4196)   Astra, montée sur mât
+
+L'axe des roues est Y dans le repère du lien : le cylindre est tourné de 90° autour de X
+dans la géométrie, pour que l'axe du joint reste (0 1 0).
+-->
+<sdf version="1.9">
+  <model name="clawbot">
+
+    <link name="base_footprint"/>
+
+    <link name="base_link">
+      <pose>0 0 0.076 0 0 0</pose>
+      <inertial>
+        <mass>1.2</mass>
+        <inertia>
+          <ixx>0.00337</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.00922</iyy><iyz>0</iyz>
+          <izz>0.01097</izz>
+        </inertia>
+      </inertial>
+      <collision name="caisse">
+        <geometry><box><size>0.29 0.16 0.09</size></box></geometry>
+      </collision>
+      <visual name="caisse">
+        <geometry><box><size>0.29 0.16 0.09</size></box></geometry>
+        <material><ambient>0.2 0.3 0.45 1</ambient><diffuse>0.2 0.3 0.45 1</diffuse></material>
+      </visual>
+    </link>
+
+    <joint name="base_joint" type="fixed">
+      <parent>base_footprint</parent>
+      <child>base_link</child>
+    </joint>
+
+    <!-- ── roues mécanum ─────────────────────────────────────────────────────── -->
+    <link name="front_left_wheel">
+      <pose>0.1125 0.105 -0.036 0 0 0</pose>
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.77e-5</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>2.77e-5</iyy><iyz>0</iyz>
+          <izz>4.0e-5</izz>
+        </inertia>
+      </inertial>
+      <collision name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2><slip1>0</slip1><slip2>0</slip2></ode></friction></surface>
+      </collision>
+      <visual name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="front_left_joint" type="revolute">
+      <parent>base_link</parent><child>front_left_wheel</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-1e6</lower><upper>1e6</upper><effort>100</effort></limit></axis>
+    </joint>
+
+    <link name="front_right_wheel">
+      <pose>0.1125 -0.105 -0.036 0 0 0</pose>
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.77e-5</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>2.77e-5</iyy><iyz>0</iyz>
+          <izz>4.0e-5</izz>
+        </inertia>
+      </inertial>
+      <collision name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2><slip1>0</slip1><slip2>0</slip2></ode></friction></surface>
+      </collision>
+      <visual name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="front_right_joint" type="revolute">
+      <parent>base_link</parent><child>front_right_wheel</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-1e6</lower><upper>1e6</upper><effort>100</effort></limit></axis>
+    </joint>
+
+    <link name="back_left_wheel">
+      <pose>-0.1125 0.105 -0.036 0 0 0</pose>
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.77e-5</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>2.77e-5</iyy><iyz>0</iyz>
+          <izz>4.0e-5</izz>
+        </inertia>
+      </inertial>
+      <collision name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2><slip1>0</slip1><slip2>0</slip2></ode></friction></surface>
+      </collision>
+      <visual name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="back_left_joint" type="revolute">
+      <parent>base_link</parent><child>back_left_wheel</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-1e6</lower><upper>1e6</upper><effort>100</effort></limit></axis>
+    </joint>
+
+    <link name="back_right_wheel">
+      <pose>-0.1125 -0.105 -0.036 0 0 0</pose>
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.77e-5</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>2.77e-5</iyy><iyz>0</iyz>
+          <izz>4.0e-5</izz>
+        </inertia>
+      </inertial>
+      <collision name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2><slip1>0</slip1><slip2>0</slip2></ode></friction></surface>
+      </collision>
+      <visual name="roue">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.040</radius><length>0.043</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="back_right_joint" type="revolute">
+      <parent>base_link</parent><child>back_right_wheel</child>
+      <axis><xyz>0 1 0</xyz><limit><lower>-1e6</lower><upper>1e6</upper><effort>100</effort></limit></axis>
+    </joint>
+
+    <!-- ── capteurs ──────────────────────────────────────────────────────────── -->
+    <link name="laser_link">
+      <pose>0.10478 0 0.0319 0 0 0</pose>
+      <inertial><mass>0.05</mass><inertia><ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz></inertia></inertial>
+      <collision name="c"><geometry><cylinder><radius>0.02</radius><length>0.03</length></cylinder></geometry></collision>
+      <visual name="v"><geometry><cylinder><radius>0.02</radius><length>0.03</length></cylinder></geometry>
+        <material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse></material></visual>
+      <sensor name="lidar" type="gpu_lidar">
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <update_rate>10</update_rate>
+        <topic>lidar</topic>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159</min_angle>
+              <max_angle>3.14159</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.05</min>
+            <max>8.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </link>
+    <joint name="laser_joint" type="fixed">
+      <parent>base_link</parent><child>laser_link</child>
+    </joint>
+
+    <link name="imu_link">
+      <pose>0.001 0.017 0.0322 0 3.1415 1.5707</pose>
+      <inertial><mass>0.01</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz></inertia></inertial>
+      <sensor name="imu" type="imu">
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <topic>imu</topic>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </link>
+    <joint name="base_imu" type="fixed">
+      <parent>base_link</parent><child>imu_link</child>
+    </joint>
+
+    <link name="camera_link">
+      <pose>-0.0436 0 0.4196 0 0 0</pose>
+      <inertial><mass>0.02</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz></inertia></inertial>
+      <visual name="v"><geometry><box><size>0.03 0.09 0.025</size></box></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>
+    </link>
+    <joint name="astra_joint" type="fixed">
+      <parent>base_link</parent><child>camera_link</child>
+    </joint>
+
+    <!-- ── systèmes ───────────────────────────────────────────────────────────── -->
+    <plugin filename="ignition-gazebo-mecanum-drive-system"
+            name="ignition::gazebo::systems::MecanumDrive">
+      <front_left_joint>front_left_joint</front_left_joint>
+      <front_right_joint>front_right_joint</front_right_joint>
+      <back_left_joint>back_left_joint</back_left_joint>
+      <back_right_joint>back_right_joint</back_right_joint>
+      <wheel_separation>0.21</wheel_separation>
+      <wheelbase>0.225</wheelbase>
+      <wheel_radius>0.040</wheel_radius>
+      <topic>cmd_vel</topic>
+    </plugin>
+
+    <!-- Odometrie : le plugin mecanum annonce un topic sans jamais rien y publier (verifie :
+         un editeur present, zero message en 8 s, avec et sans consigne). Le systeme dedie
+         publie la pose reelle du modele dans le monde, a 20 Hz.
+         ATTENTION : c'est une verite terrain, pas un comptage de roues. Sur le robot, /odom
+         vient des encodeurs et derive ; ici il ne derive pas. A dire dans toute mesure. -->
+    <plugin filename="ignition-gazebo-odometry-publisher-system"
+            name="ignition::gazebo::systems::OdometryPublisher">
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <odom_topic>odom</odom_topic>
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+      <dimensions>3</dimensions>
+    </plugin>
+
+    <!-- Reperes : odom -> base_footprint, pour RViz et pour S1. -->
+    <plugin filename="ignition-gazebo-pose-publisher-system"
+            name="ignition::gazebo::systems::PosePublisher">
+      <publish_link_pose>true</publish_link_pose>
+      <publish_visual_pose>false</publish_visual_pose>
+      <publish_nested_model_pose>false</publish_nested_model_pose>
+      <use_pose_vector_msg>true</use_pose_vector_msg>
+      <static_publisher>true</static_publisher>
+      <static_update_frequency>1</static_update_frequency>
+      <update_frequency>20</update_frequency>
+    </plugin>
+
+    <plugin filename="ignition-gazebo-joint-state-publisher-system"
+            name="ignition::gazebo::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+      <update_rate>20</update_rate>
+    </plugin>
+
+  </model>
+</sdf>

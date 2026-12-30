@@ -1,0 +1,55 @@
+# Pont ROS 2 <-> Gazebo (ros_gz_bridge, parameter_bridge --params-file).
+
+# Sens unique déclaré pour chaque flux : une donnée de capteur ne remonte que de Gazebo
+# vers ROS, une consigne ne descend que de ROS vers Gazebo. Un flux « bidirectionnel »
+# laisserait une boucle se refermer sur elle-même.
+
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "ignition.msgs.Clock"
+  direction: GZ_TO_ROS
+
+# LiDAR : Gazebo publie /lidar (gpu_lidar 360°, 10 Hz). Côté ROS, c'est /scan, le nom que
+# S1 et Nav2 attendent déjà.
+- ros_topic_name: "/scan"
+  gz_topic_name: "/lidar"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "ignition.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+# IMU : le pilote réel publie /imu/data_raw ; la simulation doit porter le même nom,
+# sinon S1 et l'estimation d'attitude ne verraient rien.
+- ros_topic_name: "/imu/data_raw"
+  gz_topic_name: "/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "ignition.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Odométrie : produite par le plugin mécanum de Gazebo (comptage des roues simulées).
+- ros_topic_name: "/odom"
+  gz_topic_name: "/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/joint_states"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "ignition.msgs.Model"
+  direction: GZ_TO_ROS
+
+# Consigne : c'est /cmd_vel_safe, la sortie de S1, qui pilote la base. Rien d'autre ne
+# doit atteindre les roues, ni en simulation ni sur le robot.
+- ros_topic_name: "/cmd_vel_safe"
+  gz_topic_name: "/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "ignition.msgs.Twist"
+  direction: ROS_TO_GZ
+
+# Repères : odom -> base_footprint, publié par le plugin mécanum.
+- ros_topic_name: "/tf"
+  gz_topic_name: "/tf"
+  ros_type_name: "tf2_msgs/msg/TFMessage"
+  gz_type_name: "ignition.msgs.Pose_V"
+  direction: GZ_TO_ROS

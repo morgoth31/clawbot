@@ -1,15 +1,23 @@
-"""Lancement de la simulation : Gazebo Fortress, description du robot, pont ROS.
+"""Lancement de la simulation : Gazebo Fortress, pont ROS, sûreté, exécutif.
 
-Un seul fichier pour les trois modes (spécification §8) ; ici, mode `sim` seulement :
+Ce que ce fichier met en route, dans cet ordre :
 
-  gz sim (monde)            les capteurs et les moteurs sont simulés
-  robot_state_publisher     publie la description et /joint_states depuis l'URDF
-  spawn du modèle           le robot apparaît dans le monde (best effort)
-  RViz (option)             affichage, sur la station
+  Gazebo Fortress        monde `vide`, modèle `clawbot` (base mécanum, LiDAR 360°, IMU)
+  pont ros_gz_bridge     /scan /imu/data_raw /odom /joint_states /clock remontent ;
+                         /cmd_vel_safe descend vers les roues, et rien d'autre
+  robot_state_publisher  la description URDF, pour les repères et RViz
+  arbitrator (S1)        l'arbitre de sûreté, avec sa table de priorités
+  skill_server (S2)      le serveur d'actions : move_relative, rotate, wait, stop…
+  capteurs_factices      tension, angles de bras, capacités — déclarés simulés
+  RViz (option)          affichage, sur la station
 
-Ce qui n'est pas encore là et qui vient à l'étape 2 : `gz_ros2_control` (la base ne
-roule pas encore sous Gazebo) et les plugins LiDAR/IMU/Astra. Le lancement le dit au
-lieu de laisser croire que le robot est pilotable.
+La chaîne complète est donc celle du robot : skill_server -> /cmd_vel/skill -> S1 ->
+/cmd_vel_safe -> pont -> roues simulées -> /odom -> mesure. Un « succeeded » sans
+déplacement mesuré reste un échec.
+
+Sans écran (`headless:=true`), Gazebo tourne en serveur seul : sa fenêtre Qt planterait.
+Le rendu des capteurs, lui, passe par EGL et demande un GPU : lancer le conteneur avec
+`--gpus all`, sinon le LiDAR ne publie rien.
 """
 from __future__ import annotations
 
@@ -22,43 +30,76 @@ from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+RACINE_DEPOT = "/ws"
+
+
+def _lire(chemin: str, repli: str) -> str:
+    """Lit un fichier du dépôt, avec un repli explicite pour un clone installé ailleurs."""
+    for candidat in (chemin, repli):
+        if candidat and os.path.exists(candidat):
+            with open(candidat, "r", encoding="utf-8") as flux:
+                return flux.read()
+    raise FileNotFoundError(chemin)
+
 
 def generate_launch_description() -> LaunchDescription:
     partage_sim = get_package_share_directory("clawbot_sim")
     monde = os.path.join(partage_sim, "worlds", "vide.sdf")
-    urdf = os.path.join(os.path.dirname(partage_sim), "..", "..", "..", "urdf",
-                        "clawbot_x3plus.urdf")
-    # Repli : la description publiée par le paquet, sinon le fichier à la racine du dépôt.
-    if not os.path.exists(urdf):
-        urdf = "/ws/urdf/clawbot_x3plus.urdf"
-    with open(urdf, "r", encoding="utf-8") as flux:
-        description = flux.read()
+    modeles = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
+                           "clawbot_sim", "models")
+    if not os.path.isdir(modeles):
+        modeles = os.path.join(RACINE_DEPOT, "clawbot_sim", "models")
+    pont = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
+                        "clawbot_sim", "config", "pont.yaml")
+    if not os.path.exists(pont):
+        pont = os.path.join(RACINE_DEPOT, "clawbot_sim", "config", "pont.yaml")
+    parametres_s1 = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
+                                 "clawbot_safety", "config", "arbitrator.yaml")
+    if not os.path.exists(parametres_s1):
+        parametres_s1 = os.path.join(RACINE_DEPOT, "clawbot_safety", "config",
+                                     "arbitrator.yaml")
+    config_depot = os.path.join(RACINE_DEPOT, "config")
+    poses = os.path.join(config_depot, "arm_poses.yaml")
+    preconditions = os.path.join(config_depot, "preconditions.yaml")
+    bail = "/tmp/clawbot_sim_bail.json"
+
+    description = _lire(
+        os.path.join(os.path.dirname(partage_sim), "..", "..", "..", "urdf",
+                     "clawbot_x3plus.urdf"),
+        os.path.join(RACINE_DEPOT, "urdf", "clawbot_x3plus.urdf"))
 
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
+    jeton = LaunchConfiguration("jeton_operateur")
 
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="false",
                               description="ouvrir RViz2 (station avec écran)"),
-        DeclareLaunchArgument("headless", default_value="false",
+        DeclareLaunchArgument("headless", default_value="true",
                               description="Gazebo sans interface graphique"),
+        DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
+                              description="fichier du jeton qui autorise l'armement de S1"),
 
-        LogInfo(msg="clawbot sim : Gazebo Fortress + description + pont ROS "
-                    "(base non pilotée tant que gz_ros2_control n'est pas branché — étape 2)"),
+        LogInfo(msg="clawbot sim : Gazebo + pont + S1 + S2 ; la base roule sous contrôle de S1"),
 
-        # Sans écran, Gazebo ne doit pas tenter d'ouvrir sa fenêtre Qt : elle plante et
-        # laisse une trace d'erreur alors que le serveur, lui, tourne. `-s` = serveur seul.
         ExecuteProcess(
             cmd=["ign", "gazebo", "-r", "-v", "2", monde],
-            additional_env={"IGN_GAZEBO_RESOURCE_PATH": os.path.dirname(monde)},
+            additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
             condition=UnlessCondition(headless),
         ),
         ExecuteProcess(
             cmd=["ign", "gazebo", "-s", "-r", "-v", "2", monde],
-            additional_env={"IGN_GAZEBO_RESOURCE_PATH": os.path.dirname(monde)},
+            additional_env={"IGN_GAZEBO_RESOURCE_PATH": modeles},
             output="screen",
             condition=IfCondition(headless),
+        ),
+
+        # Pont : une seule chose descend vers les roues, /cmd_vel_safe.
+        ExecuteProcess(
+            cmd=["ros2", "run", "ros_gz_bridge", "parameter_bridge", "--ros-args",
+                 "-p", ["config_file:=", pont]],
+            output="screen",
         ),
 
         Node(
@@ -68,23 +109,61 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{"robot_description": description, "use_sim_time": True}],
         ),
 
-        # Le robot est posé dans le monde dès que Gazebo écoute.
+        # S1 : l'arbitre. Les services d'armement ne sont ouverts qu'à l'opérateur, par un
+        # jeton lu dans un fichier — même règle qu'en production.
+        Node(
+            package="clawbot_safety",
+            executable="arbitrator",
+            name="safety_arbitrator",
+            output="screen",
+            parameters=[parametres_s1,
+                        {"operator_token_file": jeton, "use_sim_time": True}],
+        ),
+
+        # S2 : le serveur d'actions.
+        Node(
+            package="clawbot_executive",
+            executable="skill_server",
+            name="skill_server",
+            output="screen",
+            parameters=[{
+                "use_sim_time": True,
+                # Ces trois fichiers vivent à la racine du dépôt et ne sont installés par
+                # aucun paquet : les nommer évite le chemin par défaut, qui pointe dans
+                # l'arborescence d'installation et n'existe pas.
+                "arm_poses": poses,
+                "preconditions": preconditions,
+                "bail_state": bail,
+            }],
+        ),
+
+        # Ce que Gazebo ne fournit pas, déclaré pour ce qu'il est : simulé.
+        Node(
+            package="clawbot_sim",
+            executable="capteurs_factices",
+            name="capteurs_factices",
+            output="screen",
+            parameters=[{"use_sim_time": True}],
+        ),
+
+        # Pose du robot dans le monde, dès que Gazebo écoute.
         TimerAction(period=6.0, actions=[
             ExecuteProcess(
-                cmd=["ros2", "run", "ros_gz_sim", "create", "-topic", "robot_description",
-                     "-name", "clawbot", "-x", "0", "-y", "0", "-z", "0.1"],
+                cmd=["ros2", "run", "ros_gz_sim", "create", "-world", "vide",
+                     "-file", [modeles, "/clawbot/model.sdf"],
+                     "-name", "clawbot", "-x", "0", "-y", "0", "-z", "0.01"],
                 output="screen",
             ),
         ]),
 
-        TimerAction(period=3.0, actions=[
+        TimerAction(period=4.0, actions=[
             Node(
                 package="rviz2",
                 executable="rviz2",
                 name="rviz2",
                 output="screen",
-                arguments=["-d", LaunchConfiguration("rviz_config", default=os.path.join(
-                    os.path.dirname(partage_sim), "..", "..", "..", "rviz", "clawbot.rviz"))],
+                arguments=["-d", os.path.join(os.path.dirname(partage_sim), "..", "..",
+                                              "..", "rviz", "clawbot.rviz")],
                 parameters=[{"use_sim_time": True}],
                 condition=IfCondition(rviz),
             ),
