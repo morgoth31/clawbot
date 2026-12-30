@@ -69,10 +69,21 @@ RAMP_STEP = 0.05
 
 
 def ramp_cmd(prev, target, max_delta=RAMP_STEP):
-    """Approche la consigne par petits pas au lieu d'un échelon."""
+    """Approche la consigne par petits pas au lieu d'un échelon.
+
+    Exception, et elle est de sécurité : une consigne nulle passe sans rampe. La rampe
+    protège l'intégrateur du MCU d'un échelon de *consigne*, elle n'a pas à retarder une
+    demande d'arrêt. À 20 Hz et 0,05 m/s par message, arrêter 0,30 m/s demanderait six
+    messages, soit 300 ms — cinq fois le budget d'arrêt du §4 (60 ms), et le réflexe ne
+    pourrait plus jamais arrêter la base.
+    """
     out = []
     for p, t in zip(prev, target):
-        delta = max(-max_delta, min(max_delta, _finite(t) - _finite(p)))
+        cible = _finite(t)
+        if cible == 0.0:
+            out.append(0.0)
+            continue
+        delta = max(-max_delta, min(max_delta, cible - _finite(p)))
         out.append(_finite(p) + delta)
     return tuple(out)
 

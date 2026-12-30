@@ -105,7 +105,10 @@ class ReflexeTranslation : public rclcpp::Node {
           }
           servo_deg_ = static_cast<double>(m->data.front());
         });
-    timer_ = create_wall_timer(std::chrono::milliseconds(50), [this] { tick(); });
+    // Le calcul est piloté par l'arrivée du scan (réaction = temps de calcul, pas un
+    // créneau d'horloge), et un garde-fou de 10 ms recalcule pour faire expirer une
+    // consigne ou constater un scan périmé même si plus aucun scan n'arrive.
+    timer_ = create_wall_timer(std::chrono::milliseconds(10), [this] { tick(false); });
     RCLCPP_INFO(get_logger(),
                 "réflexe de translation %s : marge %.2f m, réaction %.2f s, gabarit %.3f x %.3f m",
                 pilote_ ? "ACTIF (il publie /cmd_vel_safe)" : "en observation",
@@ -122,6 +125,7 @@ class ReflexeTranslation : public rclcpp::Node {
     b.max_portee = m.range_max > 0.0f ? std::optional<double>(m.range_max) : std::nullopt;
     balayage_ = std::move(b);
     scan_recu_ = std::chrono::steady_clock::now();
+    tick(true);
   }
 
   static constexpr std::size_t kNbSources = 4;
@@ -130,7 +134,7 @@ class ReflexeTranslation : public rclcpp::Node {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - quand).count();
   }
 
-  void tick() {
+  void tick(bool depuis_scan) {
     const double age_scan = age_s(scan_recu_);
 
     Clearances c;
@@ -211,25 +215,6 @@ class ReflexeTranslation : public rclcpp::Node {
       }
     }
 
-    std::string json = "{";
-    json += "\"status\":\"" + std::string(nom(decision.status)) + "\",";
-    json += "\"vx\":" + nombre(decision.vx) + ",\"vy\":" + nombre(decision.vy) + ",";
-    json += "\"demande_vx\":" + nombre(vx) + ",\"demande_vy\":" + nombre(vy) + ",";
-    json += "\"demande_wz\":" + nombre(wz) + ",\"wz\":" + nombre(wz_sortie) + ",";
-    json += "\"rotation_libre\":" + std::string(rotation_libre && *rotation_libre ? "true" : "false")
-            + ",";
-    json += "\"front_m\":" + nombre(c.front_m) + ",\"rear_m\":" + nombre(c.rear_m) + ",";
-    json += "\"left_m\":" + nombre(c.left_m) + ",\"right_m\":" + nombre(c.right_m) + ",";
-    json += "\"corridor_m\":" + nombre(corridor_mesure_) + ",";
-    json += "\"age_scan_s\":" + nombre(age_scan) + ",";
-    json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
-    json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\",";
-    json += "\"vitesse_max_m_s\":" + nombre(validation_.vitesse_max_m_s) + ",";
-    json += "\"alertes\":" + std::to_string(validation_.alertes) + "}";
-    std_msgs::msg::String msg;
-    msg.data = json;
-    pub_->publish(msg);
-
     // Le plafond s'applique à la sortie, pas au jugement : la géométrie a été évaluée sur
     // la vitesse demandée (donc plus sévèrement), et la rotation tombe avec l'arrêt.
     const double facteur =
@@ -239,14 +224,50 @@ class ReflexeTranslation : public rclcpp::Node {
     if (validation_.vitesse_max_m_s <= 0.0) {
       wz_sortie = 0.0;
     }
+    const double cmd_vx = decision.vx * facteur;
+    const double cmd_vy = decision.vy * facteur;
 
-    if (pilote_ && pub_cmd_) {
-      // Sortie réelle : la vitesse décidée, jamais la vitesse demandée.
-      geometry_msgs::msg::Twist cmd;
-      cmd.linear.x = decision.vx * facteur;
-      cmd.linear.y = decision.vy * facteur;
-      cmd.angular.z = wz_sortie;
-      pub_cmd_->publish(cmd);
+    // On publie à chaque scan (la réaction suit la mesure) et, hors scan, seulement si la
+    // décision change. Publier en boucle une consigne identique ne servirait à rien et
+    // ferait avancer la rampe du pilote matériel au rythme de notre horloge, pas du sien.
+    const bool change = !publie_une_fois_ || decision.status != publie_.status ||
+                        std::abs(cmd_vx - publie_.vx) > 1e-9 ||
+                        std::abs(cmd_vy - publie_.vy) > 1e-9 ||
+                        std::abs(wz_sortie - publie_.wz) > 1e-9 ||
+                        validation_.alertes != publie_.alertes ||
+                        (choix ? choix->source : Source::skill) != publie_.source;
+    if (depuis_scan || change) {
+      publie_une_fois_ = true;
+      publie_ = {decision.status, cmd_vx, cmd_vy, wz_sortie, validation_.alertes,
+                 choix ? choix->source : Source::skill};
+
+      std::string json = "{";
+      json += "\"status\":\"" + std::string(nom(decision.status)) + "\",";
+      json += "\"vx\":" + nombre(cmd_vx) + ",\"vy\":" + nombre(cmd_vy) + ",";
+      json += "\"demande_vx\":" + nombre(vx) + ",\"demande_vy\":" + nombre(vy) + ",";
+      json += "\"demande_wz\":" + nombre(wz) + ",\"wz\":" + nombre(wz_sortie) + ",";
+      json += "\"rotation_libre\":" +
+              std::string(rotation_libre && *rotation_libre ? "true" : "false") + ",";
+      json += "\"front_m\":" + nombre(c.front_m) + ",\"rear_m\":" + nombre(c.rear_m) + ",";
+      json += "\"left_m\":" + nombre(c.left_m) + ",\"right_m\":" + nombre(c.right_m) + ",";
+      json += "\"corridor_m\":" + nombre(corridor_mesure_) + ",";
+      json += "\"age_scan_s\":" + nombre(age_scan) + ",";
+      json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
+      json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\",";
+      json += "\"vitesse_max_m_s\":" + nombre(validation_.vitesse_max_m_s) + ",";
+      json += "\"alertes\":" + std::to_string(validation_.alertes) + "}";
+      std_msgs::msg::String msg;
+      msg.data = json;
+      pub_->publish(msg);
+
+      if (pilote_ && pub_cmd_) {
+        // Sortie réelle : la vitesse décidée, jamais la vitesse demandée.
+        geometry_msgs::msg::Twist cmd;
+        cmd.linear.x = cmd_vx;
+        cmd.linear.y = cmd_vy;
+        cmd.angular.z = wz_sortie;
+        pub_cmd_->publish(cmd);
+      }
     }
 
     if (nom(decision.status) != dernier_ || std::abs(vx - dernier_vx_) > 1e-6 ||
@@ -318,6 +339,18 @@ class ReflexeTranslation : public rclcpp::Node {
 
   std::array<geometry_msgs::msg::Twist, kNbSources> consignes_;
   std::array<std::chrono::steady_clock::time_point, kNbSources> recues_{};
+
+  // Dernière décision publiée : sert à ne publier que ce qui change hors scan.
+  struct Publiee {
+    TranslationStatus status;
+    double vx;
+    double vy;
+    double wz;
+    unsigned alertes;
+    Source source;
+  };
+  Publiee publie_{};
+  bool publie_une_fois_{false};
 
   bool pilote_{false};
   std::optional<double> corridor_mesure_{};

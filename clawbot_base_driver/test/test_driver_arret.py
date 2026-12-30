@@ -84,3 +84,23 @@ def test_consigne_nulle_continue(pilote):
         node._surveiller_silence()
 
     assert journal.avertissements == [], f"alerte injustifiée : {journal.avertissements}"
+
+
+@pytest.mark.req("REQ-DRV-002")
+def test_arret_sans_rampe(pilote):
+    """Un zéro arrête en UN message, pas en six.
+
+    À 20 Hz et RAMP_STEP = 0,05 m/s, une rampe appliquée à l'arrêt mettrait 300 ms à
+    ramener 0,30 m/s à zéro : le réflexe publierait un zéro que la base ignorerait
+    pendant cinq fois le budget d'arrêt du §4. L'arrêt n'est pas une rampe.
+    """
+    node, faux, _horloge, _journal = pilote
+
+    for _ in range(10):            # atteint 0,30 m/s par petits pas, comme en service
+        _consigne(node, 0.30)
+    assert faux.appels[-1][0] > 0.25, "la montée en vitesse doit être lissée, elle"
+
+    _consigne(node, 0.0)
+    vx, vy, wz = faux.appels[-1]
+    assert (vx, vy, wz) == (0.0, 0.0, 0.0), (
+        f"le zéro doit passer sans rampe, obtenu {faux.appels[-1]}")
