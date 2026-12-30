@@ -66,3 +66,22 @@ Reste      : aucun `mecanum_kin` ni `VelocityControl` dans l'historique Git — 
              inutilisable sous Fortress ; le backend Fortress reste le plugin mécanum +
              OdometryPublisher, et `gz_ros2_control` n'y participe pas.
 Ensuite    : rotation du réflexe, puis bascule de S1 pour la translation après démonstration.
+
+## 2026-12-30 12:20 — étape 0 : les cinq mouvements, et trois pannes silencieuses
+
+Fait       : la base virtuelle avance, recule, glisse, tourne et s'arrête, chaque cas mesuré
+             sur /odom ; le scénario SIL accepte --dx, --dy et --dyaw ; les tests passent de
+             188 à 447 parce qu'ils tournent enfin (colcon lançait unittest et annonçait
+             « Ran 0 tests — OK » pour les paquets ament_python à tests pytest).
+Preuve     : avancer 0,2804 m pour 0,300 (−6,5 %) ; reculer −0,2804 m avec le réflexe actif
+             (S1 seul refuse : NO_PROGRESS, 0,0 m — défaut 1) ; latéral 0,1794 m pour 0,200
+             (−10,3 %) ; rotation 1,5519 rad pour 1,5708 (−1,2 %) ; mur à 2 m → 1,7196 m puis
+             SAFETY_OBSTACLE, avant 0,1106 m depuis le gabarit. `clawbot test` = 447 tests,
+             0 échec, rc=0.
+Commit     : 0483631 sur main (github.com/morgoth31/clawbot).
+Reste      : le réflexe ne pilote que la translation : en mode actif il annule toute
+             rotation (angular.z jamais publié) — c'est la tâche 1.2. Les roues ne sont plus
+             simulées dynamiquement (VelocityControl) : la dynamique réelle reste à qualifier
+             sur le robot. Le déficit de 6,5 % sur l'avance n'est pas expliqué (piste : la
+             boucle du skill, qui s'arrête sur sa propre mesure).
+Ensuite    : étape 1, tâche 1.1 du plan — couvrir le couloir diagonal déjà codé, puis rotation.
