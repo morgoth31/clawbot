@@ -122,9 +122,26 @@ controller_server:
     controller_plugins: ["FollowPath"]
 
     # Progress checker parameters
+    #
+    # Mesuré le 2026-12-30 sur monde `mission`, but à 0,30 m de la balle :
+    #   controller_server : « Failed to make progress » après 10,0 s de
+    #   « Passing new path to controller », puis [follow_path] Aborting handle ;
+    #   robot arrêté à 0,244 m du but ; carte globale autour du but : coût 99 à 100,
+    #   zéro cellule létale, zéro cellule inscrite.
+    # L'obstacle n'était donc pas la cause : SimpleProgressChecker ne mesure que la
+    # translation, et pendant l'alignement final le robot tourne sur place — zéro mètre
+    # parcouru, donc zéro progrès, quelle que soit la durée accordée. Exiger 0,5 m dans les
+    # 0,5 m qui restent est impossible par construction.
+    #
+    # PoseProgressChecker accepte une rotation comme progrès. Les deux seuils sont calibrés
+    # sur les tolérances d'arrivée, pas sur une envie de réussir : 0,10 m = xy_goal_tolerance
+    # et 0,10 rad < yaw_goal_tolerance (0,15) — exiger plus que la tolérance rendrait le
+    # dernier mouvement légitime « non concluant ». Un vrai blocage (ni translation ni
+    # rotation) continue d'abandonner au bout de 10 s, et c'est vérifié par un essai négatif.
     progress_checker:
-      plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.5
+      plugin: "nav2_controller::PoseProgressChecker"
+      required_movement_radius: 0.10
+      required_movement_angle: 0.10
       movement_time_allowance: 10.0
     # Goal checker parameters
     #precise_goal_checker:

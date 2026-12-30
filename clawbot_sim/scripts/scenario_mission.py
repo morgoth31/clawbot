@@ -18,8 +18,13 @@ Trois choses sont mesurées, et séparément, parce qu'elles peuvent échouer in
 
 1. la perception — l'écart entre la position de la balle vue par le robot et sa position
    réelle dans Gazebo, lue sur `/world/.../pose/info`, jamais par le même chemin ;
-2. la navigation — un goal de Nav2 à 0,60 m de la balle, qui passe par le réflexe ;
+2. la navigation — un goal de Nav2 à la distance d'arrêt calculée pour le bras (voir
+   `clawbot_sim.approche`), qui passe par le réflexe ;
 3. le retour — la distance entre la pose de départ et la pose d'arrivée.
+
+Le verdict distingue `NAVIGATION` (le robot n'est pas arrivé) de `PORTEE` (il est arrivé,
+mais le bras n'atteint pas l'objet) : ce sont deux défauts différents, et les confondre
+envoie chercher la panne au mauvais endroit.
 
 Ce que cette mission ne fait pas : saisir la balle. Le bras simulé atteint 0,356 m à
 hauteur de table ; une balle posée au sol est hors de portée, et le taux de saisie mesuré à
@@ -42,10 +47,14 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from std_msgs.msg import String
 
-#: Distance d'arrêt devant la balle : assez près pour la voir, assez loin pour que le
-#: planificateur local s'y arrête. À 0,60 m, la balle entre dans la couche d'obstacles et le
-#: contrôleur abandonne à 10 cm du but (« Failed to make progress ») — mesuré.
-DISTANCE_ARRET_M = 0.85
+from clawbot_sim.approche import (EPAULE_X, distance_dans_fenetre, distance_navigation_min,
+                                  fenetre_compatible, fenetre_saisie, point_d_arret,
+                                  pose_approche)
+
+#: Hauteur du centre de la balle au sol (rayon 4 cm) : la hauteur de saisie.
+HAUTEUR_BALLE_M = 0.04
+#: Rayon de la balle-obstacle dans le monde `mission`.
+RAYON_BALLE_M = 0.04
 #: Écart maximal admis entre la balle vue et la balle réelle.
 TOLERANCE_PERCEPTION_M = 0.10
 MONDE = "mission"
@@ -105,22 +114,38 @@ class Mission(Node):
                 return True
         return False
 
-    def goal(self, x: float, y: float, limite_s: float) -> bool:
+    def goal(self, x: float, y: float, limite_s: float, lacet: float | None = None) -> bool:
+        """Envoyer un goal ; `lacet` impose le cap d'arrivée quand il compte pour la suite.
+
+        Sans cap imposé, le robot s'arrête dans l'orientation où il arrive : la pince se
+        présente alors de travers et la saisie échoue pour une raison que la navigation
+        aurait dû prévenir.
+        """
         but = NavigateToPose.Goal()
         but.pose = PoseStamped()
         but.pose.header.frame_id = "map"
         but.pose.header.stamp = self.get_clock().now().to_msg()
         but.pose.pose.position.x = x
         but.pose.pose.position.y = y
-        but.pose.pose.orientation.w = 1.0
+        if lacet is None:
+            but.pose.pose.orientation.w = 1.0
+        else:
+            but.pose.pose.orientation.z = math.sin(lacet / 2.0)
+            but.pose.pose.orientation.w = math.cos(lacet / 2.0)
         envoi = self.client.send_goal_async(but)
         if not self.attendre(lambda: envoi.done(), 10.0):
             return False
         handle = envoi.result()
         if not handle.accepted:
             return False
-        resultat = handle.get_result_async()
-        return self.attendre(lambda: resultat.done(), limite_s)
+        futur = handle.get_result_async()
+        if not self.attendre(lambda: futur.done(), limite_s):
+            return False
+        # 4 = SUCCEEDED dans la sémantique des actions ROS 2. Rendre `futur.done()` comme un
+        # succès confond « le goal s'est terminé » et « le goal a réussi » : un goal annulé
+        # ou abandonné passait pour réussi, et inversement le harnais annonçait un échec
+        # quand le délai expirait avant la fin réelle.
+        return futur.result().status == 4
 
 
 def main() -> int:
@@ -149,17 +174,33 @@ def main() -> int:
               f"écart de perception {ecart:.3f} m")
 
         depart = (noeud.x, noeud.y)
-        # Le goal est sur la ligne robot -> balle, à 0,60 m avant elle : viser la balle
-        # elle-même ferait rouler le robot dessus, et un goal occupé est refusé par le
-        # planificateur comme une cible dans un obstacle.
-        dx, dy = reelle[0] - depart[0], reelle[1] - depart[1]
-        norme = math.hypot(dx, dy)
-        cible = (reelle[0] - DISTANCE_ARRET_M * dx / norme,
-                 reelle[1] - DISTANCE_ARRET_M * dy / norme)
+        # Le point d'arrêt n'est pas « un mètre avant la balle » : il est calculé pour que la
+        # balle tombe dans la couronne atteignable du bras à sa hauteur réelle. Viser la
+        # balle elle-même ferait rouler le robot dessus, et le planificateur refuserait une
+        # cible occupée.
+        rayon_min, rayon_max = fenetre_saisie(HAUTEUR_BALLE_M)
+        fenetre = fenetre_compatible(HAUTEUR_BALLE_M, RAYON_BALLE_M)
+        arret = point_d_arret(HAUTEUR_BALLE_M, RAYON_BALLE_M)
+        if arret is None:
+            # Aucune distance ne satisfait à la fois le bras et le planificateur : la balle
+            # au sol est hors de portée tant que la détection d'obstacles reste active. On
+            # s'arrête tout de même à la limite de navigation pour mesurer la navigation
+            # elle-même, et le verdict dira la vérité sur la saisie.
+            arret = distance_navigation_min(RAYON_BALLE_M)
+            print(f"saisie au sol impossible : le bras atteint {rayon_max + EPAULE_X:.3f} m de "
+                  f"la base, Nav2 interdit d'approcher à moins de {arret:.3f} m")
+        else:
+            print(f"fenêtre compatible navigation/bras : {fenetre[0]:.3f}–{fenetre[1]:.3f} m "
+                  f"de la base ; arrêt au milieu")
+        cible = pose_approche((reelle[0], reelle[1]), depart, HAUTEUR_BALLE_M,
+                              distance_min_m=arret)
+        print(f"point d'arrêt : x={cible[0]:+.3f} y={cible[1]:+.3f} lacet={cible[2]:+.3f} ; "
+              f"balle attendue à {cible[3]:.3f} m de la base "
+              f"(fenêtre de bras {rayon_min + EPAULE_X:.3f}–{rayon_max + EPAULE_X:.3f} m)")
         if not noeud.client.wait_for_server(timeout_sec=60.0):
             print("serveur /navigate_to_pose absent", file=sys.stderr)
             return 1
-        aller = noeud.goal(cible[0], cible[1], 180.0)
+        aller = noeud.goal(cible[0], cible[1], 180.0, lacet=cible[2])
         distance_balle = math.hypot(noeud.x - reelle[0], noeud.y - reelle[1])
         print(f"approche : {'réussie' if aller else 'échouée'} ; balle à "
               f"{distance_balle:.3f} m du robot")
@@ -173,8 +214,14 @@ def main() -> int:
         verdict = "OK"
         if ecart > TOLERANCE_PERCEPTION_M:
             verdict = "PERCEPTION"
-        elif not aller or distance_balle > DISTANCE_ARRET_M + 0.25:
+        elif not aller or distance_balle > arret + 0.15:
+            # Le critère de navigation est la distance d'arrêt calculée, pas une distance
+            # ronde : « à moins d'un mètre » n'est pas un critère de préhension.
             verdict = "NAVIGATION"
+        elif not distance_dans_fenetre(distance_balle, HAUTEUR_BALLE_M):
+            # Arrivé, mais le bras n'atteint pas l'objet : c'est la géométrie qui bloque, pas
+            # la navigation. Confondre les deux envoie chercher la panne au mauvais endroit.
+            verdict = "PORTEE"
         elif not retour or ecart_retour > 0.20:
             verdict = "RETOUR"
         elif not noeud.sources.get("nav2"):

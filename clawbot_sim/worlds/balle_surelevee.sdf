@@ -1,0 +1,36 @@
+<?xml version="1.0" ?>
+<!-- Cible de mesure : la même balle rouge, posée sur un support pour que son centre soit à
+     20 cm au-dessus du sol.
+
+     Pourquoi ce modèle existe : au sol, la balle coupe le plan de balayage du LiDAR
+     (6,4 cm), et deux mécanismes de sûreté empêchent la base de s'en approcher assez pour
+     le bras — le réflexe arrête la translation à 0,51 m (`status: obstacle`) et le
+     planificateur interdit le rayon inscrit. Posé plus haut, l'objet échappe au LiDAR et
+     c'est la géométrie du bras qui fixe seul le point d'arrêt.
+
+     Mesure reproductible : voir `scripts/diagnostic_approche.py` et
+     `clawbot_sim.approche.point_d_arret`.
+
+     Pas de support : un pied, même de 1,5 cm de rayon, traverse le plan de balayage
+     (3,2 cm au-dessus du sol) et le LiDAR le voit — mesuré : la cible sur pied laissait la
+     base s'arrêter à 0,51 m comme la balle au sol, alors que la balle seule, à 20 cm, est
+     invisible au plan de balayage. La cible est donc flottante et statique : c'est une
+     éprouvette de mesure, pas un objet du monde réel. -->
+<sdf version="1.9">
+  <model name="balle_surelevee">
+    <static>true</static>
+    <pose>1.5 0.5 0 0 0 0</pose>
+    <link name="lien">
+      <collision name="balle">
+        <pose>0 0 0.20 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+      </collision>
+      <visual name="balle">
+        <pose>0 0 0.20 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+        <material><ambient>0.9 0.05 0.05 1</ambient><diffuse>0.9 0.05 0.05 1</diffuse>
+          <specular>0.3 0.3 0.3 1</specular></material>
+      </visual>
+    </link>
+  </model>
+</sdf>
