@@ -40,6 +40,12 @@ if(BUILD_TESTING)
   add_executable(test_distance test/test_distance.cpp)
   target_link_libraries(test_distance ${PROJECT_NAME})
   add_test(NAME distance COMMAND test_distance)
+
+  # Le couloir diagonal : écrit avant d'avoir un test, donc couvert maintenant, avant de
+  # s'en servir pour piloter.
+  add_executable(test_corridor test/test_corridor.cpp)
+  target_link_libraries(test_corridor ${PROJECT_NAME})
+  add_test(NAME corridor COMMAND test_corridor)
 endif()
 
 ament_package()
