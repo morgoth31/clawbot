@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-31 — déplacement autonome démontré, auto-échos du porteur écartés
+
+Fait      : le réflexe écartait tout écho tombant dans le gabarit ; or le LiDAR voit le robot
+            lui-même (16 rayons mesurés entre 0,052 m et 0,156 m, à ±111…116° et ±153°). Il
+            concluait donc « obstacle » sur un couloir libre de 2,80 m et `/cmd_vel_safe` restait
+            à zéro. Corrigé : un écho plus proche que la sortie du gabarit le long de son rayon
+            est le porteur, il est écarté et compté ; le couloir n'est déclaré connu que si les
+            échos extérieurs restent majoritaires.
+Preuve    : `test_enveloppe` 33 PASS sur les 16 rayons relevés ; consigne `move_relative` 0,30 m
+            → **0,280 m mesurés sur /odom**, écart −6,7 %, `avance_m 0.28`, verdict **OK**,
+            `/scan` 9,2 Hz. Le réflexe journalise `allowed` là où il disait `obstacle`.
+Mesure    : la consigne est passée par la chaîne complète — PBIT `READY_DISARMED`, armement
+            `ARMED_AUTONOMOUS`, capacités `base` et `lidar` ACTIVE, skill accepté, base en
+            mouvement. Six instances Gazebo en parallèle faisaient tomber `/scan` à 5,88 Hz, sous
+            le seuil de 8 Hz du manifeste : la capacité `lidar` restait inactive et la skill était
+            refusée en `CAPABILITY_INACTIVE`. Machine dégagée : 9,2 Hz, tout passe. Le verrou
+            fonctionne ; c'est la cadence qui manquait.
+Problème  : `grip_joint` reste à 0,0000 même à la pose de transport, consigne acceptée — défaut
+            antérieur, la pince ne bouge qu'à certaines poses du bras. Second point : le réflexe
+            alterne `allowed` et `invalid_input` à chaque cycle, faute de `/voltage` frais ; c'est
+            conservateur et sans effet sur la démonstration, mais à instruire.
+Reste     : démontrer l'arrêt sur obstacle avec le réflexe corrigé, régler la pince à la pose de
+            transport, puis pousser sur `main` (push refusé en session non supervisée).
+
 ## 2026-12-31 — intégration des trois patches V3
 
 Fait      : patches 01/02/03 appliqués sur la base courante sans perdre le travail postérieur à
