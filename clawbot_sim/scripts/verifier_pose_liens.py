@@ -27,7 +27,8 @@ TOLERANCE_M = 0.002
 def poses_gazebo() -> dict[str, tuple[float, float, float]]:
     """{lien: (x, y, z)} relatifs au modèle, lus dans la sortie de `ign model`."""
     sortie = subprocess.run(["ign", "model", "-m", MODELE, "--link"],
-                            capture_output=True, text=True).stdout
+                            capture_output=True, text=True, check=True,
+                            timeout=20).stdout
     poses: dict[str, tuple[float, float, float]] = {}
     lien = None
     attendre_pose = False
@@ -73,7 +74,7 @@ def poses_tf(liens: list[str]) -> dict[str, tuple[float, float, float]]:
 
 
 def main(argv: list[str]) -> int:
-    liens = argv[1:] or ["arm_link5", "point_prehension"]
+    liens = argv[1:] or ["arm_link5", "rlink3", "llink3"]
     # Gazebo exprime les poses dans le repère du modèle ; base_footprint y est à l'origine
     # (le modèle est posé à z=0,01, décalage constant identique pour tous les liens).
     gz = poses_gazebo()
@@ -85,11 +86,10 @@ def main(argv: list[str]) -> int:
             code = 1
             continue
         if lien not in gz:
-            # Repère sans inertie ni géométrie (point de préhension, cadre optique) : la
-            # conversion le fusionne dans son parent. Il existe dans TF, pas dans le modèle
-            # simulé — ce n'est pas un écart, c'est un repère de calcul.
-            print(f"{lien:20s} tf={tuple(round(v, 4) for v in tf[lien])} "
-                  "— repère seul, fusionné dans le SDF (aucune masse)")
+            # Une absence n'est pas une mesure. Les repères fixes réduits par
+            # SDFormat (p. ex. point_prehension) doivent être vérifiés autrement.
+            print(f"{lien:20s} absent de Gazebo : NON VÉRIFIÉ")
+            code = 1
             continue
         ecart = [abs(a - b) for a, b in zip(gz[lien], tf[lien])]
         pire = max(ecart)

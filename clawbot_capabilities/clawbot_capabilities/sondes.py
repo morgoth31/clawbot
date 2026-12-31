@@ -75,8 +75,11 @@ class SondeTopic:
         maintenant = time.monotonic()
         recents = [t for t in self.horodatages if maintenant - t <= self.fenetre_s]
         if self.max_age_s is not None:
-            return bool(recents) and (maintenant - recents[-1]) <= self.max_age_s
-        if not recents or len(recents) < 3:
+            if not self.horodatages or maintenant - self.horodatages[-1] > self.max_age_s:
+                return False
+            if self.min_hz is None:
+                return True
+        if not recents or len(recents) < 3 or self.min_hz is None:
             return False
         intervalle = recents[-1] - recents[0]
         if intervalle < 1.0:

@@ -287,6 +287,21 @@ class SafetyAuthority:
             return None, CMD_ZERO
         return best_src, self._inputs[best_src]["cmd"]
 
+    def permis_reflexe(self, arm_at_rest: bool, now_mono: float) -> str:
+        """Permis de cycle de vie pour le réflexe SIM (pas une authentification).
+
+        Les anciennes interdictions directionnelles restent dans step(), pas ici.
+        Le transport mesuré du bras, le verrou et la suspension restent impératifs.
+        """
+        if self.estop_latched or self.resume_required or not arm_at_rest:
+            return "blocked"
+        deadman = self._deadman_is_fresh_and_held(now_mono)
+        if self.global_state == GlobalState.ARMED_MANUAL:
+            return "manual" if deadman else "blocked"
+        if self.global_state == GlobalState.ARMED_AUTONOMOUS:
+            return "autonomous_teleop" if deadman else "autonomous"
+        return "blocked"
+
     def step(
         self,
         now_mono: float,

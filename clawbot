@@ -126,7 +126,7 @@ commande_sim() {
     [ -n "${DISPLAY:-}" ] || sans_ecran=true
     local lancer="source /opt/ros/humble/setup.bash && colcon build >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran jeton_operateur:=$JETON_SIM"
     echo "clawbot sim — domaine 30, image $IMAGE_SIM"
-    echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
+    echo "Mode SIM : vérifier la pose de transport mesurée avant locomotion."
     docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"
 }
 
@@ -204,6 +204,7 @@ commande_sil() {
             grep -iE 'poser_robot|echec|error' /tmp/sim.log | head -5 >&2
             exit 1
         fi
+        timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py || exit 2
         timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --dy $dy --dyaw $dyaw --tolerance $tolerance
         code=\$?
         echo '--- journal de la simulation (dernières lignes) ---'
@@ -313,6 +314,9 @@ commande_demo() {
         fi
     fi
 
+    # Le nouveau bras n'est pas au repos par hypothèse : le vérifier avant la démo.
+    docker exec "$nom_sim" bash -lc 'source /opt/ros/humble/setup.bash; source /ws/install/setup.bash; timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py' || return 2
+
     docker run -d --name "$nom_mcp" "${args[@]}" -e CLAWBOT_MCP_TOKEN="$jeton_mcp" \
         --entrypoint bash "$IMAGE_MCP" -lc "
         source /opt/ros/humble/setup.bash || exit 1
@@ -336,13 +340,17 @@ commande_demo() {
         return 1
     fi
 
-    echo "3/3 tâches jouées par le client MCP (le même chemin que l'agent)"
+    echo "Test du client MCP (ce n’est pas une session Hermes)"
+    local code=0
     docker exec "$nom_mcp" bash -lc "
         source /opt/ros/humble/setup.bash; source /tmp/im/setup.bash
         export CLAWBOT_MCP_TOKEN=$jeton_mcp
-        python3 /ws/clawbot_sim/scripts/demo_taches.py --url http://127.0.0.1:$port/mcp \
-            --armer ${taches:+--taches '$taches'}" || true
-    local code=0
+        PYTHONPATH=/ws/clawbot_sim:\$PYTHONPATH python3 /ws/clawbot_sim/scripts/demo_taches.py --url http://127.0.0.1:$port/mcp \
+            --armer ${taches:+--taches '$taches'}" || code=$?
+    if [ "$code" -ne 0 ]; then
+        echo "Echec de la demonstration MCP (code $code)" >&2
+        [ "$direct" = "oui" ] || return "$code"
+    fi
 
     if [ "$direct" = "oui" ]; then
         # Chemin de secours, qui marche aujourd'hui : le scénario parle directement au
@@ -362,6 +370,7 @@ commande_demo() {
         grep -E 'lacet|mesur|verdict' /tmp/demo_direct.log | tail -4
     fi
 
+    [ "$code" -eq 0 ] || return "$code"
     echo
     echo "démo terminée (code $code). Gazebo et RViz restent à l'écran ; Ctrl-C pour arrêter."
     echo "  MCP : http://127.0.0.1:$port/mcp   (jeton : CLAWBOT_MCP_TOKEN du conteneur $nom_mcp)"
@@ -401,6 +410,7 @@ commande_mission() {
             exit 1
         fi
         sleep 20
+        timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base || exit 2
         timeout 420 python3 /ws/clawbot_sim/scripts/scenario_mission.py
         code=\$?
         grep -iE 'TF map|error|traceback' /tmp/mission.log | head -4
@@ -531,6 +541,7 @@ commande_nav() {
         # Laisse le temps à SLAM de publier map -> odom et à Nav2 de s'activer : sans les
         # deux, le goal est refusé et l'échec ressemble à un problème de navigation.
         sleep 15
+        timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base || exit 2
         timeout 300 python3 /ws/clawbot_sim/scripts/scenario_navigation.py /ws/rapports/clawbot_piece $distance
         code=\$?
         echo '--- journal de navigation ---'
@@ -561,7 +572,9 @@ case "${1:-}" in
     sil)    shift; commande_sil "$@" ;;
     test)   shift; commande_test "${1:-}" ;;
     rviz)   shift; commande_rviz "${1:-sim}" ;;
-    hil)    shift; commande_hil "$@" ;;
+    factice) shift; commande_hil "$@" ;;
+    hil)    shift; echo "Attention : ancien alias de factice, PAS le HIL Jetson." >&2
+            commande_hil "$@" ;;
     nav)    shift; commande_nav "$@" ;;
     profondeur) shift; commande_profondeur "$@" ;;
     pince)  shift; commande_pince "$@" ;;

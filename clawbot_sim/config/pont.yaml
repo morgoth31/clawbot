@@ -72,9 +72,13 @@
   gz_type_name: "ignition.msgs.CameraInfo"
   direction: GZ_TO_ROS
 
-# Repères : odom -> base_footprint, publié par le plugin mécanum.
-- ros_topic_name: "/tf"
-  gz_topic_name: "/tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "ignition.msgs.Pose_V"
+# TF odométrie : source unique tf_odom, à partir de /odom.
+
+# Caméra de pince : le capteur XACRO déclare le topic Gazebo wrist_camera.
+# L'image est exploitable visuellement ; CameraInfo et repère optique doivent
+# être vérifiés avant une localisation métrique.
+- ros_topic_name: "/wrist_camera/image_raw"
+  gz_topic_name: "/wrist_camera"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
   direction: GZ_TO_ROS
