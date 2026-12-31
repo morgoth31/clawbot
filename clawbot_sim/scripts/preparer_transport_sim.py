@@ -137,8 +137,23 @@ def main():
             if not attendre(lambda: etat.get('state') in ('SAFE_IDLE','BOOT_INHIBITED','READY_DISARMED')
                             and not etat.get('estop_latched', True), 5):
                 raise RuntimeError('base non désarmée ou arrêt verrouillé')
-            trajectoire('/bras_controller/follow_joint_trajectory', noms[:5], q[:5])
-            trajectoire('/pince_controller/follow_joint_trajectory', noms[5:], q[5:])
+            # Les contrôleurs sont encore en configuration juste après le lancement : un
+            # goal envoyé à ce moment est refusé (`accepted=false`) sans autre explication.
+            # Mesuré : « /bras_controller/follow_joint_trajectory refusée » alors que les
+            # axes du goal correspondent exactement à ceux du contrôleur. On réessaie,
+            # sans jamais changer la consigne.
+            dernier = None
+            for essai in range(4):
+                try:
+                    trajectoire('/bras_controller/follow_joint_trajectory', noms[:5], q[:5])
+                    trajectoire('/pince_controller/follow_joint_trajectory', noms[5:], q[5:])
+                    dernier = None
+                    break
+                except RuntimeError as exc:
+                    dernier = exc
+                    attendre(lambda: False, 5)
+            if dernier is not None:
+                raise dernier
         if not attendre(au_repos, 10):
             raise RuntimeError(f'pose non mesurée : {mesure}')
         if args.armer_base:

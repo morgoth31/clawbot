@@ -137,7 +137,7 @@ commande_sil() {
     # Le réflexe est l'autorité depuis T1.6 : le harnais suit le défaut du launch. Pour
     # reproduire l'ancienne autorité (S1 seul), --sans-reflexe ; les deux colonnes se
     # comparent alors dans les mêmes conditions.
-    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=true backend=sim
+    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=true backend=sim monde=piece.sdf
     while [ $# -gt 0 ]; do
         case "$1" in
             --dx) dx=$2; shift 2 ;;
@@ -148,6 +148,11 @@ commande_sil() {
             --sans-reflexe) reflexe_actif=false; shift ;;
             # `hil` : mêmes nœuds, aucun pilote matériel, backend factice (§8 de la V3).
             --backend) backend=$2; shift 2 ;;
+            # Monde : `vide.sdf` ne contient qu'un mur, donc un scan à ~36 rayons valides
+            # sur 360 — le réflexe refuse alors rotation et latéral, et la sonde d'attente
+            # conclut à un scan tronqué. Un scénario de déplacement veut un monde qui
+            # entoure le robot ; `piece.sdf` est le monde de référence.
+            --monde) monde=$2; shift 2 ;;
             *) echo "option inconnue : $1" >&2; return 2 ;;
         esac
     done
@@ -183,7 +188,7 @@ commande_sil() {
         source /opt/ros/humble/setup.bash || exit 1
         colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
-        ( timeout 200 ros2 launch clawbot_sim sim.launch.py backend:=$backend headless:=true jeton_operateur:=$JETON_SIM reflexe_actif:=$reflexe_actif >/tmp/sim.log 2>&1 & )
+        ( timeout 200 ros2 launch clawbot_sim sim.launch.py backend:=$backend headless:=true monde:=$monde jeton_operateur:=$JETON_SIM reflexe_actif:=$reflexe_actif >/tmp/sim.log 2>&1 & )
         sleep 8
         # Attendre que /odom PUBLIE, pas seulement qu'il existe : le pont crée ses éditeurs
         # avant que Gazebo ne simule, donc un topic présent peut rester muet. Un délai fixe
