@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-31 — redémarrage : le déploiement ne tenait pas, corrigé et revérifié
+
+Fait      : premier reboot après installation. Le réflexe démarre (17:59:05) puis est arrêté
+            neuf secondes plus tard : le gestionnaire de capacités, dont le manifeste listait
+            encore `clawbot-safety-arbitrator.service` dans la capacité `base`
+            (`always_on: true`), redémarre l'arbitre, que le réflexe arrête par `Conflicts=`.
+            Manifeste et référentiel `docs/architecture/cible.md` §5.1 alignés sur
+            `clawbot-reflexes.service`, arbitre désactivé au démarrage, tests de
+            réconciliation mis à jour. Second reboot : le réflexe reste autorité.
+Preuve    : après reboot — `reflexe: active`, `reflexe enabled: enabled`, `arbitre: inactive`,
+            `gestionnaire: active` ; `/cmd_vel_safe` a **1 éditeur** ; essai 4/4 : consigne
+            0,100 m/s publiée avec dérogation (181 échantillons), `/odom` x 0,0000 → 0,3003 m
+            (**100,1 %** des 0,300 m commandés), plus aucune consigne après la levée.
+Mesure    : les 100,1 % corrigent la campagne de calibration. Le « facteur 2,04 » était une
+            projection : les mesures lisaient `position.x` dans un `odom` de lacet 126,4°,
+            soit `cos 126,4° = −0,593` de la distance réellement parcourue, avec inversion de
+            signe. L'odométrie est juste ; il n'y a pas de rayon de roue à corriger.
+Problème  : le fichier d'unité de l'ancien arbitre a disparu de `/etc/systemd/system/` pendant
+            la manipulation (le lien de repli manuel reste à recréer) ; je ne l'ai pas recréé,
+            `ln` dans `/etc/systemd/system` ayant été bloqué faute d'approbation. Le repli
+            reste disponible sous `services/clawbot-safety-arbitrator.service`.
+Reste     : recréer le lien de l'arbitre de repli ; puis le test au sol (1,00 m à 0,10 m/s)
+            pour comparer la distance réelle à `/odom`.
+
 ## 2026-12-31 — réflexe déployé et exécuté sur le robot réel
 
 Fait      : `s1_reflexes` copié et compilé sur le Jetson (60 s), paramètres dérivés du

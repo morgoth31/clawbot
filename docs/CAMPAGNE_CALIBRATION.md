@@ -71,14 +71,30 @@ Trois conclusions, et une limite.
    d'une vitesse réellement non atteinte par le MCU (commande en boucle ouverte). Les deux
    hypothèses donnent le même chiffre sur cales, et seule une mesure au sol les sépare.
 
+**Correction du 2026-12-31 (après remise à zéro de la pose et redémarrage du robot).** Le
+« facteur 2,04 » était un **artefact de projection**, pas une erreur d'échelle. Ces mesures
+lisent `pose.pose.position.x` dans un repère `odom` dont le lacet valait 126,4° : la base
+avançait bien de 0,300 m, mais cette distance se projetait sur l'axe `x` du repère à
+`cos 126,4° = −0,593`, et le signe s'inversait. Après remise à zéro de la pose, la même
+consigne mesurée sur le réflexe donne :
+
+```
+consigne 0,100 m/s pendant 3,0 s (0,300 m attendus)
+/odom : x 0,0000 -> 0,3003 m   soit 100,1 % de la distance commandée
+```
+
+L'odométrie est donc **juste**, et aucune correction de rayon de roue n'est à faire. Ce qui
+reste à établir est différent : que la distance **au sol** corresponde à `/odom` (le robot est
+sur cales, les roues patinent ou non librement).
+
 **Le test qui tranche, et qui prend deux minutes** : poser le robot au sol, tracer un repère à
 1,00 m, commander 0,10 m/s pendant 10 s, mesurer au mètre ruban la distance réellement
 parcourue, et comparer aux 1,000 m annoncés par `/odom`.
 
-- Si le robot parcourt **~1,00 m** au sol et qu'`/odom` annonce 0,49 m → le déficit vient de
-  l'odométrie : corriger le rayon de roue d'un facteur 2,04.
-- Si le robot parcourt **~0,49 m** et qu'`/odom` annonce 0,49 m → l'odométrie est juste, c'est
-  la consigne de vitesse qui n'est pas tenue : corriger le gain de vitesse du MCU.
+- Si le robot parcourt **~1,00 m** au sol et qu'`/odom` annonce 1,00 m → chaîne juste, rien à
+  corriger.
+- Si le robot parcourt **~0,49 m** et qu'`/odom` annonce 1,00 m → les roues patinent ou la
+  vitesse n'est pas tenue : corriger le gain de vitesse du MCU, pas l'odométrie.
 
 C'est la seule mesure de la campagne qui ne peut pas être faite sur cales.
 

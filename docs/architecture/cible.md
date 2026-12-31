@@ -239,8 +239,8 @@ Règles :
 ```yaml
 capabilities:
   base:
-    description: "Châssis, odométrie, EKF"
-    units: [ros2-driver-node.service, clawbot-ekf.service, clawbot-safety-arbitrator.service]
+    description: "Châssis, odométrie, EKF, autorité de vitesse (réflexe S1)"
+    units: [ros2-driver-node.service, clawbot-ekf.service, clawbot-reflexes.service]
     always_on: true
     ready_when:
       - {topic: /odom, min_hz: 8.0}
