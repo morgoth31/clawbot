@@ -1,5 +1,36 @@
 # Journal
 
+## 2026-12-31 — simulation Gazebo : quatre verrous levés, un reste intermittent
+
+Fait      : chaîne SIL reprise de bout en bout. Quatre causes distinctes trouvées et corrigées :
+            (1) le build cassait sur un vestige `build/clawbot_interfaces` (répertoire là où
+            CMake attendait un lien) ; (2) `attente_odom.py` exigeait un message d'odométrie
+            avant tout mouvement alors que l'`OdometryPublisher` de Gazebo n'émet **que lorsque
+            la pose change** (mesuré : rien en 6 s à l'arrêt, messages immédiats dès la première
+            consigne) ; (3) `./clawbot sil` tournait dans `vide.sdf`, qui ne contient qu'un mur :
+            36/360 rayons valides, et le réflexe refuse à juste titre rotation et latéral — le
+            monde par défaut passe à `piece.sdf` (360/360) avec option `--monde` ; (4) les
+            contrôleurs de bras refusaient le goal de pose de transport juste après le
+            lancement (`/bras_controller/follow_joint_trajectory refusée`, axes pourtant
+            conformes) — nouvelle tentative ajoutée, consigne inchangée. La détection de pose
+            du modèle passe aussi par les topics `/model/<nom>/` plutôt que par le service
+            d'état, qui expire sous charge.
+Preuve    : meilleur état observé en une exécution —
+            `odom recue : x=-0.0000 y=0.0000 (1 editeur(s)) ; scan 360/360 rayons`, modèle posé
+            (modèles `sol, obstacle, clawbot`), contrôleurs `bras_controller` et
+            `pince_controller` chargés. Sur une autre exécution : `{"ok": false, "motif":
+            "/bras_controller/follow_joint_trajectory refusée"}`.
+Mesure    : le défaut du jour est un **démarrage intermittent** : sur trois exécutions
+            consécutives, une seule a posé le robot et rempli le scan, les deux autres ont rendu
+            `0 odom, 0/0 rayons` puis « pose échouée ». Aucun serveur Gazebo orphelin, charge
+            hôte à 1,6 sur 20 cœurs au moment des essais.
+Problème  : `./clawbot sil` n'est donc pas encore vert de façon reproductible. Le message
+            « pose échouée » vient d'un contrôle qui interroge encore `ign model --list`, dont
+            le service d'état expire ; et la cause du non-démarrage lui-même n'est pas établie.
+Reste     : instruire le démarrage intermittent avec le journal `-v 4` du serveur au moment de
+            l'échec, puis rejouer `sil` et `factice` pour la comparaison à ±5 % qui qualifie le
+            mode, et seulement ensuite s'appuyer dessus pour valider la procédure de calibration.
+
 ## 2026-12-31 — redémarrage : le déploiement ne tenait pas, corrigé et revérifié
 
 Fait      : premier reboot après installation. Le réflexe démarre (17:59:05) puis est arrêté
