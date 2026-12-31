@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-31 — intégration des trois patches V3
+
+Fait      : patches 01/02/03 appliqués sur la base courante sans perdre le travail postérieur à
+            083dabe (mimic de la pince, collisions de doigts, unité systemd) ; `capabilities_sim.yaml`
+            manquait à l'installation, cause du premier échec de build ; garde-fou de domaine de
+            `preparer_transport_sim.py` ramené de « domaine 30 obligatoire » à « jamais le 28 ».
+Preuve    : `./clawbot test` = 789 tests, 0 échec, 16 ignorés ; `s1_reflexes` 10 tests et
+            `clawbot_capabilities` 42 tests sans échec. Commit `31c2a84` sur `v3-plan`.
+Mesure    : la cadence n'était pas un problème de pont ni de GPU mais de banc : un Gazebo orphelin
+            en rendu logiciel (205 % CPU) et deux instances sur la même partition de transport.
+            Instance isolée et machine dégagée : RTF **0,894**, `/scan` **8,9 Hz**, `/odom` **18,3 Hz**,
+            GPU 35 %. `--headless-rendering` monte le scan à 10,5 Hz mais gèle le SceneBroadcaster ici.
+Problème  : aucun axe du bras ni de la pince ne bouge. Interfaces de commande présentes et
+            revendiquées, trois contrôleurs `active`, bloc `<ros2_control>` identique à `8d50b83`
+            où `arm_joint4` bougeait : `arm_joint1` reste à 0,0 rad et `grip_joint` aussi, même avec
+            une trajectoire de 20 s. Deux tentatives pour relever `position_proportional_gain`
+            (paramètre matériel dans l'URDF, puis paramètre du plugin dans le SDF) n'ont rien changé :
+            le plugin journalise toujours 0,1 — modifications annulées, elles ne servaient à rien.
+            La base, elle, avance par le plugin cinématique (0,074 m mesuré pour 4 s à 0,10 m/s).
+Reste     : lire les positions d'axe dans le `/joint_states` de Gazebo (le dernier essai n'a lu
+            que les roues), puis comparer avec `8d50b83` où le bras bougeait ; démontrer ensuite
+            déplacement + arrêt avec le nouveau réflexe, et pousser `31c2a84` sur `main` (refusé en
+            session non supervisée).
+
 ## 2026-12-31 — lot 1 : les réflexes protègent réellement
 
 Fait       : arrêt d'urgence raccordé au réflexe C++ (`/safety/estop`, QoS verrouillée) avec
