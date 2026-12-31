@@ -123,6 +123,13 @@ def main():
     try:
         if not attendre(lambda: mode.get('physique') is False and mode.get('mode') in ('sim','test'), 15):
             raise RuntimeError('provenance SIM/TEST absente')
+        # La mesure du bras arrive à 10 Hz : la juger avant le premier message revient à
+        # conclure « pas au repos » sur une liste vide. En `sim` ce faux négatif était
+        # masqué (on commande le bras), en `hil`/`test` il faisait échouer la préparation
+        # avec « état de test inattendu » alors que le backend publiait déjà la pose de
+        # repos. Attendre la première mesure, puis juger.
+        if not attendre(lambda: len(mesure) == 6, 5):
+            raise RuntimeError('angles de servo jamais mesurés : /arm/servo_angles muet')
         if not au_repos():
             if mode['mode'] != 'sim':
                 raise RuntimeError('état de test inattendu')
