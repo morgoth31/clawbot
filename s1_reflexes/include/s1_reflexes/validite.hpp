@@ -58,6 +58,9 @@ struct Limites {
   double inclinaison_max_rad{0.2094395};  // 12°
   double tension_min_v{10.5};
   double tension_basse_s{2.0};            // il faut deux secondes sous le seuil, pas un creux
+  // Vitesse angulaire au-delà de laquelle l'accéléromètre n'est plus une référence
+  // d'inclinaison : le robot accélère, la gravité apparente se mélange à l'accélération.
+  double gyro_max_rad_s{1.5};
 };
 
 struct Validation {

@@ -37,6 +37,12 @@ if(BUILD_TESTING)
   target_link_libraries(test_translation ${PROJECT_NAME})
   add_test(NAME translation COMMAND test_translation)
 
+  # Non-régression sur la vraie carrosserie : neuf trajets, poteau de 6 cm, plus les cas
+  # que la règle par secteurs laissait passer (scan vide, invalide, tronqué, périmé).
+  add_executable(test_gabarit test/test_gabarit.cpp)
+  target_link_libraries(test_gabarit ${PROJECT_NAME})
+  add_test(NAME gabarit COMMAND test_gabarit)
+
   add_executable(test_distance test/test_distance.cpp)
   target_link_libraries(test_distance ${PROJECT_NAME})
   add_test(NAME distance COMMAND test_distance)
@@ -58,6 +64,12 @@ if(BUILD_TESTING)
   add_executable(test_validite test/test_validite.cpp)
   target_link_libraries(test_validite ${PROJECT_NAME})
   add_test(NAME validite COMMAND test_validite)
+
+  # Le gabarit doit correspondre à la description : un test le vérifie, pour que la règle
+  # ne puisse pas de nouveau décrire un autre robot que celui de l'URDF.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_gabarit_urdf test/test_gabarit_urdf.py
+    ENV PYTHONPATH=${CMAKE_SOURCE_DIR}/..)
 endif()
 
 ament_package()

@@ -30,7 +30,9 @@ struct StopModel {
 
 enum class TranslationStatus {
   allowed, stationary, invalid_input, stale_scan, unknown_corridor,
-  obstacle, needs_combined_sweep
+  obstacle, needs_combined_sweep,
+  // Arrêt d'urgence verrouillé : rien ne sort, quelle que soit la demande.
+  estop
 };
 
 struct TranslationDecision {
@@ -56,21 +58,26 @@ inline TranslationDecision evaluate_translation(
   if (!clear.scan_fresh) {
     return stop(Status::stale_scan);
   }
-  // Separate axis corridors do not prove that the diagonal is clear.
-  // Never extrapolate this first reflex to a combined trajectory: if the caller has not
-  // measured the corridor along the requested heading, the answer is "I cannot judge".
+  // Le couloir mesuré dans la direction demandée prime sur les quatre secteurs : c'est la
+  // seule mesure qui décrit la carrosserie. Les secteurs restent acceptés pour les appels
+  // qui n'ont que cela, mais un couloir diagonal non mesuré reste refusé — jamais extrapolé.
   const bool combine = vx != 0.0 && vy != 0.0;
   if (combine && !clear.corridor_m) {
     return stop(Status::needs_combined_sweep);
   }
-  const auto& distance = combine ? clear.corridor_m :
+  if (!clear.corridor_m && vx == 0.0 && vy == 0.0) {
+    return stop(Status::stationary);
+  }
+  const auto& distance = clear.corridor_m ? clear.corridor_m :
                          vx > 0.0 ? clear.front_m :
                          vx < 0.0 ? clear.rear_m :
                          vy > 0.0 ? clear.left_m : clear.right_m;
   if (!distance || !std::isfinite(*distance) || *distance < 0.0) {
     return stop(Status::unknown_corridor);
   }
-  const double speed = std::abs(vx != 0.0 ? vx : vy);
+  // Distance d'arrêt : la norme de la vitesse demandée. Avec vx seul, une diagonale à
+  // 0,2 + 0,2 m/s était jugée comme un déplacement à 0,2 m/s, soit 40 % de marge en moins.
+  const double speed = std::hypot(vx, vy);
   const double required = model.margin_m + model.reaction_s * speed;
   if (!std::isfinite(required)) {
     return stop(Status::invalid_input);

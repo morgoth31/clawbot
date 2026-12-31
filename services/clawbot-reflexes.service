@@ -1,0 +1,32 @@
+[Unit]
+Description=Reflexes S1 - autorite de vitesse (translation, rotation, arret d'urgence) - Clawbot X3 Plus
+Documentation=file:///home/jetson/clawbot/s1_reflexes/README.md
+# Le reflexe remplace l'ancien arbitre Python comme autorite sur /cmd_vel_safe. Il doit
+# demarrer apres la description (robot_description, TF) et le LiDAR, dont il depend pour
+# juger un couloir, mais avant tout ce qui publie des consignes.
+After=network.target clawbot-description.service clawbot-lidar.service
+Wants=clawbot-description.service clawbot-lidar.service
+# Sans scan frais, le reflexe refuse tout mouvement : le relancer en boucle ne sert a rien
+# et masquerait une panne du LiDAR.
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=jetson
+Group=jetson
+Environment=ROS_DOMAIN_ID=28
+Environment=HOME=/home/jetson
+Environment=ROS_LOCALHOST_ONLY=0
+WorkingDirectory=/home/jetson/clawbot
+# `pilote:=true` : le reflexe publie /cmd_vel_safe. L'ancien arbitre doit alors etre arrete
+# (clawbot-safety-arbitrator.service), sinon deux editeurs se disputent le topic et la
+# decision n'est plus attribuable. Un test le verifie avant la bascule.
+ExecStart=/bin/bash -lc 'source /opt/ros/humble/setup.bash && source install/setup.bash && exec ros2 run s1_reflexes reflex_translation_node --ros-args -p pilote:=true -p gabarit_avant_m:=0.1522 -p gabarit_arriere_m:=-0.1547 -p gabarit_demi_largeur_m:=0.1267 -p offset_lidar_m:=0.10478'
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

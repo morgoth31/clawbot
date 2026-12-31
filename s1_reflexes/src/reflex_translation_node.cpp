@@ -17,11 +17,13 @@
 
 #include "geometry_msgs/msg/twist.hpp"
 #include "sensor_msgs/msg/imu.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/float32.hpp"
 #include "std_msgs/msg/int32_multi_array.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "s1_reflexes/commands.hpp"
 #include "s1_reflexes/distance.hpp"
+#include "s1_reflexes/gabarit_urdf.hpp"
 #include "s1_reflexes/validite.hpp"
 #include "s1_reflexes/translation.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
@@ -32,11 +34,19 @@ namespace s1_reflexes {
 class ReflexeTranslation : public rclcpp::Node {
  public:
   ReflexeTranslation() : Node("reflex_translation") {
-    gabarit_ = declare_parameter("gabarit_demi_longueur_m", 0.145);
-    gabarit_largeur_ = declare_parameter("gabarit_demi_largeur_m", 0.080);
-    // Déport du LiDAR devant le centre du gabarit : une rotation balaie un disque dont le
-    // rayon se mesure depuis le LiDAR, pas depuis le centre (défaut n°3 du §4).
-    offset_lidar_ = declare_parameter("offset_lidar_m", 0.105);
+    // Dimensions de la carrosserie, en repère base_link. Valeurs de l'URDF commun
+    // (`urdf/clawbot.urdf.xacro`, boîte du châssis) : avant 0,1522 m, arrière -0,1547 m,
+    // flanc 0,1267 m. Le lancement les recalcule depuis la description ; ces valeurs ne sont
+    // qu'un repli, et un test vérifie qu'elles correspondent bien à l'URDF.
+    carre_.avant_m = declare_parameter("gabarit_avant_m", gabarit_urdf::kAvantM);
+    carre_.arriere_m = declare_parameter("gabarit_arriere_m", gabarit_urdf::kArriereM);
+    carre_.demi_largeur_m = declare_parameter("gabarit_demi_largeur_m", gabarit_urdf::kDemiLargeurM);
+    carre_.offset_lidar_m = declare_parameter("offset_lidar_m", gabarit_urdf::kOffsetLidarM);
+    // Le rayon balayé en rotation se mesure depuis le LiDAR : on garde la plus grande
+    // demi-longueur, avant ou arrière.
+    gabarit_ = std::max(carre_.avant_m, std::abs(carre_.arriere_m));
+    gabarit_largeur_ = carre_.demi_largeur_m;
+    offset_lidar_ = carre_.offset_lidar_m;
     modele_.margin_m = declare_parameter("marge_m", 0.05);
     modele_.reaction_s = declare_parameter("reaction_s", 0.35);
     fraicheur_s_ = declare_parameter("fraicheur_scan_s", 0.5);
@@ -75,15 +85,30 @@ class ReflexeTranslation : public rclcpp::Node {
     }
     sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
         "/imu/data_raw", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Imu::SharedPtr m) {
-          const auto& q = m->orientation;
-          // Roulis et tangage depuis le quaternion ; le lacet ne sert pas ici.
-          const double sinr_cosp = 2.0 * (q.w * q.x + q.y * q.z);
-          const double cosr_cosp = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
-          const double sinp = 2.0 * (q.w * q.y - q.z * q.x);
-          roulis_ = std::atan2(sinr_cosp, cosr_cosp);
-          tangage_ = std::abs(sinp) >= 1.0 ? std::copysign(3.14159265358979323846 / 2.0, sinp)
-                                          : std::asin(sinp);
-          imu_recue_ = std::chrono::steady_clock::now();
+          // L'inclinaison vient de l'ACCÉLÉROMÈTRE, pas du quaternion. La carte du robot ne
+          // remplit pas `orientation` : elle vaut zéro en permanence, donc l'anti-bascule
+          // mesurait 0° quel que soit l'angle réel. Gazebo masquait le défaut, son IMU
+          // remplissant le quaternion.
+          const auto& a = m->linear_acceleration;
+          const double norme = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+          if (std::isfinite(norme) && norme > 1e-6) {
+            roulis_ = std::atan2(a.y, a.z);
+            tangage_ = std::atan2(-a.x, std::hypot(a.y, a.z));
+            imu_recue_ = std::chrono::steady_clock::now();
+          } else {
+            // Accéléromètre muet : on ne garde pas la dernière valeur comme si elle était
+            // fraîche — l'âge de l'IMU fera réduire l'allure.
+            roulis_.reset();
+            tangage_.reset();
+          }
+          // Le gyroscope sert de contrôle de cohérence : une vitesse angulaire forte alors
+          // que l'accéléromètre annonce un robot d'aplomb n'est pas un robot d'aplomb.
+          const auto& w = m->angular_velocity;
+          if (std::isfinite(w.x) && std::isfinite(w.y) &&
+              std::hypot(w.x, w.y) > limites_.gyro_max_rad_s) {
+            roulis_.reset();
+            tangage_.reset();
+          }
         });
     sub_tension_ = create_subscription<std_msgs::msg::Float32>(
         "/voltage", 10, [this](std_msgs::msg::Float32::SharedPtr m) {
@@ -97,11 +122,42 @@ class ReflexeTranslation : public rclcpp::Node {
             debut_tension_basse_.reset();
           }
         });
+    // Arrêt d'urgence : SORTIE PRIORITAIRE. L'ancien arbitre l'écoutait ; depuis que sa
+    // sortie est détournée vers /s1/legacy/cmd_vel_safe, plus personne ne coupait la base.
+    // Mesuré : un `stop_robot` pendant un trajet Nav2 laissait /cmd_vel_safe non nul. Une
+    // consigne de Nav2, d'Hermes ou de la manette continuait donc d'être exécutée.
+    // QoS identique à l'autorité : verrouillée, fiable, donc un `true` publié avant le
+    // démarrage est tout de même reçu.
+    rclcpp::QoS qos_verrou(1);
+    qos_verrou.transient_local().reliable();
+    sub_estop_ = create_subscription<std_msgs::msg::Bool>(
+        "/safety/estop", qos_verrou, [this](std_msgs::msg::Bool::SharedPtr m) {
+          const bool etait = estop_;
+          estop_ = m->data;
+          if (estop_ && !etait) {
+            RCLCPP_WARN(get_logger(), "ARRÊT D'URGENCE : sortie forcée à zéro");
+            if (pilote_ && pub_cmd_) {
+              pub_cmd_->publish(geometry_msgs::msg::Twist{});   // sans attendre le prochain scan
+            }
+            tick(false);
+          } else if (!estop_ && etait) {
+            RCLCPP_INFO(get_logger(), "arrêt d'urgence relâché");
+          }
+        });
     sub_servo_ = create_subscription<std_msgs::msg::Int32MultiArray>(
         "/arm/servo_angles", 10, [this](std_msgs::msg::Int32MultiArray::SharedPtr m) {
           if (m->data.empty()) {
             servo_deg_.reset();  // un tableau vide n'est pas un angle à zéro
             return;
+          }
+          // Tous les angles comptent, et -1 est le code d'invalidité émis par
+          // `capteurs_factices` : l'accepter comme une position rendait le servo 3 en panne
+          // invisible. Un seul angle invalide invalide la lecture.
+          for (const auto& angle : m->data) {
+            if (angle < 0 || angle > 270) {
+              servo_deg_.reset();
+              return;
+            }
           }
           servo_deg_ = static_cast<double>(m->data.front());
         });
@@ -164,18 +220,18 @@ class ReflexeTranslation : public rclcpp::Node {
     const double wz = choix ? choix->wz : 0.0;
     const double age_consigne = choix ? sources[static_cast<std::size_t>(choix->source)].age_s : -1.0;
 
-    // Translation combinée : on mesure le couloir dans la direction réellement demandée,
-    // avec le retrait du gabarit projeté sur ce cap. Sans cette mesure, la décision reste
-    // « je ne peux pas juger » — jamais « libre ».
-    if (balayage_ && vx != 0.0 && vy != 0.0) {
-      const double cap = std::atan2(vy, vx);
-      const auto portee = degagement_directionnel(*balayage_, cap, 0.44);  // ± 25°
-      const double retrait = retrait_gabarit(cap, gabarit_, gabarit_largeur_);
-      c.corridor_m = degagement_depuis_bord(portee, retrait);
-      corridor_mesure_ = c.corridor_m;
+    // Couloir : le rectangle réel balayé dans la direction demandée, quelle qu'elle soit
+    // (axe ou diagonale). Les quatre secteurs ne servent plus qu'à l'affichage : ils ne
+    // couvrent ni la largeur du robot ni l'arrière complet.
+    MotifRefus motif = MotifRefus::aucun;
+    if (balayage_ && (vx != 0.0 || vy != 0.0)) {
+      c.corridor_m = distance_libre(*balayage_, carre_, vx, vy,
+                                    modele_.margin_m, &motif);
     } else {
-      corridor_mesure_.reset();
+      c.corridor_m.reset();
     }
+    corridor_mesure_ = c.corridor_m;
+    motif_couloir_ = motif;
 
     // Rotation : volume différent, donc jugement différent. Un tour engage tout le disque
     // balayé ; le couloir ne dit rien de ce qui est derrière ou sur les côtés.
@@ -199,7 +255,8 @@ class ReflexeTranslation : public rclcpp::Node {
     const double demande_norme = std::hypot(vx, vy);
     validation_ = valider_mesures(mesures, limites_, demande_norme);
 
-    auto decision = evaluate_translation(vx, vy, c, modele_);
+    auto decision = estop_ ? TranslationDecision{0.0, 0.0, TranslationStatus::estop}
+                           : evaluate_translation(vx, vy, c, modele_);
     double wz_sortie = 0.0;
     if (rotation_demandee) {
       const auto rot = evaluate_rotation(wz, rotation_libre.value_or(false), c);
@@ -224,7 +281,7 @@ class ReflexeTranslation : public rclcpp::Node {
     // Une rotation pure n'a aucune demande linéaire : son plafond de vitesse est donc nul
     // sans que rien n'interdise de tourner. Seul un arrêt imposé par la mesure coupe le
     // lacet — sinon la garde de tension ou d'IMU ci-dessus éteindrait la rotation.
-    if (validation_.arret_impose) {
+    if (validation_.arret_impose || estop_) {
       wz_sortie = 0.0;
     }
     const double cmd_vx = decision.vx * facteur;
@@ -258,6 +315,8 @@ class ReflexeTranslation : public rclcpp::Node {
       json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
       json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\",";
       json += "\"vitesse_max_m_s\":" + nombre(validation_.vitesse_max_m_s) + ",";
+      json += "\"motif_couloir\":\"" + std::string(s1_reflexes::nom(motif_couloir_)) + "\",";
+      json += "\"estop\":" + std::string(estop_ ? "true" : "false") + ",";
       json += "\"alertes\":" + std::to_string(validation_.alertes) + "}";
       std_msgs::msg::String msg;
       msg.data = json;
@@ -292,6 +351,7 @@ class ReflexeTranslation : public rclcpp::Node {
       case TranslationStatus::unknown_corridor: return "unknown_corridor";
       case TranslationStatus::obstacle: return "obstacle";
       case TranslationStatus::needs_combined_sweep: return "needs_combined_sweep";
+      case TranslationStatus::estop: return "estop";
     }
     return "inconnu";
   }
@@ -319,9 +379,12 @@ class ReflexeTranslation : public rclcpp::Node {
     return tampon;
   }
 
-  double gabarit_{0.145};
-  double gabarit_largeur_{0.080};
-  double offset_lidar_{0.105};
+  double gabarit_{0.1547};
+  double gabarit_largeur_{0.1267};
+  double offset_lidar_{0.10478};
+  GabaritCarre carre_{0.1522, -0.1547, 0.1267, 0.10478};
+  MotifRefus motif_couloir_{MotifRefus::aucun};
+  bool estop_{false};
   StopModel modele_{0.05, 0.35};
   double fraicheur_s_{0.5};
   double delai_consigne_s_{0.3};
@@ -368,6 +431,7 @@ class ReflexeTranslation : public rclcpp::Node {
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr sub_tension_;
   rclcpp::Subscription<std_msgs::msg::Int32MultiArray>::SharedPtr sub_servo_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_estop_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

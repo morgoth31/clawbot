@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clawbot Joy Teleop — /joy → /cmd_vel + /servo_ctrl, piloté par config/manette.yaml.
+"""Clawbot Joy Teleop — /joy → /cmd_vel/teleop + /servo_ctrl, piloté par config/manette.yaml.
 
 Aucun index n'est codé ici. Le fichier de calibration nomme les entrées, mesure les
 signes d'axe et fixe les zones mortes ; ce nœud ne fait que traduire des noms en
@@ -131,7 +131,10 @@ class ClawbotJoyTeleop(Node):
         self._forme_verifiee = False
         self._forme_invalide = False
 
-        self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        # `/cmd_vel/teleop`, pas `/cmd_vel` : le réflexe C++ écoute les quatre sources
+        # nommées (/cmd_vel/teleop, hermes, nav, skill) et n'a jamais lu `/cmd_vel`. Une fois
+        # les réflexes déployés, une manette sur `/cmd_vel` n'aurait plus commandé personne.
+        self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel/teleop", 10)
         self.servo_pub = self.create_publisher(Int32MultiArray, "/servo_ctrl", 10)
         self.create_subscription(Joy, "/joy", self._joy_cb, 10)
 

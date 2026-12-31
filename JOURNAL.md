@@ -1,5 +1,30 @@
 # Journal
 
+## 2026-12-31 — lot 1 : les réflexes protègent réellement
+
+Fait       : arrêt d'urgence raccordé au réflexe C++ (`/safety/estop`, QoS verrouillée) avec
+             sortie forcée à zéro sans attendre un scan ; gabarit remplacé par le balayage du
+             vrai rectangle (plus de secteurs), dimensions dérivées de l'URDF et vérifiées par
+             un test ; anti-bascule repris sur l'accéléromètre et le gyroscope ; tous les
+             angles de servo lus et `-1` refusé ; manette basculée sur `/cmd_vel/teleop` ;
+             distance d'arrêt en `hypot(vx, vy)` ; première unité systemd pour `s1_reflexes`.
+Preuve     : `test_gabarit` = **0 contact sur les neuf trajets** (contre six avec la règle par
+             secteurs), et les cas qui manquaient sont couverts : scan vide, scan entièrement
+             NaN ou infini, scan tronqué à 200 rayons, scan périmé, rotation combinée. Les six
+             autres tests C++ du paquet passent. `colcon test` sur `s1_reflexes` = 11 tests,
+             0 échec.
+Problème   : **le réflexe est inutilisable en l'état, et ce n'est pas lui qui est en cause** :
+             mesuré en simulation, il alterne `allowed` et `stale_scan` toutes les 0,5 s parce
+             que `/scan` arrive à ~1 Hz alors que la fraîcheur exigée est de 0,5 s. La base ne
+             peut donc pas rouler à vitesse constante, et la démonstration « arrêt d'urgence
+             pendant un trajet Nav2 » n'a pas pu être faite honnêtement. L'arrêt d'urgence,
+             lui, coupe en **0,2 ms** dès qu'il est reçu (`true` sur `/safety/estop` →
+             `/cmd_vel_safe` à zéro).
+Reste      : lot 2.1 — mesurer un topic à la fois, côté Gazebo puis côté ROS, avec et sans
+             caméras, avant d'accuser le GPU. Le replays des neuf trajets dans Gazebo en
+             découle : il n'a de sens qu'avec un scan à sa cadence réelle.
+
+
 ## 2026-12-31 — tâche 1 : l'état du corps et la pose de transport
 
 Fait       : patch `01-etat-sim.patch` intégré (angles de servo dérivés des articulations
