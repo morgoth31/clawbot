@@ -1,5 +1,31 @@
 # Journal
 
+## 2026-12-31 — campagne de calibration sur cales : 6 servos validés, pose de transport atteinte
+
+Fait      : campagne exécutée sur le robot posé sur cales, par `/servo_ctrl` (Int32MultiArray
+            [id, angle]) et `/arm/servo_angles`, en pas de 10°. Le bras est passé de
+            [93, 131, 40, 32, 42, 155] à [91, 180, 0, 0, 89, 149] : pose de transport atteinte,
+            servo 2 = 180 dans l'enveloppe [175, 185]. Scripts versionnés :
+            `scripts/calibration_campagne.py`, `scripts/pose_transport_reel.py`.
+Preuve    : les six axes suivent la consigne à ±1° dans la plage [0, 180] (1 : 0° d'erreur,
+            2 : +1/0°, 3 et 4 : −1/0°, 5 et 6 : 0°). Les axes 1 à 4 refusent une consigne hors
+            plage (190 et −10 sans effet), ce qui confirme la butée à 0 et 180. Capteurs :
+            /scan 10,2 Hz portée 0–7,77 m, /imu 10 Hz mais **quaternion identité** (aucune
+            attitude), /arm/servo_angles 10 Hz, tension 12,0 V.
+Mesure    : la chaîne de base fonctionne — consigne 0,08 m/s donne `/vel_raw` 0,0586 m/s — et
+            `/odom` intègre bien (−0,3003 → −0,4241), mais **le signe est inversé** : une
+            consigne positive fait décroître x. Le rapport de 41 % n'est pas une mesure de
+            roue : pendant l'essai, `/cmd_vel_safe` avait **deux éditeurs**, l'arbitre legacy
+            et le client de test, qui se remplacent à chaque cycle.
+Problème  : trois défauts à traiter — signe d'odométrie inversé ; deux éditeurs sur
+            `/cmd_vel_safe` (la calibration de la base exige que le client soit seul éditeur,
+            donc l'arrêt temporaire de `clawbot-safety-arbitrator`) ; le pilote publie `0.0`
+            au lieu de `+inf` pour les échos absents (12 rayons à l'arrière), ce que le
+            réflexe doit filtrer. Par ailleurs `/imu/data_raw` ne fournit aucune attitude.
+Reste     : partie 2 de la campagne (arrêt 2 min de l'arbitre, consignes 0,05/0,10/0,15 m/s,
+            diamètre effectif de roue, ouverture des mors en mm, zéros mécaniques, jeu).
+            Détail et commandes de rejeu dans `docs/CAMPAGNE_CALIBRATION.md`.
+
 ## 2026-12-31 — déplacement autonome démontré, auto-échos du porteur écartés
 
 Fait      : le réflexe écartait tout écho tombant dans le gabarit ; or le LiDAR voit le robot
