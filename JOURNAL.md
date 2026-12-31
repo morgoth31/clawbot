@@ -10,6 +10,10 @@ Fait       : `urdf/clawbot.urdf.xacro` devient la source unique (châssis, quatr
              `mimic_pince` recopie le doigt moteur sur les cinq doigts asservis (SDFormat ne
              conserve pas `<mimic>`), `controleurs.yaml` passe à cinq axes + `doigts_controller`,
              `sim.launch.py` génère et pose le modèle dérivé.
+Note       : un premier relevé donnait un facteur temps réel de 0,24 ; mesuré à nouveau sans
+             la campagne de tests qui tournait en parallèle, il vaut **0,96 à 1,00** avec les
+             maillages et les cinq capteurs. Le 0,24 était de la contention, pas le modèle —
+             corrigé ici pour ne pas laisser une mesure fausse au journal.
 Preuve     : `pytest clawbot_sim/test` = 59 réussis (dont 6 nouveaux : axes ramenés dans le
              repère de base, point de préhension au milieu des mors, signes de recopie, capteurs
              du SDF) ; `clawbot test` = **760 tests, 0 échec, 16 ignorés**. Sur la pile réelle :
@@ -18,10 +22,12 @@ Preuve     : `pytest clawbot_sim/test` = 59 réussis (dont 6 nouveaux : axes ram
              l'URDF) ; `verifier_pose_liens.py` : arm_link5, rlink3, llink3 **écart 0,00 mm**
              entre Gazebo et TF ; captures `docs/captures/{gazebo,rviz}_bras_5axes.png`.
 Commit     : voir `main`.
-Reste      : le facteur temps réel tombe de 0,99 à **0,24** avec les maillages (rendu logiciel,
-             GPU à 4 %) — c'est le sujet du lot 2.4 ; `scenario_pince.py` et `approche.py`
-             décrivent encore l'ancienne pince prismatique et le bras à trois axes (lot 2.1) ;
-             MoveIt n'est pas encore branché sur la description commune.
+Reste      : (a) `scenario_pince.py` et `approche.py` décrivent encore l'ancienne pince
+             prismatique et le bras à trois axes — lot 2.1 ; MoveIt n'est pas encore branché
+             sur la description commune. (b) Le rendu des capteurs tourne en logiciel
+             (`Unable to open display … headless mode`, GPU à 4-13 %) : /scan à 1 Hz et
+             /odom à 1,6 Hz alors que le facteur temps réel vaut 0,96 — c'est le rendu, pas
+             la physique, qui limite. Lot 2.4.
 Ensuite    : lot 2.1 — ros2_control cinq axes et pince articulée déjà fait, reste MoveIt sur la
              description commune et la suppression des dépendances à l'ancienne cinématique.
 

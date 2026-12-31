@@ -180,12 +180,22 @@
       </collision>
     </xacro:if>
     <xacro:if value="${collisions == 'primitives'}">
-      <!-- Corps : 0,2999 x 0,2406 x 0,1898, centre (-0,0047 ; 0 ; 0,0161) — boîte englobante
-           des sommets du maillage de collision sous z = 0,25 (3 840 sommets sur 3 858).
-           Une seule boîte de la hauteur totale (0,46 m) engloberait le mât et interdirait
-           tout mouvement du bras : c'est pourquoi le corps et le support de caméra sont
-           deux primitives distinctes. -->
-      <xacro:boite taille="0.2999 0.2406 0.1898" centre="-0.0047 0 0.0161"/>
+      <!-- Trois primitives mesurées sur le maillage de collision, et non une boîte unique.
+
+           Répartition réelle des sommets (script de mesure, JOURNAL du 31/12) :
+             z de -0,079 à 0,000 : |y| jusqu'à 0,120, |x| jusqu'à 0,155 → le corps
+             z de  0,000 à 0,060 : |y| jusqu'à 0,083              → le capot supérieur
+             z de  0,060 à 0,110 : |y| jusqu'à 0,040              → le mât
+             z = 0,382           : plaque du support de caméra
+
+           Le LiDAR est posé à z = 0,0319, c'est-à-dire **à l'intérieur** de l'emprise du
+           capot : une boîte qui monte jusqu'à 0,11 enferme le capteur, chaque rayon part
+           de l'intérieur d'une collision et revient à 0,050 m (mesuré : 4 rayons à
+           0,0501 m dans le cône ±20°, le scan entier tronqué). Le capot est donc laissé au
+           visuel seul — sa présence en collision n'apporte rien (un obstacle de 8 cm de
+           haut est déjà intercepté par le corps) et coûte le LiDAR. -->
+      <xacro:boite taille="0.2999 0.2406 0.0792" centre="-0.0047 0 -0.0392"/>
+      <xacro:boite taille="0.0800 0.0800 0.0500" centre="0.0000 0 0.0850"/>
       <!-- Support de la caméra Astra : plaque de 0,02 x 0,165 à z = 0,382 (18 sommets). -->
       <xacro:boite taille="0.0200 0.1650 0.0080" centre="-0.0467 0 0.3820"/>
     </xacro:if>
@@ -222,9 +232,15 @@
       <geometry><cylinder radius="0.0379" length="0.0347"/></geometry>
       <material name=""><color rgba="0.2 0.2 0.2 1"/></material>
     </visual>
+    <!-- Collision volontairement arrêtée SOUS le plan de balayage. Le corps du TG30
+         s'étend de -27,9 mm à +6,8 mm autour de laser_link, donc autour du plan de scan :
+         avec la hauteur réelle, chaque rayon du LiDAR part de l'intérieur de sa propre
+         collision et revient à 0,050 m (mesuré : 4 rayons à 0,0501 m dans le cône ±20°).
+         Le capteur est un cylindre ; sa partie utile en collision est celle qui est
+         réellement sous le faisceau. -->
     <collision>
-      <origin xyz="0 0 -0.01055" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.0379" length="0.0347"/></geometry>
+      <origin xyz="0 0 -0.0143" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0379" length="0.0270"/></geometry>
     </collision>
   </link>
   <joint name="laser_joint" type="fixed">
