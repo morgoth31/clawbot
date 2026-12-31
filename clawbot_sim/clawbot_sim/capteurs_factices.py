@@ -1,36 +1,17 @@
 #!/usr/bin/env python3
-"""Capteurs que Gazebo ne fournit pas — et qui sont donc SIMULÉS, pas mesurés.
-
-Le modèle Gazebo donne le LiDAR, l'IMU, l'odométrie et les roues. Il ne donne pas :
-
-  /voltage                 la batterie n'existe pas dans la simulation
-  /arm/servo_angles        le bras n'est pas dans le modèle physique (étape 5)
-  /clawbot/capabilities/state  ni la carte de capacité ni le bus de servos
-
-Ces trois flux sont publiés ici avec une valeur fixe et une provenance explicite. Rien
-ne doit laisser croire qu'un angle de servo vient d'une mesure : le mode SIL est annoncé
-sur `/sim/provenance` et dans le journal, et une articulation inconnue n'est jamais
-présentée comme une position réelle.
-
-Valeurs :
-  tension   11,8 V   — pack 3S nominal, au-dessus du seuil de coupure de S1
-  bras      [90, 180, 0, 0, 90, 149] — pose de repos validée par l'opérateur le 2026-11-11,
-            celle qu'exige `config/preconditions.yaml` pour un skill qui déplace la base
-  capacités base et lidar ACTIVE (ils existent vraiment dans Gazebo) ;
-            arm, navigation, mapping, detection INACTIVE (absents du modèle)
-"""
+"""Substituts de capteurs réservés aux modes SIM et TEST."""
 from __future__ import annotations
 
 import json
 
 import rclpy
-from geometry_msgs.msg import TransformStamped
-from nav_msgs.msg import Odometry
 from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.node import Node
-from tf2_ros import TransformBroadcaster
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from sensor_msgs.msg import JointState
 from std_msgs.msg import Float32, Int32MultiArray, String
+
+from .etat_bras_sim import angles_depuis_joints, charger_specs
 
 POSE_REPOS = [90, 180, 0, 0, 90, 149]
 TENSION_V = 11.8
@@ -45,10 +26,18 @@ CAPACITES = [
 
 
 class CapteursFactices(Node):
-    """Publie les trois flux manquants, à 10 Hz, avec leur provenance."""
+    """Batterie et capacités factices ; bras lu dans Gazebo en mode sim."""
 
     def __init__(self) -> None:
         super().__init__("capteurs_factices_sil")
+        self.declare_parameter("mode", "sim")
+        self.declare_parameter("mapping_bras", "")
+        self._mode = str(self.get_parameter("mode").value)
+        if self._mode not in ("sim", "test"):
+            raise ValueError("capteurs_factices : mode sim ou test uniquement")
+        self._specs = None
+        if self._mode == "sim":
+            self._specs = charger_specs(str(self.get_parameter("mapping_bras").value))
         d = "valeur simulee, pas une mesure"
         self.declare_parameter("tension_v", TENSION_V, ParameterDescriptor(description=d))
         self.declare_parameter("periode_s", 0.1,
@@ -62,41 +51,36 @@ class CapteursFactices(Node):
                          durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub_capa = self.create_publisher(String, "/clawbot/capabilities/state", qos)
         self.pub_prov = self.create_publisher(String, "/sim/provenance", qos)
-        # Gazebo publie une odométrie mais pas le repère TF correspondant : sans lui, RViz
-        # n'a pas de `odom -> base_footprint` et le robot flotte à l'origine de la carte.
-        self._tf = TransformBroadcaster(self)
-        self.create_subscription(Odometry, "/odom", self._sur_odom, 20)
-
+        # TF d'odométrie appartient à tf_odom (SIM) ou materiel_factice (TEST).
+        # Ne jamais le republier ici.
         self._doc_capa = json.dumps({"capabilities": CAPACITES, "provenance": "simule"})
         self.pub_capa.publish(String(data=self._doc_capa))
+        if self._mode == "sim":
+            self.create_subscription(JointState, "/joint_states", self._sur_joints,
+                                     qos_profile_sensor_data)
         self.pub_prov.publish(String(data=json.dumps({
-            "mode": "SIL",
-            "reel": ["/scan", "/imu/data_raw", "/odom", "/joint_states", "/clock"],
-            "simule": ["/voltage", "/arm/servo_angles", "/clawbot/capabilities/state"],
-            "note": "le bras n'est pas dans le modele physique : ses angles sont une pose "
-                    "de repos fixe, jamais une mesure",
+            "mode": self._mode,
+            "physique": False,
+            "servo_angles": ("positions articulaires Gazebo converties en degrés"
+                             if self._mode == "sim" else "pose fixe du backend de test"),
+            "tension": "factice",
+            "capacites": "factice (migration vers gestionnaire réel restante)",
         }, ensure_ascii=False)))
-        self.get_logger().info("capteurs simulés : tension %.1f V, bras %s (pose de repos)"
-                               % (tension, POSE_REPOS))
+        self.get_logger().info("capteurs simulés : mode %s, tension %.1f V"
+                               % (self._mode, tension))
         self._tension = tension
         self.create_timer(periode, self._publier)
 
-    def _sur_odom(self, msg: Odometry) -> None:
-        t = TransformStamped()
-        t.header.stamp = msg.header.stamp
-        t.header.frame_id = msg.header.frame_id or "odom"
-        t.child_frame_id = msg.child_frame_id or "base_footprint"
-        t.transform.translation.x = msg.pose.pose.position.x
-        t.transform.translation.y = msg.pose.pose.position.y
-        t.transform.translation.z = msg.pose.pose.position.z
-        t.transform.rotation = msg.pose.pose.orientation
-        self._tf.sendTransform(t)
+    def _sur_joints(self, msg: JointState) -> None:
+        # Pas de répétition par le timer : le silence de Gazebo doit rester un silence
+        # pour les consommateurs qui surveillent l'âge des angles.
+        valeurs = angles_depuis_joints(msg.name, msg.position, self._specs)
+        self.pub_angles.publish(Int32MultiArray(data=valeurs))
 
     def _publier(self) -> None:
         self.pub_tension.publish(Float32(data=self._tension))
-        angle = Int32MultiArray()
-        angle.data = list(POSE_REPOS)
-        self.pub_angles.publish(angle)
+        if self._mode == "test":
+            self.pub_angles.publish(Int32MultiArray(data=list(POSE_REPOS)))
         self.pub_capa.publish(String(data=self._doc_capa))
 
 

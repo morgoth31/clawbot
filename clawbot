@@ -440,7 +440,7 @@ commande_pince() {
             grep -iE 'error|echec' /tmp/pince.log | head -5 >&2
             exit 1
         fi
-        timeout 60 ros2 run controller_manager spawner joint_state_broadcaster --controller-manager /controller_manager 2>&1 | tail -2
+        # /joint_states vient déjà du pont Gazebo ; ne pas créer un deuxième éditeur.
         timeout 60 ros2 run controller_manager spawner bras_controller --controller-manager /controller_manager 2>&1 | tail -2
         timeout 60 ros2 run controller_manager spawner pince_controller --controller-manager /controller_manager 2>&1 | tail -2
         timeout 300 python3 /ws/clawbot_sim/scripts/scenario_pince.py

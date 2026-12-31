@@ -77,6 +77,19 @@
           <geometry><box size="${taille}"/></geometry>
         </collision>
       </xacro:if>
+      <!-- `prim="maillage"` : collision exacte pour les pièces où une boîte englobante
+           ment. Les six doigts de la pince sont dans ce cas : leurs plaques minces
+           s'articulent à l'intérieur du volume de la paume, et une boîte les y enferme —
+           mesuré, la pince se bloque à la pose de transport (le doigt moteur ne bouge
+           plus d'un milliardième de radian, « path tolerance violation »). -->
+      <xacro:if value="${prim == 'maillage'}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <mesh filename="package://yahboomcar_description/meshes/${collision}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
       <xacro:if value="${collisions == 'primitives' and prim == 'cylindre'}">
         <collision>
           <origin xyz="${centre}" rpy="0 0 0"/>
@@ -382,7 +395,7 @@
               iyy="1.67254031134004E-07" iyz="-9.31932225400159E-12" izz="1.99277285249309E-07"
               visuel="X3plus/visual/rlink1.STL"
               collision="X3plus/visual/rlink1.STL"
-              prim="boite" taille="0.0476 0.0246 0.0047" centre="0.0101 0.0014 0.0004"/>
+              prim="maillage"/>
   <joint name="grip_joint" type="revolute">
     <origin xyz="-0.0035 -0.012625 -0.0685" rpy="0 -1.5708 0"/>
     <parent link="arm_link5"/>
@@ -397,7 +410,7 @@
               iyy="6.3204E-07" iyz="-3.8824E-10" izz="6.6364E-07"
               visuel="X3plus/visual/rlink2.STL"
               collision="X3plus/visual/rlink2.STL"
-              prim="boite" taille="0.0545 0.0172 0.0140" centre="0.0233 0.0046 -0.0030"/>
+              prim="maillage"/>
   <joint name="rlink_joint2" type="continuous">
     <origin xyz="0.03 -0.00075429 0" rpy="0 0 0"/>
     <parent link="rlink1"/>
@@ -412,7 +425,7 @@
               iyy="1.4825E-07" iyz="8.7073E-13" izz="1.3089E-07"
               visuel="X3plus/visual/rlink3.STL"
               collision="X3plus/visual/rlink3.STL"
-              prim="boite" taille="0.0361 0.0061 0.0160" centre="0.0150 0 -0.0040"/>
+              prim="maillage"/>
   <joint name="rlink_joint3" type="continuous">
     <origin xyz="-0.0035 -0.0045 -0.0505" rpy="0 -1.5708 0"/>
     <parent link="arm_link5"/>
@@ -427,7 +440,7 @@
               iyy="1.69267681405915E-07" iyz="1.87039773440675E-14" izz="2.00283878176223E-07"
               visuel="X3plus/visual/llink1.STL"
               collision="X3plus/visual/llink1.STL"
-              prim="boite" taille="0.0477 0.0247 0.0020" centre="0.0101 -0.0014 0.0010"/>
+              prim="maillage"/>
   <joint name="llink_joint1" type="continuous">
     <origin xyz="-0.0035 0.012375 -0.0685" rpy="0 -1.5708 0"/>
     <parent link="arm_link5"/>
@@ -442,7 +455,7 @@
               iyy="6.321E-07" iyz="3.8796E-10" izz="6.6364E-07"
               visuel="X3plus/visual/llink2.STL"
               collision="X3plus/visual/llink2.STL"
-              prim="boite" taille="0.0545 0.0172 0.0160" centre="0.0233 -0.0046 -0.0040"/>
+              prim="maillage"/>
   <joint name="llink_joint2" type="continuous">
     <origin xyz="0.03 0.00065104 0" rpy="0 0 0"/>
     <parent link="llink1"/>
@@ -457,7 +470,7 @@
               iyy="1.4825E-07" iyz="-5.5867E-12" izz="1.3089E-07"
               visuel="X3plus/visual/llink3.STL"
               collision="X3plus/visual/llink3.STL"
-              prim="boite" taille="0.0360 0.0061 0.0160" centre="0.0150 0 -0.0040"/>
+              prim="maillage"/>
   <joint name="llink_joint3" type="continuous">
     <origin xyz="-0.0035 0.0045 -0.0505" rpy="0 -1.5708 0"/>
     <parent link="arm_link5"/>

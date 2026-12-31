@@ -6,10 +6,19 @@ cinq doigts de la pince (rlink_joint2/3, llink_joint1/2/3). Ni `robot_state_publ
 mécanisme d'asservissement, et la conversion supprime l'élément. Résultat mesuré avant ce
 nœud : le doigt moteur tournait, les cinq autres restaient à zéro.
 
-Le nœud lit les multiplicateurs **dans la description publiée** (`/robot_description`) au
-lieu de recopier une table : c'est le seul moyen que la valeur affichée ne puisse pas
-diverger de la description. Il publie ensuite la consigne de groupe attendue par
-`doigts_controller` (JointGroupForwardCommandController) à chaque changement de `grip_joint`.
+**Ce que le nœud suit : la CONSIGNE, pas la mesure.** Une première version lisait
+`grip_joint` dans `/joint_states` ; mesuré, la pince devenait alors incapable d'atteindre une
+position — `error_code: -4`, « Aborted due to path tolerance violation » sur toute consigne —
+parce que les doigts, commandés d'après la position *atteinte* du doigt moteur, freinaient ce
+doigt avec un temps de retard : une boucle fermée sur sa propre mesure. Le nœud suit
+maintenant la référence du contrôleur de trajectoire (`/pince_controller/state`, champ
+`reference`), donc les six doigts avancent ensemble. La mesure reste la seule source de
+vérité pour vérifier ensuite que le doigt moteur est bien arrivé.
+
+Les multiplicateurs sont lus dans la description publiée (`/robot_description`) au lieu de
+recopier une table : c'est le seul moyen que la valeur utilisée ne puisse pas diverger de la
+description. Le nœud publie la consigne de groupe attendue par `doigts_controller` à chaque
+changement de référence.
 """
 from __future__ import annotations
 
@@ -17,12 +26,13 @@ import threading
 import xml.etree.ElementTree as ET
 
 import rclpy
+from control_msgs.msg import JointTrajectoryControllerState
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray, String
 
 CONTROLEUR_DOIGTS = "/doigts_controller/commands"
+ETAT_PINCE = "/pince_controller/state"
 MOTIF_GRIP = "grip_joint"
 
 
@@ -75,7 +85,11 @@ class RecopiePince(Node):
                                       history=HistoryPolicy.KEEP_LAST)
         self.create_subscription(String, "/robot_description", self._sur_description,
                                  qos_description)
-        self.create_subscription(JointState, "/joint_states", self._sur_etats, 10)
+        # La CONSIGNE, pas la mesure : voir l'en-tête du module. Suivre /joint_states
+        # faisait freiner le doigt moteur par ses propres doigts, avec un temps de retard
+        # (mesuré : « Aborted due to path tolerance violation » sur toute consigne).
+        self.create_subscription(JointTrajectoryControllerState, ETAT_PINCE,
+                                 self._sur_etat_pince, 10)
         self._publication = self.create_publisher(Float64MultiArray, CONTROLEUR_DOIGTS, 10)
         self.get_logger().info(
             f"mimic_pince : recopie {MOTIF_GRIP} vers {', '.join(self._ordre)} ; "
@@ -97,12 +111,16 @@ class RecopiePince(Node):
         self.get_logger().info(
             "pince : " + ", ".join(f"{n} x{m:+g}" for n, m in sorted(table.items())))
 
-    def _sur_etats(self, message: JointState) -> None:
-        with self._verrou:
-            table = dict(self._table)
-        if not table or MOTIF_GRIP not in message.name:
+    def _sur_etat_pince(self, message: JointTrajectoryControllerState) -> None:
+        # `reference` est vide tant qu'aucune trajectoire n'est active, alors que
+        # `joint_names` est toujours rempli : indexer sans vérifier la longueur faisait
+        # planter le nœud au premier message (IndexError), les doigts restaient figés et le
+        # doigt moteur se bloquait contre eux.
+        if MOTIF_GRIP not in message.joint_names:
             return
-        valeur = message.position[message.name.index(MOTIF_GRIP)]
+        if len(message.reference.positions) != len(message.joint_names):
+            return
+        valeur = message.reference.positions[message.joint_names.index(MOTIF_GRIP)]
         if self._derniere is not None and abs(valeur - self._derniere) < self._tolerance:
             return
         self._derniere = valeur

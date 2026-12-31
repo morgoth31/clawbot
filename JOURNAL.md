@@ -1,5 +1,34 @@
 # Journal
 
+## 2026-12-31 — tâche 1 : l'état du corps et la pose de transport
+
+Fait       : patch `01-etat-sim.patch` intégré (angles de servo dérivés des articulations
+             mesurées dans Gazebo, plus de pose de repos constante ; `capteurs_factices` ne
+             publie plus le TF d'odométrie ; `clawbot` ne crée plus un second éditeur de
+             `/joint_states`), puis corrigé deux défauts que la mesure a révélés :
+             `mimic_pince` plantait au premier message (`reference` vide → IndexError), et les
+             six doigts gardaient une boîte de collision qui les enfermait dans la paume.
+Preuve     : au démarrage `/arm/servo_angles` = **[90, 90, 90, 90, 90, 180]** — la position
+             réelle des cinq axes à zéro, et non plus la pose de repos inventée
+             [90, 180, 0, 0, 90, 149]. `/joint_states` : **1 éditeur**. Bras commandé à la pose
+             de transport → articulations à 1,5698 rad, angles lus [90, 180, 0, 0, 90, 180].
+             `pytest clawbot_sim/test` = 71 réussis (dont les 12 du patch).
+Commit     : voir `main`.
+Reste      : **la pose de repos validée par l'opérateur n'est pas reproductible dans le
+             modèle** — deux preuves concordantes. (1) La cinématique directe, aux angles que
+             le mapping impose pour [90, 180, 0, 0, 90, 149], place le point de préhension à
+             (x 0,175 ; z 0,227) m ; le relevé opérateur du 11/11 donne (x 0,190 ; z 0,304) m,
+             soit 77 mm d'écart en z. (2) À cette configuration, la pince ne peut pas bouger :
+             toute consigne sur `grip_joint` échoue en « path tolerance violation » et la
+             position mesurée reste exactement 0,0000 ; elle réussit à toutes les autres poses
+             testées (poignet tourné à 1,2 ; coude relevé à −0,8 ; coude à −1,0). Aucune valeur
+             unique de `arm_joint4` ne reproduit à la fois x = 0,190 et z = 0,304 : il manque
+             des mesures réelles. À relever sur le robot : zéros mécaniques des servos 3 et 4,
+             longueurs réelles des segments du bras.
+Ensuite    : tâche 2 (MoveIt sur le modèle commun) ; la pose de transport en simulation
+             attend les mesures ci-dessus — aucune valeur n'a été inventée pour la contourner.
+
+
 ## 2026-12-31 — lot 1 : une seule description, cinq axes et pince articulée
 
 Fait       : `urdf/clawbot.urdf.xacro` devient la source unique (châssis, quatre roues mecanum,

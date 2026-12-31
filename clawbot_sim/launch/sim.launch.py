@@ -305,7 +305,13 @@ def generate_launch_description() -> LaunchDescription:
             name="capteurs_factices",
             output="screen",
             parameters=[{"use_sim_time": sim_time,
-                         "tension_v": LaunchConfiguration("tension_v")}],
+                         "tension_v": LaunchConfiguration("tension_v"),
+                         "mode": ParameterValue(IfElseSubstitution(
+                             backend_factice, "test", "sim"), value_type=str),
+                         "mapping_bras": os.path.join(
+                             RACINE_DEPOT, "clawbot_arm_controller", "config",
+                             "arm_controller.yaml")}],
+            condition=IfCondition(horloge_simulee),
         ),
 
         # Pose du robot dans le monde, et vérification qu'il y est. `create` peut répondre
@@ -320,6 +326,7 @@ def generate_launch_description() -> LaunchDescription:
                                           "poser_robot.sh"), modeles,
                      LaunchConfiguration("monde"), "clawbot", modele_sdf],
                 output="screen",
+                condition=IfCondition(backend_sim),
             ),
         ]),
 
