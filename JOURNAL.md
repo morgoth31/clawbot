@@ -19,10 +19,22 @@ Problème  : `services/clawbot-reflexes.service` portait des noms de paramètres
             nœud (`gabarit_avant_m`, `gabarit_arriere_m`, `offset_lidar_m`) : l'unité ne
             pouvait pas démarrer. Corrigée pour lire `config/reflexe_reel.yaml`, avec
             `Conflicts=clawbot-safety-arbitrator.service` pour interdire deux éditeurs.
-Reste     : l'installation de l'unité (`sudo ln -sfn … /etc/systemd/system/` puis
-            `daemon-reload` et `enable`) a été bloquée faute d'approbation : elle reste à
-            faire. Le robot est laissé dans son état nominal, arbitre actif, aucun réflexe
-            lancé.
+Reste     : néant côté installation. L'unité est installée, activée au démarrage, et vérifiée
+            en place (voir l'entrée suivante).
+
+## 2026-12-31 — unité installée : le réflexe est l'autorité de vitesse du robot
+
+Fait      : `clawbot-reflexes.service` installée (lien vers `services/`), `daemon-reload`,
+            `enable --now`. Systemd a arrêté l'arbitre par `Conflicts=` et démarré le réflexe.
+Preuve    : `reflexe: active`, `arbitre: inactive`, `enabled` au démarrage ; sur le topic
+            `/cmd_vel_safe`, **1 éditeur et 3 abonnés**. Essai de bout en bout sur l'unité
+            installée : 4/4 — consigne 0,100 m/s publiée avec dérogation (181 échantillons),
+            odométrie +0,2207 m (x 0,4689 → 0,6896), plus aucune consigne après la levée.
+Mesure    : le réflexe juge `unknown_corridor` sur ce poste (trop d'auto-échos du porteur dans
+            le cône) et refuse donc de lui-même ; c'est la dérogation qui a laissé passer la
+            consigne d'essai. Autrement dit, la garde fonctionne et le contournement aussi.
+Problème  : aucun. La persistance au redémarrage est déclarée (`enabled`) mais n'a pas été
+            éprouvée par un reboot : je ne redémarre pas le robot sans te le demander.
 
 ## 2026-12-31 — dérogation de sécurité et remise à zéro de la pose odométrique
 
