@@ -60,9 +60,9 @@ Trois conclusions, et une limite.
 
 1. **Le signe n'est pas un défaut.** La vitesse (`twist.linear.x`) est du **même signe** que la
    consigne (+0,0313 pour +0,05), tandis que la position décroît. C'est cohérent avec un
-   repère `odom` dont le lacet vaut π : le robot « regarde » vers −x dans `odom` au moment où
-   l'EKF a été initialisé. Rien à corriger dans le pilote ; c'est l'orientation initiale de
-   l'odométrie qui doit être posée (mise à zéro au démarrage, ou `set_pose` avant essai).
+   repère `odom` qui avait conservé le lacet de la base au démarrage du filtre. Mesuré sur le
+   robot : 126,4°, et non π comme je l'avais d'abord supposé. Rien à corriger dans le pilote ;
+   la pose se remet à zéro par `/set_pose` (voir §3).
 2. **Le rapport est constant** : 47,5 / 48,7 / 50,6 / 49,0 % sur quatre consignes, soit un
    facteur d'échelle unique de **2,04 ± 0,03**. L'écart est donc linéaire, pas un seuil ni une
    saturation.
@@ -96,7 +96,63 @@ Le rapport de 41 % ne mesure pas la roue. Pendant l'essai, `/cmd_vel_safe` a **d
 test — et le pilote reçoit alternativement les deux. Toute calibration de la base exige donc
 que le client soit **seul éditeur**.
 
-## 2. Défauts trouvés, et leur statut
+## 2. Dérogation de sécurité — utilisable, tracée, bornée
+
+Ajoutée le 2026-12-31 parce qu'une sécurité qu'on ne peut pas lever n'est pas une sécurité :
+sur le banc, le cône frontal, une tension basse ou un servo muet bloquent un robot posé sur
+cales, et l'opérateur n'avait aucun moyen de dire « je sais ce que je fais, laisse passer ».
+
+**Contrat**, tenu par `s1_reflexes/include/s1_reflexes/derogation.hpp` :
+
+| Règle | Mise en œuvre |
+|---|---|
+| Motif obligatoire | moins de 8 caractères → refus, avec la raison publiée |
+| Durée bornée | 0 < durée ≤ 120 s, sinon refus |
+| Expiration automatique | l'échéance est constatée à chaque cycle ; aucune prolongation silencieuse |
+| Trace permanente | `/safety/derogation_state` latché : état, motif, émetteur, reste, nombre d'activations |
+| Levée explicite | `{"actif": false}` → levée immédiate |
+| Arrêt d'urgence souverain | une dérogation active **ne lève jamais** l'arrêt d'urgence matériel |
+| Portée | lève les gardes du réflexe (géométrie, validité des mesures, plafond d'allure) et le mode du permis ; jamais le bouton d'arrêt |
+
+**Preuve d'exécution** (conteneur `v8`, domaine 78) — `scripts/verifier_derogation.py` :
+
+```
+OK   1. tension sous le seuil : refus (statut=invalid_input vx=0.0)
+OK   2. derogation : consigne transmise malgre la garde (vx=0.1, source=manette)
+OK   3. derogation levee : vitesse nulle (vx=0.0)
+OK   4a. derogation courte : accordee (vx=0.1, reste=1.87 s)
+OK   4b. apres echeance : expiree seule (vx=0.0, etat=expiree)
+OK   5. motif trop court : refusee (refus="motif absent ou trop court")
+OK   6a. derogation active : consigne transmise (vx=0.1)
+OK   6b. arret d'urgence : la derogation ne le leve pas (vx=0.0, derogation=True)
+8/8 verifications OK
+```
+
+Deux défauts trouvés en chemin, tous deux dans le réflexe, et corrigés :
+
+- le permis « bloqué » que l'arbitre republie vingt fois par seconde effaçait les consignes à
+  chaque message — une dérogation n'aurait jamais rien laissé passer ;
+- un permis périmé effaçait aussi les consignes à chaque cycle, y compris pendant une
+  dérogation, ce qui rendait la dérogation inutile dès que l'arbitre est arrêté.
+
+Tests unitaires : `s1_reflexes/test/test_derogation.cpp`, 50 vérifications, dont le cycle de vie
+complet, les refus, l'expiration, et l'interaction avec l'armement et l'arrêt d'urgence.
+
+## 3. Remise à zéro de la pose odométrique
+
+`scripts/pose_init.py` publie sur `/set_pose`, que `ekf_filter_node` écoute pour réinitialiser
+son état. Mesuré sur le robot le 2026-12-31 :
+
+```
+avant : x=-0.7222 m, y=+1.1753 m, lacet=+126.4 degres
+apres : x=-0.0000 m, y=-0.0000 m, lacet=+0.0 degres -> ecart +0.0 degres, verdict OK
+```
+
+C'est la cause du signe négatif mesuré en 1.3 : le repère `odom` avait conservé le lacet de
+126° qu'avait la base au démarrage du filtre, et non un lacet de π comme je l'avais supposé.
+Après remise à zéro, une consigne de marche avant fait croître `x`.
+
+## 4. Défauts trouvés, et leur statut
 
 | Défaut | Preuve | Statut |
 |---|---|---|
@@ -106,7 +162,7 @@ que le client soit **seul éditeur**.
 | Aucune attitude dans `/imu/data_raw` | quaternion identité | limite matérielle documentée |
 | `bridge_mcp` absent du chemin d'import | `clawbot-mcp-http.service` ne peut pas démarrer | unité inactive, défaut invisible |
 
-## 3. Partie 2 de la campagne — ce qu'il reste à mesurer
+## 5. Partie 2 de la campagne — ce qu'il reste à mesurer
 
 Ces mesures demandent une action que je n'ai pas prise seule, parce qu'elle touche la chaîne
 de sécurité du robot en service.
@@ -124,7 +180,7 @@ de sécurité du robot en service.
 5. **Jeu mécanique** : approcher une même cible par le haut puis par le bas et comparer
    (le présent essai n'a pas pu le mesurer, l'amplitude de 10° étant plus petite que le jeu).
 
-## 4. Commandes de rejeu
+## 6. Commandes de rejeu
 
 ```bash
 # campagne complète (servos + capteurs + base)

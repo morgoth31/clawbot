@@ -61,6 +61,10 @@ if(BUILD_TESTING)
   add_executable(test_enveloppe test/test_enveloppe.cpp)
   target_link_libraries(test_enveloppe ${PROJECT_NAME})
   add_test(NAME enveloppe COMMAND test_enveloppe)
+
+  add_executable(test_derogation test/test_derogation.cpp)
+  target_link_libraries(test_derogation ${PROJECT_NAME})
+  add_test(NAME derogation COMMAND test_derogation)
 endif()
 
 ament_package()

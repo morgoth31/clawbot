@@ -56,6 +56,10 @@ class Autorisation {
     }
     return mode_ == ModePermis::autonome || mode_ == ModePermis::autonome_teleop;
   }
+  // Arrêt d'urgence matériel : le seul verrou qu'une dérogation ne lève jamais. Le mode et
+  // l'armement sont des décisions d'opérateur, qu'une dérogation peut assumer ; un bouton
+  // d'arrêt enfoncé est un fait physique, pas une décision.
+  bool arret_materiel() const { return hardware_; }
  private:
   ModePermis mode_{ModePermis::bloque};
   double dernier_{-1};

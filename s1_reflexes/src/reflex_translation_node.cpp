@@ -19,6 +19,7 @@
 #include "s1_reflexes/enveloppe.hpp"
 #include "s1_reflexes/autorisation.hpp"
 #include "s1_reflexes/attitude.hpp"
+#include "s1_reflexes/derogation.hpp"
 #include "std_msgs/msg/int32_multi_array.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "s1_reflexes/commands.hpp"
@@ -77,11 +78,32 @@ class ReflexeTranslation : public rclcpp::Node {
         "/safety/reflex_permit", rclcpp::QoS(1).reliable().durability_volatile(),
         [this](std_msgs::msg::String::SharedPtr m) {
           if (autorisation_.observer(lire_permis(m->data), maintenant_s(), permis_timeout_s_)) {
-            oublier_consignes();
+            // Un permis « bloqué » est republié à chaque cycle de l'arbitre : sans cette garde,
+            // il effacerait les consignes vingt fois par seconde et une dérogation ne pourrait
+            // jamais faire passer quoi que ce soit.
+            if (!registre_.active(maintenant_s())) oublier_consignes();
           }
           tick(false);
         });
     pub_ = create_publisher<std_msgs::msg::String>("/s1/reflex/decision", 10);
+    // Dérogation : l'opérateur lève les gardes du réflexe par décision explicite, avec motif et
+    // échéance. L'état est latché pour qu'aucun observateur ne puisse ignorer qu'elle est active.
+    pub_derogation_ = create_publisher<std_msgs::msg::String>(
+        "/safety/derogation_state", rclcpp::QoS(1).reliable().transient_local());
+    sub_derogation_ = create_subscription<std_msgs::msg::String>(
+        "/safety/derogation", rclcpp::QoS(1).reliable().durability_volatile(),
+        [this](std_msgs::msg::String::SharedPtr m) {
+          const auto demande = lire_derogation(m->data);
+          if (!demande) {
+            // Trame illisible : on la trace, on ne coupe pas une dérogation en cours.
+            registre_.signaler_refus("demande illisible : champ actif absent");
+          } else {
+            registre_.accorder(*demande, maintenant_s());
+          }
+          publier_derogation();
+          tick(false);
+        });
+
     if (pilote_) {
       pub_cmd_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel_safe", 10);
     }
@@ -96,7 +118,8 @@ class ReflexeTranslation : public rclcpp::Node {
     for (std::size_t i = 0; i < kNbSources; ++i) {
       subs_[i] = create_subscription<geometry_msgs::msg::Twist>(
           sujets[i], 10, [this, i](geometry_msgs::msg::Twist::SharedPtr m) {
-            if (!autorisation_.permet(static_cast<Source>(i), maintenant_s(), permis_timeout_s_)) {
+            if (!consigne_autorisee(static_cast<Source>(i), maintenant_s(),
+                                    registre_.active(maintenant_s()))) {
               recues_[i] = {};
               consignes_[i] = geometry_msgs::msg::Twist();
               return;
@@ -180,12 +203,50 @@ class ReflexeTranslation : public rclcpp::Node {
     }
   }
 
+  // Publie l'état de la dérogation à chaque changement de nature, et au minimum quand le
+  // réflexe republie sa décision. Un observateur doit pouvoir répondre à « qui a levé quoi,
+  // jusqu'à quand » sans interroger le journal du nœud.
+  void publier_derogation() {
+    const double t = maintenant_s();
+    const auto etat = registre_.etat(t);
+    static const char* noms[] = {"absente", "active", "expiree", "refusee"};
+    std::string json = "{";
+    json += "\"etat\":\"" + std::string(noms[static_cast<int>(etat)]) + "\",";
+    json += "\"actif\":" + std::string(etat == EtatDerogation::active ? "true" : "false") + ",";
+    json += "\"motif\":\"" + registre_.courante().motif + "\",";
+    json += "\"emetteur\":\"" + registre_.courante().emetteur + "\",";
+    json += "\"refus\":\"" + registre_.courante().refus + "\",";
+    json += "\"duree_max_s\":" + nombre(kDerogationMaxS) + ",";
+    json += "\"reste_s\":" + nombre(registre_.reste_s(t)) + ",";
+    json += "\"activations\":" + std::to_string(registre_.courante().activations) + "}";
+    std_msgs::msg::String msg;
+    msg.data = json;
+    pub_derogation_->publish(msg);
+    const std::string cle = json;
+    if (cle != derniere_derogation_) {
+      derniere_derogation_ = cle;
+      RCLCPP_INFO(get_logger(), "derogation %s (reste %.0f s) : %s",
+                  noms[static_cast<int>(etat)], registre_.reste_s(t),
+                  registre_.courante().motif.c_str());
+    }
+  }
+
   double age_s(std::chrono::steady_clock::time_point quand) const {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - quand).count();
   }
 
+  // Une consigne est acceptée si le permis la couvre, ou si une dérogation l'assume.
+  // L'arrêt d'urgence matériel n'est jamais couvert par une dérogation : il vide les consignes.
+  bool consigne_autorisee(Source src, double maintenant, bool derogation) {
+    if (derogation) return !autorisation_.arret_materiel();
+    return autorisation_.permet(src, maintenant, permis_timeout_s_);
+  }
+
   void tick(bool depuis_scan) {
     const double age_scan = age_s(scan_recu_);
+    // Une seule lecture de la dérogation par cycle : l'expiration est constatée une fois, et
+    // tout ce qui suit voit le même état.
+    const bool derogation = registre_.active(maintenant_s());
 
     Clearances c;  // diagnostics historiques, PAS la décision géométrique
     const double age_acq = (static_cast<double>(get_clock()->now().nanoseconds()) -
@@ -202,13 +263,19 @@ class ReflexeTranslation : public rclcpp::Node {
       c.right_m = degagement_depuis_bord(portee_min_secteur(*balayage_, {-1.92, -1.22}),
                                          enveloppe_.lidar_y-enveloppe_.ymin);
     }
-    if (!autorisation_.frais(maintenant_s(), permis_timeout_s_)) oublier_consignes();
+    // Permis périmé : les consignes cessent d'être valables. Une dérogation active les maintient,
+    // sinon elle ne servirait à rien quand l'arbitre est arrêté ou en arrêt protecteur — c'est
+    // précisément le cas du banc.
+    if (!derogation && !autorisation_.frais(maintenant_s(), permis_timeout_s_)) {
+      oublier_consignes();
+    }
     // Quelle consigne commande ? La plus prioritaire encore fraîche, ou aucune. Pas de
     // consigne fraîche : le réflexe ne demande rien (stationnaire), même si un obstacle est
     // là. Le silence n'est pas un ordre de mouvement.
     std::array<Consigne, kNbSources> sources{};
     for (std::size_t i = 0; i < kNbSources; ++i) {
-      if (!autorisation_.permet(static_cast<Source>(i), maintenant_s(), permis_timeout_s_)) {
+      if (!consigne_autorisee(static_cast<Source>(i), maintenant_s(),
+                              registre_.active(maintenant_s()))) {
         recues_[i] = {};
         consignes_[i] = geometry_msgs::msg::Twist();
         continue;
@@ -262,8 +329,17 @@ class ReflexeTranslation : public rclcpp::Node {
     if (validation_.arret_impose) {
       wz_sortie = 0.0;
     }
-    const double cmd_vx = validation_.arret_impose ? 0.0 : decision.vx * facteur;
-    const double cmd_vy = validation_.arret_impose ? 0.0 : decision.vy * facteur;
+    // Dérogation active : la consigne passe sans les gardes du réflexe — cône frontal, validité
+    // des mesures, plafond d'allure. Ce qui reste en amont et n'est jamais levé : le permis
+    // d'armement (sans lui, la demande est déjà tombée à zéro) et l'arrêt d'urgence matériel,
+    // qui vide les consignes avant ce calcul.
+    const double cmd_vx = derogation ? vx
+                                     : (validation_.arret_impose ? 0.0 : decision.vx * facteur);
+    const double cmd_vy = derogation ? vy
+                                     : (validation_.arret_impose ? 0.0 : decision.vy * facteur);
+    if (derogation) {
+      wz_sortie = wz;
+    }
 
     // Diagnostic sur changement/scan. Sortie vitesse répétée, y compris zéro,
     // pour le backend SIM. Le pilote réel et son watchdog restent à valider.
@@ -271,12 +347,12 @@ class ReflexeTranslation : public rclcpp::Node {
                         std::abs(cmd_vx - publie_.vx) > 1e-9 ||
                         std::abs(cmd_vy - publie_.vy) > 1e-9 ||
                         std::abs(wz_sortie - publie_.wz) > 1e-9 ||
-                        validation_.alertes != publie_.alertes ||
+                        validation_.alertes != publie_.alertes || derogation != publie_.derogation ||
                         (choix ? choix->source : Source::skill) != publie_.source;
     if (depuis_scan || change) {
       publie_une_fois_ = true;
       publie_ = {decision.status, cmd_vx, cmd_vy, wz_sortie, validation_.alertes,
-                 choix ? choix->source : Source::skill};
+                 choix ? choix->source : Source::skill, derogation};
 
       std::string json = "{";
       json += "\"status\":\"" + std::string(nom(decision.status)) + "\",";
@@ -292,11 +368,19 @@ class ReflexeTranslation : public rclcpp::Node {
       json += "\"age_consigne_s\":" + nombre(age_consigne) + ",";
       json += "\"source\":\"" + std::string(choix ? nom(choix->source) : "aucune") + "\",";
       json += "\"vitesse_max_m_s\":" + nombre(validation_.vitesse_max_m_s) + ",";
+      json += "\"derogation\":" + std::string(derogation ? "true" : "false") + ",";
+      json += "\"derogation_reste_s\":" + nombre(registre_.reste_s(maintenant_s())) + ",";
+      json += "\"derogation_motif\":\"" + registre_.courante().motif + "\",";
       json += "\"alertes\":" + std::to_string(validation_.alertes) + "}";
       std_msgs::msg::String msg;
       msg.data = json;
       pub_->publish(msg);
-
+      // Expiration ou apparition de la dérogation : l'état latché suit immédiatement, sans quoi
+      // un observateur lirait « active » après l'échéance.
+      if (derogation != derniere_derogation_active_) {
+        derniere_derogation_active_ = derogation;
+        publier_derogation();
+      }
     }
     if (pilote_ && pub_cmd_) {
       geometry_msgs::msg::Twist cmd;
@@ -388,9 +472,14 @@ class ReflexeTranslation : public rclcpp::Node {
     double wz;
     unsigned alertes;
     Source source;
+    bool derogation;
   };
   Publiee publie_{};
   bool publie_une_fois_{false};
+
+  RegistreDerogations registre_{};
+  bool derniere_derogation_active_{false};
+  std::string derniere_derogation_{};
 
   bool pilote_{false};
   std::string dernier_{};
@@ -398,6 +487,8 @@ class ReflexeTranslation : public rclcpp::Node {
   double dernier_wz_{0.0};
 
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_derogation_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_derogation_;
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pub_cmd_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_;
   std::array<rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr, kNbSources> subs_{};

@@ -1,5 +1,26 @@
 # Journal
 
+## 2026-12-31 — dérogation de sécurité et remise à zéro de la pose odométrique
+
+Fait      : dérogation implémentée dans le réflexe (`derogation.hpp`) et branchée sur
+            `/safety/derogation` + `/safety/derogation_state` (latché) ; motif obligatoire de
+            8 caractères, durée plafonnée à 120 s, expiration automatique, levée explicite.
+            `scripts/pose_init.py` remet la pose à zéro par `/set_pose`, que l'EKF écoute.
+Preuve    : `scripts/verifier_derogation.py` en simulation (conteneur v8, domaine 78) :
+            8 vérifications sur 8 OK, dont « dérogation active : consigne transmise »
+            (vx = 0,1 malgré une tension fausse à 9,0 V) et « arrêt d'urgence : la dérogation
+            ne le lève pas » (vx = 0 avec `derogation: true`). Sur le robot : pose
+            x=-0,7222/y=+1,1753/lacet=+126,4° → x=0/y=0/lacet=0,0°, écart 0,0°.
+Mesure    : le lacet du repère `odom` valait 126,4°, pas π : c'est la cause du signe négatif
+            mesuré dans la campagne de calibration, et non un défaut du pilote.
+Problème  : deux défauts du réflexe trouvés par ce test et corrigés — l'arbitre republie
+            « bloqué » vingt fois par seconde et effaçait les consignes à chaque message ;
+            un permis périmé les effaçait aussi à chaque cycle, ce qui rendait la dérogation
+            inopérante dès que l'arbitre est arrêté.
+Reste     : déployer le réflexe sur le robot (le réflexe n'y est pas encore lancé) ; refaire la
+            mesure de la base après remise à zéro, pour confirmer que la consigne positive fait
+            croître x ; puis la partie 2 de la campagne (diamètre effectif de roue au sol).
+
 ## 2026-12-31 — campagne de calibration sur cales : 6 servos validés, pose de transport atteinte
 
 Fait      : campagne exécutée sur le robot posé sur cales, par `/servo_ctrl` (Int32MultiArray
