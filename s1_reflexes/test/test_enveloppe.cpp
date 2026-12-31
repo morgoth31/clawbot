@@ -134,6 +134,31 @@ int main() {
   check(evaluer_enveloppe(scan(2,0),e,m,0,0,.4,true).status == TranslationStatus::allowed,"rotation libre");
   check(evaluer_enveloppe(scan(.25,0),e,m,0,0,.4,true).status == TranslationStatus::obstacle,"rotation obstacle");
   check(!propose(scan(.14,.08),.2,0), "echo dans enveloppe");
+  // Auto-échos mesurés dans Gazebo sur le modèle réel : 16 rayons entre 0,052 m et 0,156 m,
+  // à ±111…116° et ±153°. Tous tombent à l'intérieur du gabarit du porteur. Ils faisaient
+  // conclure « obstacle » sur un couloir libre de 2,80 m ; le porteur étant opaque, un écho
+  // plus proche que la sortie du gabarit est le robot lui-même.
+  auto propre = scan(2, 0);
+  const double releve[][2] = {{-153.9, 0.155}, {-152.9, 0.156}, {-115.8, 0.053}, {-114.8, 0.052},
+                             {-113.8, 0.052}, {-112.8, 0.052}, {-111.8, 0.052}, {-110.8, 0.053},
+                             {110.8, 0.053},   {111.8, 0.052},  {112.8, 0.052},  {113.8, 0.052},
+                             {114.8, 0.052},   {115.8, 0.053},  {152.9, 0.156},  {153.9, 0.155}};
+  for (const auto& [deg, r] : releve) {
+    const double a = deg * M_PI / 180.0;
+    const long i = std::lround((a - propre.angle_min_rad) / propre.angle_increment_rad);
+    if (i >= 0 && i < static_cast<long>(propre.ranges.size())) propre.ranges[i] = r;
+  }
+  check(propose(propre, .2, 0), "auto-echos du porteur ignores");
+  check(evaluer_enveloppe(propre, e, m, .2, 0, 0, true).auto_echos == 16, "auto-echos comptes");
+  check(evaluer_enveloppe(propre, e, m, .2, 0, 0, true).status == TranslationStatus::allowed,
+        "couloir libre malgre les auto-echos");
+  // Mais un scan fait surtout d'auto-échos ne prouve rien : on ne roule pas à l'aveugle.
+  // Selon la direction, ces points sont soit écartés, soit vus juste devant la face avant ;
+  // dans les deux cas la décision doit refuser le mouvement.
+  auto aveugle = propre;
+  std::fill(aveugle.ranges.begin(), aveugle.ranges.end(), 0.055);
+  check(evaluer_enveloppe(aveugle, e, m, .2, 0, 0, true).status != TranslationStatus::allowed,
+        "scan sature d'auto-echos = refus");
   Autorisation a;
   check(!a.permet(Source::nav2, 1, .25), "boot bloque");
   a.observer(ModePermis::autonome, 1, .25);

@@ -49,7 +49,21 @@ inline bool balayage_complet(const Balayage& b, const Enveloppe& e) {
 struct MouvementDecision {
   double vx{0}, vy{0}, wz{0};
   TranslationStatus status{TranslationStatus::invalid_input};
+  std::size_t auto_echos{0};
 };
+
+// Distance, depuis le LiDAR, à laquelle un rayon quitte le gabarit du porteur.
+// Le LiDAR est à l'intérieur du gabarit : tout écho plus proche que cette sortie
+// est nécessairement une partie du robot lui-même.
+inline double sortie_du_gabarit(const Enveloppe& e, double angle) {
+  const double dx = std::cos(angle), dy = std::sin(angle);
+  double sortie = std::numeric_limits<double>::infinity();
+  if (dx > 1e-12) sortie = std::min(sortie, (e.xmax - e.lidar_x) / dx);
+  if (dx < -1e-12) sortie = std::min(sortie, (e.xmin - e.lidar_x) / dx);
+  if (dy > 1e-12) sortie = std::min(sortie, (e.ymax - e.lidar_y) / dy);
+  if (dy < -1e-12) sortie = std::min(sortie, (e.ymin - e.lidar_y) / dy);
+  return sortie;
+}
 
 // Distance parcourable avant intersection rayon/rectangle dilaté (slab test).
 // En rotation combinée on utilise une enveloppe DISQUE conservative, augmentée
@@ -76,10 +90,20 @@ inline MouvementDecision evaluer_enveloppe(const Balayage& b, const Enveloppe& e
   if (!std::isfinite(trajet) || *b.max_portee < rayon + m.margin_m + trajet +
       std::hypot(e.lidar_x, e.lidar_y)) return stop(S::unknown_corridor);
   const double ux = v > 0 ? vx / v : 0, uy = v > 0 ? vy / v : 0;
+  // Auto-échos : le LiDAR voit le porteur à quelques centimètres (mesuré : 16 rayons
+  // à 0,052 m). Ces points tombent à l'intérieur du gabarit et faisaient conclure
+  // « obstacle » en permanence, alors que le couloir était libre sur 2,80 m. Un écho
+  // plus proche que la sortie du gabarit ne peut pas être un obstacle extérieur : le
+  // porteur est opaque, le LiDAR ne verrait pas à travers. On l'écarte, et on exige
+  // que les échos extérieurs restent majoritaires pour que le couloir soit « connu ».
+  std::size_t utiles = 0;
+  std::size_t auto_echos = 0;
   for (std::size_t i = 0; i < b.ranges.size(); ++i) {
     const double r = b.ranges[i];
-    if (!std::isfinite(r)) continue; // uniquement +inf, explicitement validé plus haut
+    if (!std::isfinite(r)) { ++utiles; continue; } // +inf : absence d'écho, validée
     const double a = b.angle_min_rad + static_cast<double>(i) * b.angle_increment_rad + e.lidar_yaw;
+    if (r < sortie_du_gabarit(e, a) - 1e-9) { ++auto_echos; continue; }
+    ++utiles;
     const double x = e.lidar_x + r * std::cos(a), y = e.lidar_y + r * std::sin(a);
     if (wz != 0.0) {
       if (std::hypot(x, y) <= rayon + m.margin_m + trajet) return stop(S::obstacle);
@@ -112,6 +136,8 @@ inline MouvementDecision evaluer_enveloppe(const Balayage& b, const Enveloppe& e
     }
     if (entree <= trajet) return stop(S::obstacle);
   }
-  return {vx, vy, wz, S::allowed};
+  // Un scan réduit en majorité à des auto-échos ne prouve pas que le couloir est libre.
+  if (utiles * 2 < b.ranges.size()) return stop(S::unknown_corridor);
+  return {vx, vy, wz, S::allowed, auto_echos};
 }
 }  // namespace s1_reflexes
