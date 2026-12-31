@@ -12,16 +12,24 @@ Mesure    : la cadence n'était pas un problème de pont ni de GPU mais de banc 
             en rendu logiciel (205 % CPU) et deux instances sur la même partition de transport.
             Instance isolée et machine dégagée : RTF **0,894**, `/scan` **8,9 Hz**, `/odom` **18,3 Hz**,
             GPU 35 %. `--headless-rendering` monte le scan à 10,5 Hz mais gèle le SceneBroadcaster ici.
-Problème  : aucun axe du bras ni de la pince ne bouge. Interfaces de commande présentes et
-            revendiquées, trois contrôleurs `active`, bloc `<ros2_control>` identique à `8d50b83`
-            où `arm_joint4` bougeait : `arm_joint1` reste à 0,0 rad et `grip_joint` aussi, même avec
-            une trajectoire de 20 s. Deux tentatives pour relever `position_proportional_gain`
-            (paramètre matériel dans l'URDF, puis paramètre du plugin dans le SDF) n'ont rien changé :
-            le plugin journalise toujours 0,1 — modifications annulées, elles ne servaient à rien.
-            La base, elle, avance par le plugin cinématique (0,074 m mesuré pour 4 s à 0,10 m/s).
-Reste     : lire les positions d'axe dans le `/joint_states` de Gazebo (le dernier essai n'a lu
-            que les roues), puis comparer avec `8d50b83` où le bras bougeait ; démontrer ensuite
-            déplacement + arrêt avec le nouveau réflexe, et pousser `31c2a84` sur `main` (refusé en
+Correction : mon constat précédent « aucun axe ne bouge » était faux, et faux par ma faute. Les
+            contrôleurs `bras_controller` et `pince_controller` ont `allow_partial_joints_goal:
+            false` : une consigne portant sur un seul axe est refusée. Je ne vérifiais pas
+            `accepted` et je lisais un refus comme une immobilité. Avec les cinq axes dans la même
+            consigne, Gazebo mesure **arm_joint2 = 1,571, arm_joint3 = −1,571, arm_joint4 = −1,571** :
+            la pose de transport est atteinte, exactement comme avant.
+Problème  : la pince (`grip_joint`) reste à 0,0000 même à la pose de transport, consigne acceptée.
+            C'est un défaut **antérieur** : le journal du 31/12 (tâche 1) notait déjà qu'à la pose de
+            repos toute consigne échoue et que la pince ne bouge qu'à d'autres poses du bras.
+            Second défaut, celui qui bloque la démonstration : `/scan` à **5,88 Hz** alors que
+            `capabilities_sim.yaml` exige 8 Hz, donc la capacité `lidar` reste inactive et la skill
+            `move_relative` est refusée — `CAPABILITY_INACTIVE`, « capacité lidar inactive ». Le
+            verrou fonctionne comme prévu ; c'est la cadence qui manque. Elle manque parce que six
+            simulations Gazebo tournent en parallèle (`v3`→`v7`) : en instance seule, `/scan` mesurait
+            8,9 Hz et le RTF 0,894.
+Reste     : arrêter les cinq conteneurs en trop (refusé en session non supervisée), rejouer
+            déplacement + arrêt avec le nouveau réflexe, régler la pince à la pose de transport, et
+            pousser `31c2a84` sur `main` (refusé en
             session non supervisée).
 
 ## 2026-12-31 — lot 1 : les réflexes protègent réellement
