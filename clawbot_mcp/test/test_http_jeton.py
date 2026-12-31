@@ -29,8 +29,12 @@ def test_aucun_jeton_attendu_refuse_tout():
 
 
 def test_hote_lu_du_parametre_et_pas_de_wildcard():
+    # Le SDK MCP nomme ce transport « streamable-http » : lui passer « http » lève
+    # « Unknown transport: http » **après** l'annonce des outils, et le serveur paraît prêt
+    # sans écouter. L'argument demandé reste « http » — c'est le nom que reçoit la ligne de
+    # commande — mais le transport configuré est celui du SDK.
     assert configurer_transport("http", "192.168.1.47", 8765) == {
-        "transport": "http", "host": "192.168.1.47", "port": 8765}
+        "transport": "streamable-http", "host": "192.168.1.47", "port": 8765}
     with pytest.raises(ValueError):
         configurer_transport("http", "0.0.0.0", 8765)
     with pytest.raises(ValueError):

@@ -22,6 +22,8 @@ Le rendu des capteurs, lui, passe par EGL et demande un GPU : lancer le conteneu
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -32,6 +34,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 RACINE_DEPOT = "/ws"
+SORTIE_MODELE = "/tmp/clawbot_modele"
 
 
 def _lire(chemin: str, repli: str) -> str:
@@ -63,8 +66,14 @@ def generate_launch_description() -> LaunchDescription:
     # Gazebo n'explore pas. Sans cette variable, le plugin n'est pas trouvé, le gestionnaire
     # de contrôleurs n'existe pas, et aucune commande de bras n'aboutit — sans autre
     # message que « couldn't find shared library » dans le journal de Gazebo.
+    # Les maillages sont référencés en `package://…`, que la conversion transforme en
+    # `model://yahboomcar_description/…` : Gazebo résout ce schéma dans son chemin de
+    # ressources. Sans le répertoire *parent* du paquet de description, le modèle se charge
+    # sans ses maillages — sans erreur.
+    partage_meshes = os.path.dirname(get_package_share_directory("yahboomcar_description"))
     env_gazebo = {
-        "IGN_GAZEBO_RESOURCE_PATH": modeles,
+        "IGN_GAZEBO_RESOURCE_PATH": partage_meshes + os.pathsep + modeles,
+        "GZ_SIM_RESOURCE_PATH": partage_meshes + os.pathsep + modeles,
         "IGN_GAZEBO_SYSTEM_PLUGIN_PATH": os.path.join(
             os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
         "GZ_SIM_SYSTEM_PLUGIN_PATH": os.path.join(
@@ -80,48 +89,34 @@ def generate_launch_description() -> LaunchDescription:
     preconditions = os.path.join(config_depot, "preconditions.yaml")
     bail = "/tmp/clawbot_sim_bail.json"
 
-    description = _lire(
-        os.path.join(os.path.dirname(partage_sim), "..", "..", "..", "urdf",
-                     "clawbot_x3plus.urdf"),
-        os.path.join(RACINE_DEPOT, "urdf", "clawbot_x3plus.urdf"))
-
-    # Interface de commande du bras, ajoutée à la description *seulement* en simulation.
-    # Le plugin gz_ros2_control lit `robot_description` sur robot_state_publisher : sans ce
-    # bloc il refuse de démarrer (« no ros2_control tag ») et aucun contrôleur n'existe.
-    # Le fichier `urdf/clawbot_x3plus.urdf` reste la description du robot réel, sans plugin
-    # de simulation : sur le robot, l'interface est le bus de servos, pas Gazebo.
-    interface_bras = """
-  <ros2_control name="clawbot_sim" type="system">
-    <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
-    <joint name="arm_joint1">
-      <command_interface name="position"/>
-      <state_interface name="position"/><state_interface name="velocity"/>
-    </joint>
-    <joint name="arm_joint2">
-      <command_interface name="position"/>
-      <state_interface name="position"/><state_interface name="velocity"/>
-    </joint>
-    <joint name="arm_joint3">
-      <command_interface name="position"/>
-      <state_interface name="position"/><state_interface name="velocity"/>
-    </joint>
-    <joint name="grip_joint">
-      <command_interface name="position"/>
-      <state_interface name="position"/><state_interface name="velocity"/>
-    </joint>
-  </ros2_control>
-"""
-    if description.count("</robot>") != 1:
-        raise RuntimeError("description URDF sans balise </robot> unique")
-    _coupe = description.rfind("</robot>")
-    # Insertion conditionnelle : le bloc n'existe qu'en mode `sim`, où Gazebo est présent.
-    description_avec_bras = [
-        description[:_coupe],
-        IfElseSubstitution(
-            PythonExpression(["'", LaunchConfiguration("backend"), "' == 'sim'"]),
-            interface_bras, ""),
-        description[_coupe:],
-    ]
+    # Description commune : le XACRO est la seule source, le SDF de Gazebo en est dérivé par
+    # le convertisseur officiel. Générer ici, avant tout, garantit que Gazebo, RViz et
+    # robot_state_publisher reçoivent exactement la même géométrie.
+    generateur = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
+                              "clawbot_sim", "scripts", "generer_modele.py")
+    if not os.path.exists(generateur):
+        generateur = os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
+                                  "generer_modele.py")
+    controleurs_yaml = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
+                                    "clawbot_sim", "config", "controleurs.yaml")
+    if not os.path.exists(controleurs_yaml):
+        controleurs_yaml = os.path.join(RACINE_DEPOT, "clawbot_sim", "config",
+                                        "controleurs.yaml")
+    modele_sdf = os.path.join(SORTIE_MODELE, "modele.sdf")
+    generation = subprocess.run(
+        [sys.executable, generateur, "--sortie", SORTIE_MODELE, "--backend", "sim",
+         "--collisions", "primitives", "--capteurs", "true",
+         "--controleurs", controleurs_yaml],
+        capture_output=True, text=True)
+    if generation.returncode != 0:
+        raise RuntimeError("génération de la description échouée :\n"
+                           + (generation.stdout or "") + (generation.stderr or ""))
+    description = _lire(os.path.join(SORTIE_MODELE, "modele.urdf"),
+                        os.path.join(SORTIE_MODELE, "modele.urdf"))
+    # Le bloc <ros2_control> est désormais dans le XACRO, conditionné par `backend:=sim` :
+    # plus d'injection de texte dans le lancement, donc plus de risque de divergence entre
+    # la description publiée et celle que le plugin lit.
+    description_publiee = description
 
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
@@ -204,7 +199,7 @@ def generate_launch_description() -> LaunchDescription:
             package="robot_state_publisher",
             executable="robot_state_publisher",
             output="screen",
-            parameters=[{"robot_description": ParameterValue(description_avec_bras,
+            parameters=[{"robot_description": ParameterValue(description_publiee,
                                                              value_type=str),
                          "use_sim_time": sim_time}],
         ),
@@ -318,12 +313,45 @@ def generate_launch_description() -> LaunchDescription:
         # pont publie /odom dans le vide (topic présent, zéro message).
         TimerAction(period=4.0, actions=[
             ExecuteProcess(
+                # Le modèle posé est le SDF *généré* depuis le XACRO commun, pas le modèle
+                # écrit à la main : c'est ce qui garantit que Gazebo simule le robot décrit
+                # par la même source que RViz.
                 cmd=["bash", os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
                                           "poser_robot.sh"), modeles,
-                     LaunchConfiguration("monde"), "clawbot"],
+                     LaunchConfiguration("monde"), "clawbot", modele_sdf],
                 output="screen",
             ),
         ]),
+
+        # Contrôleurs du bras et de la pince : chargés après la pose du modèle, sinon les
+        # `spawner` attendent indéfiniment un gestionnaire qui n'existe pas encore.
+        TimerAction(period=12.0, actions=[
+            Node(
+                package="controller_manager",
+                executable="spawner",
+                arguments=["bras_controller", "pince_controller", "doigts_controller",
+                           "--controller-manager", "/controller_manager",
+                           # Le gestionnaire vit dans le processus de Gazebo : en rendu
+                           # logiciel il lui faut plus de cinq secondes pour apparaître, et
+                           # le `spawner` abandonne alors en silence (contrôleurs chargés
+                           # mais inactifs, aucun mouvement du bras).
+                           "--controller-manager-timeout", "120"],
+                output="screen",
+                condition=IfCondition(backend_sim),
+            ),
+        ]),
+
+        # Pince articulée : SDFormat ne conserve pas <mimic>. Ce nœud recopie le doigt
+        # moteur sur les cinq doigts asservis, avec les multiplicateurs lus dans la
+        # description publiée. Sans lui, les mors ne se ferment pas.
+        Node(
+            package="clawbot_sim",
+            executable="mimic_pince",
+            name="mimic_pince",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time}],
+            condition=IfCondition(backend_sim),
+        ),
 
         TimerAction(period=4.0, actions=[
             Node(

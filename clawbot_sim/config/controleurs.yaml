@@ -4,6 +4,12 @@
 # Le gestionnaire de contrôleurs tourne dans le processus de Gazebo : ce fichier est lu par
 # le plugin, pas par un nœud séparé. Les contrôleurs, eux, doivent encore être chargés puis
 # activés (services `/controller_manager/*`) — le harnais le fait avec `spawner`.
+#
+# Cinq axes de bras et une pince articulée. La pince a un doigt moteur (`grip_joint`, en
+# rotation) et cinq doigts asservis (`rlink_joint2/3`, `llink_joint1/2/3`). SDFormat ne
+# conserve pas `<mimic>` à la conversion : les cinq doigts sont donc commandés par
+# `doigts_controller`, et le nœud `clawbot_sim.mimic_pince` recopie `grip_joint` avec les
+# multiplicateurs lus dans la description. Sans lui, la pince reste ouverte dans Gazebo.
 controller_manager:
   ros__parameters:
     update_rate: 100
@@ -13,10 +19,12 @@ controller_manager:
       type: joint_trajectory_controller/JointTrajectoryController
     pince_controller:
       type: joint_trajectory_controller/JointTrajectoryController
+    doigts_controller:
+      type: forward_command_controller/ForwardCommandController
 
 bras_controller:
   ros__parameters:
-    joints: [arm_joint1, arm_joint2, arm_joint3]
+    joints: [arm_joint1, arm_joint2, arm_joint3, arm_joint4, arm_joint5]
     command_interfaces: [position]
     state_interfaces: [position, velocity]
     allow_partial_joints_goal: false
@@ -31,6 +39,8 @@ bras_controller:
       arm_joint1: {trajectory: 0.9, goal: 0.05}
       arm_joint2: {trajectory: 0.9, goal: 0.05}
       arm_joint3: {trajectory: 0.9, goal: 0.05}
+      arm_joint4: {trajectory: 0.9, goal: 0.05}
+      arm_joint5: {trajectory: 0.9, goal: 0.05}
 
 pince_controller:
   ros__parameters:
@@ -42,3 +52,8 @@ pince_controller:
       stopped_velocity_tolerance: 0.005
       goal_time: 3.0
       grip_joint: {trajectory: 0.05, goal: 0.005}
+
+doigts_controller:
+  ros__parameters:
+    joints: [rlink_joint2, rlink_joint3, llink_joint1, llink_joint2, llink_joint3]
+    interface_name: position

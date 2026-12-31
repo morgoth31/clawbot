@@ -1,5 +1,31 @@
 # Journal
 
+## 2026-12-31 — lot 1 : une seule description, cinq axes et pince articulée
+
+Fait       : `urdf/clawbot.urdf.xacro` devient la source unique (châssis, quatre roues mecanum,
+             cinq axes de bras, pince articulée à six doigts, LiDAR, IMU, Astra et son repère
+             optique, caméra de pince, point de préhension, limites) ; `clawbot_sim/scripts/
+             generer_modele.py` produit l'URDF publié et le SDF de Gazebo par `ign sdf -p`, et
+             **refuse** la génération si un joint mobile, un type, un axe ou une limite a bougé.
+             `mimic_pince` recopie le doigt moteur sur les cinq doigts asservis (SDFormat ne
+             conserve pas `<mimic>`), `controleurs.yaml` passe à cinq axes + `doigts_controller`,
+             `sim.launch.py` génère et pose le modèle dérivé.
+Preuve     : `pytest clawbot_sim/test` = 59 réussis (dont 6 nouveaux : axes ramenés dans le
+             repère de base, point de préhension au milieu des mors, signes de recopie, capteurs
+             du SDF) ; `clawbot test` = **760 tests, 0 échec, 16 ignorés**. Sur la pile réelle :
+             `/joint_states` porte arm_joint1..5 + grip_joint + les cinq doigts ; consigne
+             [0,25 ; −0,60 ; 0,90 ; −0,50 ; 0,80], pince −1,1 → doigts à ±1,0995 (signes de
+             l'URDF) ; `verifier_pose_liens.py` : arm_link5, rlink3, llink3 **écart 0,00 mm**
+             entre Gazebo et TF ; captures `docs/captures/{gazebo,rviz}_bras_5axes.png`.
+Commit     : voir `main`.
+Reste      : le facteur temps réel tombe de 0,99 à **0,24** avec les maillages (rendu logiciel,
+             GPU à 4 %) — c'est le sujet du lot 2.4 ; `scenario_pince.py` et `approche.py`
+             décrivent encore l'ancienne pince prismatique et le bras à trois axes (lot 2.1) ;
+             MoveIt n'est pas encore branché sur la description commune.
+Ensuite    : lot 2.1 — ros2_control cinq axes et pince articulée déjà fait, reste MoveIt sur la
+             description commune et la suppression des dépendances à l'ancienne cinématique.
+
+
 ## 2026-12-30 — étape 0 : dégeler le dépôt
 
 Fait       : `main` repart de `89addf8` + L10/L19 (M1/M2 et L17 exclus) ; 62 branches du serveur et du

@@ -1,0 +1,683 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Description commune du Clawbot X3 Plus.
+
+  Source unique : ce fichier produit
+    - l'URDF publié sur /robot_description (RViz, MoveIt, robot_state_publisher) ;
+    - le SDF chargé par Gazebo, par conversion officielle `ign sdf -p` (sdformat_urdf).
+
+  Ce que la conversion conserve (vérifié, voir test_description_commune.py) :
+    liens, articulations, origines, axes, limites (position, effort, vitesse), inerties,
+    géométries visuelles et de collision, blocs <gazebo reference="lien"><sensor> et <plugin>.
+  Ce qu'elle perd : <mimic>. Les cinq doigts de la pince sont donc recopiés à l'exécution par
+  le nœud `clawbot_sim.mimic_pince` (qui lit les multiplicateurs dans /robot_description),
+  sinon la pince ne se ferme pas dans Gazebo.
+
+  Arguments :
+    backend     sim | robot   — sim ajoute le bloc <ros2_control> et les plugins Gazebo
+    collisions  maillages | primitives
+                              — `maillages` = fidélité maximale (robot, MoveIt) ;
+                                `primitives` = boîtes/cylindres mesurés sur les maillages
+                                de collision, pour ne pas imposer de décomposition convexe
+                                au moteur physique (Gazebo).
+    controleurs chemin du YAML de contrôleurs (plugin gz_ros2_control, mode sim seulement)
+    capteurs    true | false  — capteurs Gazebo (LiDAR, IMU, Astra, caméra de pince)
+
+  Provenance des valeurs : toutes les masses, inerties, origines et limites sont reprises à
+  l'identique de `urdf/clawbot_x3plus.urdf`. Les dimensions des primitives de collision sont
+  mesurées sur les maillages `yahboomcar_description/meshes/X3plus/collision/*.STL`
+  (boîte englobante des sommets, script de mesure cité dans JOURNAL.md). Aucune valeur
+  mécanique n'a été inventée.
+-->
+<robot name="clawbot_x3plus" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="backend" default="sim"/>
+  <xacro:arg name="collisions" default="primitives"/>
+  <xacro:arg name="capteurs" default="true"/>
+  <xacro:arg name="controleurs" default="/ws/clawbot_sim/config/controleurs.yaml"/>
+
+  <xacro:property name="backend" value="$(arg backend)"/>
+  <xacro:property name="collisions" value="$(arg collisions)"/>
+  <xacro:property name="capteurs" value="$(arg capteurs)"/>
+  <xacro:arg name="maillages" default="package://yahboomcar_description/meshes"/>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Macros
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <!-- Un lien : maillage pour le visuel (comme le robot), et soit le maillage de collision
+       (mode `maillages`), soit la ou les primitives fournies (mode `primitives`). -->
+  <xacro:macro name="lien"
+               params="nom masse com:='0 0 0' ixx ixy:=0 ixz:=0 iyy iyz:=0 izz
+                       visuel collision:='' prim:='aucun' taille:='0 0 0' centre:='0 0 0'">
+    <link name="${nom}">
+      <inertial>
+        <origin xyz="${com}" rpy="0 0 0"/>
+        <mass value="${masse}"/>
+        <inertia ixx="${ixx}" ixy="${ixy}" ixz="${ixz}" iyy="${iyy}" iyz="${iyz}" izz="${izz}"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://yahboomcar_description/meshes/${visuel}"/>
+        </geometry>
+        <material name=""><color rgba="0.7 0.7 0.7 1"/></material>
+      </visual>
+      <xacro:if value="${collisions == 'maillages'}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <mesh filename="package://yahboomcar_description/meshes/${collision}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <xacro:if value="${collisions == 'primitives' and prim == 'boite'}">
+        <collision>
+          <origin xyz="${centre}" rpy="0 0 0"/>
+          <geometry><box size="${taille}"/></geometry>
+        </collision>
+      </xacro:if>
+      <xacro:if value="${collisions == 'primitives' and prim == 'cylindre'}">
+        <collision>
+          <origin xyz="${centre}" rpy="0 0 0"/>
+          <geometry><cylinder radius="${taille.split(' ')[0]}" length="${taille.split(' ')[1]}"/></geometry>
+        </collision>
+      </xacro:if>
+    </link>
+  </xacro:macro>
+
+  <!-- Une boîte de collision, positionnée dans le repère du lien. -->
+  <xacro:macro name="boite" params="taille centre">
+    <collision>
+      <origin xyz="${centre}" rpy="0 0 0"/>
+      <geometry><box size="${taille}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="cylindre" params="rayon longueur centre">
+    <collision>
+      <origin xyz="${centre}" rpy="0 0 0"/>
+      <geometry><cylinder radius="${rayon}" length="${longueur}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- Une articulation commandée en position par ros2_control. -->
+  <xacro:macro name="joint_controle" params="nom">
+    <joint name="${nom}">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- Roue mecanum : maillage mis à l'échelle comme dans le robot (1.230769). -->
+  <xacro:macro name="roue" params="nom maillage masse ixx iyy izz org rpy">
+    <link name="${nom}">
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="${masse}"/>
+        <inertia ixx="${ixx}" ixy="0" ixz="0" iyy="${iyy}" iyz="0" izz="${izz}"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://yahboomcar_description/meshes/mecanum/${maillage}"
+                scale="1.230769 1.230769 1.230769"/>
+        </geometry>
+        <material name=""><color rgba="0.7 0.7 0.7 1"/></material>
+      </visual>
+      <xacro:if value="${collisions == 'maillages'}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <mesh filename="package://yahboomcar_description/meshes/mecanum/${maillage}"
+                  scale="1.230769 1.230769 1.230769"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <xacro:if value="${collisions == 'primitives'}">
+        <!-- r = 0,0646/2 x 1,230769 = 0,03974 m ; largeur 0,0352 x 1,230769 = 0,04332 m
+             (boîte englobante du maillage, axe de la roue confondu avec z du lien). -->
+        <xacro:cylindre rayon="0.03974" longueur="0.04332" centre="0 0 0"/>
+      </xacro:if>
+    </link>
+    <joint name="${nom}_joint" type="continuous">
+      <origin xyz="${org}" rpy="${rpy}"/>
+      <parent link="base_link"/>
+      <child link="${nom}"/>
+      <axis xyz="0 0 1"/>
+      <limit effort="100" velocity="1"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Châssis
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <link name="base_footprint"/>
+  <link name="imu_link"/>
+
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-0.0304416859098744 4.23384368655101E-05 0.0448234503408059" rpy="0 0 0"/>
+      <mass value="1.0754239466482"/>
+      <inertia ixx="0.0208831789264125" ixy="2.4618093127858E-06" ixz="0.00616019290028669"
+               iyy="0.0265621377486244" iyz="-1.10079499865282E-06" izz="0.0129535610833954"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://yahboomcar_description/meshes/X3plus/visual/base_link.STL"/>
+      </geometry>
+      <material name=""><color rgba="0 0.7 0 1"/></material>
+    </visual>
+    <xacro:if value="${collisions == 'maillages'}">
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://yahboomcar_description/meshes/X3plus/collision/base_link.STL"/>
+        </geometry>
+      </collision>
+    </xacro:if>
+    <xacro:if value="${collisions == 'primitives'}">
+      <!-- Corps : 0,2999 x 0,2406 x 0,1898, centre (-0,0047 ; 0 ; 0,0161) — boîte englobante
+           des sommets du maillage de collision sous z = 0,25 (3 840 sommets sur 3 858).
+           Une seule boîte de la hauteur totale (0,46 m) engloberait le mât et interdirait
+           tout mouvement du bras : c'est pourquoi le corps et le support de caméra sont
+           deux primitives distinctes. -->
+      <xacro:boite taille="0.2999 0.2406 0.1898" centre="-0.0047 0 0.0161"/>
+      <!-- Support de la caméra Astra : plaque de 0,02 x 0,165 à z = 0,382 (18 sommets). -->
+      <xacro:boite taille="0.0200 0.1650 0.0080" centre="-0.0467 0 0.3820"/>
+    </xacro:if>
+  </link>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0.0 0.0 0.076" rpy="0 0 0"/>
+  </joint>
+  <joint name="base_imu" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0.001 0.017 0.0322" rpy="0 3.1415 1.5707"/>
+  </joint>
+  <!-- imu_link ne porte ni géométrie ni inertie : la conversion le fusionne dans base_link,
+       qui est elle-même fusionnée dans base_footprint. La pose du capteur IMU est recalculée
+       par le convertisseur (vérifié à chaque génération : `poses capteurs : conformes`). -->
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Capteurs
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <link name="laser_link">
+    <!-- YDLIDAR TG30 : Ø 75,8 mm hors tout, hauteur 34,7 mm, plan de scan à 27,9 mm au-dessus
+         de la face d'appui, 214 g (datasheet DOC# 01.13.000007). laser_link est posé SUR le
+         plan de scan, donc le corps s'étend de -27,9 mm à +6,8 mm. -->
+    <inertial>
+      <origin xyz="0 0 -0.01055" rpy="0 0 0"/>
+      <mass value="0.214"/>
+      <inertia ixx="9.832087e-05" ixy="0" ixz="0" iyy="9.832087e-05" iyz="0" izz="1.536959e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.01055" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0379" length="0.0347"/></geometry>
+      <material name=""><color rgba="0.2 0.2 0.2 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.01055" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0379" length="0.0347"/></geometry>
+    </collision>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <origin xyz="0.10478 0 0.03190" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+  </joint>
+
+  <link name="camera_link">
+    <inertial>
+      <origin xyz="-0.00227617338844674 -6.0192031420306E-06 -0.00616567843043764" rpy="0 0 0"/>
+      <mass value="0.224346273348015"/>
+      <inertia ixx="0.000420259753235012" ixy="2.65423313072081E-08" ixz="-9.20335513714662E-06"
+               iyy="7.89049803518943E-05" iyz="6.08195761013683E-09" izz="0.000414416844201259"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://yahboomcar_description/meshes/sensor/camera_link.STL"/>
+      </geometry>
+      <material name=""><color rgba="0.7 0.7 0.7 1"/></material>
+    </visual>
+    <xacro:if value="${collisions == 'maillages'}">
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://yahboomcar_description/meshes/sensor/camera_link.STL"/>
+        </geometry>
+      </collision>
+    </xacro:if>
+    <xacro:if value="${collisions == 'primitives'}">
+      <!-- 0,0602 x 0,1642 x 0,0527, centre (-0,0100 ; 0 ; -0,0112) : boîte englobante du
+           maillage de la caméra. -->
+      <xacro:boite taille="0.0602 0.1642 0.0527" centre="-0.0100 0 -0.0112"/>
+    </xacro:if>
+  </link>
+  <joint name="astra_joint" type="fixed">
+    <origin xyz="-0.043645 0 0.41955" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+  </joint>
+
+  <!-- Repère optique de l'Astra (convention REP-103 renversée : z vers l'avant de l'objectif,
+       x à droite, y vers le bas). Il manquait : `perception_balle` devait convertir à la main.
+       La rotation est celle d'un repère corps (x avant, y gauche, z haut) vers l'optique. -->
+  <link name="astra_optical_frame"/>
+  <joint name="astra_optical_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <parent link="camera_link"/>
+    <child link="astra_optical_frame"/>
+  </joint>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Bras : cinq articulations
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <xacro:lien nom="arm_link1" masse="0.0279545499871709"
+              com="1.99179507982521E-05 -5.98354652829568E-05 0.0114289358828097"
+              ixx="1.19144359314975E-05" ixy="-9.26068510046816E-09" ixz="3.16060516198683E-09"
+              iyy="1.05642517915377E-05" iyz="2.69674403668579E-08" izz="1.49639510661413E-05"
+              visuel="X3plus/visual/arm_link1.STL"
+              collision="X3plus/collision/arm_link1.STL"
+              prim="cylindre" taille="0.02745 0.0509" centre="0 0.00005 0.02545"/>
+  <joint name="arm_joint1" type="revolute">
+    <origin xyz="0.09825 0 0.102" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="arm_link1"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1"/>
+  </joint>
+
+  <xacro:lien nom="arm_link2" masse="0.031605"
+              com="0.024903 -0.0022632 -0.00066663"
+              ixx="5.8495E-06" ixy="-8.8092E-07" ixz="1.5336E-07"
+              iyy="2.667E-05" iyz="7.1365E-09" izz="2.4695E-05"
+              visuel="X3plus/visual/arm_link2.STL"
+              collision="X3plus/collision/arm_link2.STL"
+              prim="boite" taille="0.0291 0.1070 0.0430" centre="-0.0031 -0.0399 0"/>
+  <joint name="arm_joint2" type="revolute">
+    <origin xyz="0 0 0.0405" rpy="-1.5708 0 0"/>
+    <parent link="arm_link1"/>
+    <child link="arm_link2"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1"/>
+  </joint>
+
+  <xacro:lien nom="arm_link3" masse="0.031605"
+              com="0.024903 -0.0022634 -0.0013962"
+              ixx="5.8492E-06" ixy="-8.8063E-07" ixz="1.4331E-07"
+              iyy="2.667E-05" iyz="8.9675E-09" izz="2.4695E-05"
+              visuel="X3plus/visual/arm_link3.STL"
+              collision="X3plus/collision/arm_link3.STL"
+              prim="boite" taille="0.0291 0.1070 0.0430" centre="-0.0031 -0.0399 0"/>
+  <joint name="arm_joint3" type="revolute">
+    <origin xyz="0 -0.0829 0" rpy="0 0 0"/>
+    <parent link="arm_link2"/>
+    <child link="arm_link3"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1"/>
+  </joint>
+
+  <xacro:lien nom="arm_link4" masse="0.049766"
+              com="0.036246 0.0023413 -0.0019655"
+              ixx="1.1857E-05" ixy="-6.5371E-06" ixz="-4.1044E-08"
+              iyy="3.6323E-05" iyz="-1.2132E-07" izz="4.1769E-05"
+              visuel="X3plus/visual/arm_link4.STL"
+              collision="X3plus/collision/arm_link4.STL"
+              prim="boite" taille="0.0500 0.0880 0.0390" centre="0.0075 -0.0304 0"/>
+  <joint name="arm_joint4" type="revolute">
+    <origin xyz="0 -0.0829 0" rpy="0 0 0"/>
+    <parent link="arm_link3"/>
+    <child link="arm_link4"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="-1.5708" upper="1.5708" effort="100" velocity="1"/>
+  </joint>
+
+  <xacro:lien nom="arm_link5" masse="0.04069"
+              com="0.0023228 0.018169 0.028684"
+              ixx="1.0627E-05" ixy="-3.0402E-07" ixz="-1.9524E-07"
+              iyy="9.6306E-06" iyz="-1.3265E-06" izz="1.3298E-05"
+              visuel="X3plus/visual/arm_link5.STL"
+              collision="X3plus/collision/arm_link5.STL"
+              prim="boite" taille="0.0553 0.0547 0.0544" centre="0.0147 -0.0028 -0.0747"/>
+  <joint name="arm_joint5" type="revolute">
+    <origin xyz="-0.00215 -0.17455 0" rpy="1.5708 0 0"/>
+    <parent link="arm_link4"/>
+    <child link="arm_link5"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.5708" upper="3.14159" effort="100" velocity="1"/>
+  </joint>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Pince articulée : un doigt moteur (grip_joint) et cinq doigts asservis
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <xacro:lien nom="rlink1" masse="0.00117883201961805"
+              com="0.00653227489887718 0.000416767821288678 0.000980984132845697"
+              ixx="3.30415008842026E-08" ixy="8.05114594599862E-09" ixz="-1.46441757999184E-10"
+              iyy="1.67254031134004E-07" iyz="-9.31932225400159E-12" izz="1.99277285249309E-07"
+              visuel="X3plus/visual/rlink1.STL"
+              collision="X3plus/visual/rlink1.STL"
+              prim="boite" taille="0.0476 0.0246 0.0047" centre="0.0101 0.0014 0.0004"/>
+  <joint name="grip_joint" type="revolute">
+    <origin xyz="-0.0035 -0.012625 -0.0685" rpy="0 -1.5708 0"/>
+    <parent link="arm_link5"/>
+    <child link="rlink1"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.54" upper="0" effort="100" velocity="1"/>
+  </joint>
+
+  <xacro:lien nom="rlink2" masse="0.0024469"
+              com="0.021158 0.0063295 -0.0030251"
+              ixx="5.188E-08" ixy="-1.2303E-07" ixz="-1.2978E-09"
+              iyy="6.3204E-07" iyz="-3.8824E-10" izz="6.6364E-07"
+              visuel="X3plus/visual/rlink2.STL"
+              collision="X3plus/visual/rlink2.STL"
+              prim="boite" taille="0.0545 0.0172 0.0140" centre="0.0233 0.0046 -0.0030"/>
+  <joint name="rlink_joint2" type="continuous">
+    <origin xyz="0.03 -0.00075429 0" rpy="0 0 0"/>
+    <parent link="rlink1"/>
+    <child link="rlink2"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="grip_joint" multiplier="-1"/>
+  </joint>
+
+  <xacro:lien nom="rlink3" masse="0.00087627"
+              com="0.014355 1.1499E-05 -0.0033992"
+              ixx="2.0534E-08" ixy="-1.0235E-10" ixz="1.074E-09"
+              iyy="1.4825E-07" iyz="8.7073E-13" izz="1.3089E-07"
+              visuel="X3plus/visual/rlink3.STL"
+              collision="X3plus/visual/rlink3.STL"
+              prim="boite" taille="0.0361 0.0061 0.0160" centre="0.0150 0 -0.0040"/>
+  <joint name="rlink_joint3" type="continuous">
+    <origin xyz="-0.0035 -0.0045 -0.0505" rpy="0 -1.5708 0"/>
+    <parent link="arm_link5"/>
+    <child link="rlink3"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="grip_joint" multiplier="1"/>
+  </joint>
+
+  <xacro:lien nom="llink1" masse="0.00121010771282268"
+              com="0.00628617364795481 -0.000318530407893543 0.00100000338924466"
+              ixx="3.18226609060835E-08" ixy="-8.06236004452728E-09" ixz="3.99064856025629E-14"
+              iyy="1.69267681405915E-07" iyz="1.87039773440675E-14" izz="2.00283878176223E-07"
+              visuel="X3plus/visual/llink1.STL"
+              collision="X3plus/visual/llink1.STL"
+              prim="boite" taille="0.0477 0.0247 0.0020" centre="0.0101 -0.0014 0.0010"/>
+  <joint name="llink_joint1" type="continuous">
+    <origin xyz="-0.0035 0.012375 -0.0685" rpy="0 -1.5708 0"/>
+    <parent link="arm_link5"/>
+    <child link="llink1"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="grip_joint" multiplier="-1"/>
+  </joint>
+
+  <xacro:lien nom="llink2" masse="0.0024469"
+              com="0.021159 -0.0063248 -0.0030251"
+              ixx="5.1826E-08" ixy="1.229E-07" ixz="-1.2979E-09"
+              iyy="6.321E-07" iyz="3.8796E-10" izz="6.6364E-07"
+              visuel="X3plus/visual/llink2.STL"
+              collision="X3plus/visual/llink2.STL"
+              prim="boite" taille="0.0545 0.0172 0.0160" centre="0.0233 -0.0046 -0.0040"/>
+  <joint name="llink_joint2" type="continuous">
+    <origin xyz="0.03 0.00065104 0" rpy="0 0 0"/>
+    <parent link="llink1"/>
+    <child link="llink2"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="grip_joint" multiplier="1"/>
+  </joint>
+
+  <xacro:lien nom="llink3" masse="0.00087627"
+              com="0.014354 -7.4795E-05 -0.0033992"
+              ixx="2.0537E-08" ixy="6.6549E-10" ixz="1.074E-09"
+              iyy="1.4825E-07" iyz="-5.5867E-12" izz="1.3089E-07"
+              visuel="X3plus/visual/llink3.STL"
+              collision="X3plus/visual/llink3.STL"
+              prim="boite" taille="0.0360 0.0061 0.0160" centre="0.0150 0 -0.0040"/>
+  <joint name="llink_joint3" type="continuous">
+    <origin xyz="-0.0035 0.0045 -0.0505" rpy="0 -1.5708 0"/>
+    <parent link="arm_link5"/>
+    <child link="llink3"/>
+    <axis xyz="0 0 1"/>
+    <mimic joint="grip_joint" multiplier="-1"/>
+  </joint>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Caméra de pince et point de préhension
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <link name="mono_link">
+    <inertial>
+      <origin xyz="5.8458E-05 0.0095015 -0.0014824" rpy="0 0 0"/>
+      <mass value="0.0097589"/>
+      <inertia ixx="3.3488E-06" ixy="1.3667E-08" ixz="6.4235E-09"
+               iyy="1.8662E-06" iyz="-1.0265E-07" izz="2.5696E-06"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.030 0.030 0.030"/></geometry>
+      <material name=""><color rgba="0.7 0.7 0.7 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.030 0.030 0.030"/></geometry>
+    </collision>
+  </link>
+  <joint name="mono_joint" type="fixed">
+    <origin xyz="-0.0481 -0.05145 -0.0022" rpy="1.5708 0 0"/>
+    <parent link="arm_link4"/>
+    <child link="mono_link"/>
+  </joint>
+
+  <link name="wrist_camera_optical_frame"/>
+  <joint name="wrist_camera_optical_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 -1.5708"/>
+    <parent link="mono_link"/>
+    <child link="wrist_camera_optical_frame"/>
+  </joint>
+
+  <!-- Point de préhension : milieu du segment entre les deux extrémités de mors, pince
+       fermée (grip_joint = 0). Calculé, pas choisi : extrémité de rlink3 et de llink3
+       (x = 0,0361 dans leur repère, soit l'extrémité du maillage) ramenée dans arm_link5
+       par leur origine et leur rotation (0, -1,5708, 0), puis barycentre.
+       rlink3 -> (0,0005 ; -0,0045 ; -0,0144) ; llink3 -> (0,0005 ; +0,0045 ; -0,0144). -->
+  <link name="point_prehension"/>
+  <joint name="point_prehension_joint" type="fixed">
+    <origin xyz="0.0005 0 -0.0144" rpy="0 0 0"/>
+    <parent link="arm_link5"/>
+    <child link="point_prehension"/>
+  </joint>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Roues mecanum (positions et axes identiques au robot)
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <xacro:roue nom="front_left_wheel" maillage="front_left_wheel_X3.STL" masse="0.051543"
+              ixx="1.4597E-05" iyy="1.4598E-05" izz="2.4267E-05"
+              org="0.11250 0.10500 -0.03600" rpy="1.5703 0 0"/>
+  <xacro:roue nom="front_right_wheel" maillage="front_right_wheel_X3.STL" masse="0.051532"
+              ixx="1.4595E-05" iyy="1.4594E-05" izz="2.4264E-05"
+              org="0.11250 -0.10500 -0.03600" rpy="-1.5703 0 3.14159"/>
+  <xacro:roue nom="back_left_wheel" maillage="back_left_wheel_X3.STL" masse="0.0515309299357028"
+              ixx="1.45942986129926E-05" iyy="1.45948727598913E-05" izz="2.4263683888153E-05"
+              org="-0.11250 0.10500 -0.03600" rpy="1.5703 0 0"/>
+  <xacro:roue nom="back_right_wheel" maillage="back_right_wheel_X3.STL" masse="0.051540174053366"
+              ixx="1.45974152250002E-05" iyy="1.4596501955693E-05" izz="2.42663091380451E-05"
+              org="-0.11250 -0.10500 -0.03600" rpy="-1.57 0 3.14159"/>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Extension Gazebo : capteurs
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <!-- `capteurs` est un argument booléen : xacro convertit « true »/« false » en booléen,
+       donc on le teste directement (le comparer à la chaîne 'true' est toujours faux). -->
+  <xacro:if value="${backend == 'sim' and capteurs}">
+    <gazebo reference="laser_link">
+      <sensor name="lidar" type="gpu_lidar">
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <update_rate>10</update_rate>
+        <topic>lidar</topic>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159</min_angle>
+              <max_angle>3.14159</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.05</min>
+            <max>8.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </gazebo>
+
+    <gazebo reference="imu_link">
+      <sensor name="imu" type="imu">
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <topic>imu</topic>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+
+    <gazebo reference="camera_link">
+      <sensor name="astra_rgb" type="camera">
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <update_rate>30</update_rate>
+        <topic>astra_rgb</topic>
+        <camera>
+          <horizontal_fov>1.047</horizontal_fov>
+          <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>8.0</far></clip>
+        </camera>
+      </sensor>
+      <sensor name="astra" type="depth_camera">
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <update_rate>30</update_rate>
+        <topic>astra</topic>
+        <camera>
+          <horizontal_fov>1.047</horizontal_fov>
+          <image><width>640</width><height>480</height><format>R_FLOAT32</format></image>
+          <clip><near>0.1</near><far>8.0</far></clip>
+        </camera>
+      </sensor>
+    </gazebo>
+
+    <!-- Caméra de pince. Champ, cadence et résolution NON mesurés : la caméra réelle
+         (USB 0c45:6340) tourne en 640x480 chez le pilote Jetson, et l'angle n'a jamais été
+         calibré (voir config/wrist_camera_info.yaml). 1,047 rad est la valeur de l'Astra,
+         reprise par défaut tant que la calibration n'est pas faite. -->
+    <gazebo reference="mono_link">
+      <sensor name="wrist_camera" type="camera">
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <update_rate>30</update_rate>
+        <topic>wrist_camera</topic>
+        <camera>
+          <horizontal_fov>1.047</horizontal_fov>
+          <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>3.0</far></clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:if>
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       Extension Gazebo : système et plugins
+       ══════════════════════════════════════════════════════════════════════════ -->
+
+  <xacro:if value="${backend == 'sim'}">
+    <!-- Interface ros2_control : onze articulations commandées en position. Le plugin lit ce
+         bloc dans la description publiée par robot_state_publisher. -->
+    <ros2_control name="clawbot_sim" type="system">
+      <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+      <xacro:joint_controle nom="arm_joint1"/>
+      <xacro:joint_controle nom="arm_joint2"/>
+      <xacro:joint_controle nom="arm_joint3"/>
+      <xacro:joint_controle nom="arm_joint4"/>
+      <xacro:joint_controle nom="arm_joint5"/>
+      <xacro:joint_controle nom="grip_joint"/>
+      <xacro:joint_controle nom="rlink_joint2"/>
+      <xacro:joint_controle nom="rlink_joint3"/>
+      <xacro:joint_controle nom="llink_joint1"/>
+      <xacro:joint_controle nom="llink_joint2"/>
+      <xacro:joint_controle nom="llink_joint3"/>
+    </ros2_control>
+
+    <gazebo>
+      <plugin filename="gz_ros2_control-system"
+              name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg controleurs)</parameters>
+      </plugin>
+
+      <!-- Backend cinématique : la consigne de vitesse est imposée au corps. Conservé tel
+           quel — c'est lui qui fait fonctionner les quatre modes de déplacement malgré des
+           roues cylindriques sans galets. MecanumDrive reste décrit, commenté, pour le jour
+           où la géométrie des roues le permettra.
+
+           Le lien visé est `base_footprint` et non `base_link` : la conversion URDF -> SDF
+           réduit les joints fixes et fusionne base_link dans base_footprint. Viser un lien
+           absent ne produit aucune erreur — le plugin n'agit simplement sur rien, et la base
+           ne bouge plus. -->
+      <plugin filename="ignition-gazebo-velocity-control-system"
+              name="ignition::gazebo::systems::VelocityControl">
+        <link_name>base_footprint</link_name>
+        <initial_linear>0 0 0</initial_linear>
+        <initial_angular>0 0 0</initial_angular>
+      </plugin>
+
+      <plugin filename="ignition-gazebo-odometry-publisher-system"
+              name="ignition::gazebo::systems::OdometryPublisher">
+        <odom_publish_frequency>20</odom_publish_frequency>
+        <odom_topic>odom</odom_topic>
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>base_footprint</robot_base_frame>
+        <dimensions>3</dimensions>
+      </plugin>
+
+      <plugin filename="ignition-gazebo-pose-publisher-system"
+              name="ignition::gazebo::systems::PosePublisher">
+        <publish_link_pose>true</publish_link_pose>
+        <publish_visual_pose>false</publish_visual_pose>
+        <publish_nested_model_pose>false</publish_nested_model_pose>
+        <use_pose_vector_msg>true</use_pose_vector_msg>
+        <static_publisher>true</static_publisher>
+        <static_update_frequency>1</static_update_frequency>
+        <update_frequency>20</update_frequency>
+      </plugin>
+
+      <plugin filename="ignition-gazebo-joint-state-publisher-system"
+              name="ignition::gazebo::systems::JointStatePublisher">
+        <topic>joint_states</topic>
+        <update_rate>20</update_rate>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+
+</robot>

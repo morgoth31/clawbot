@@ -15,7 +15,9 @@ MONDE=${2:-vide.sdf}
 MONDE=$(basename "$MONDE")
 MONDE=${MONDE%.sdf}
 NOM=${3:-clawbot}
-FICHIER="$MODELES/$NOM/model.sdf"
+# Quatrième argument : le fichier SDF à poser. Par défaut, l'ancien modèle écrit à la main.
+# Le lancement passe désormais le SDF *généré* depuis le XACRO commun.
+FICHIER=${4:-"$MODELES/$NOM/model.sdf"}
 
 for essai in 1 2 3 4 5 6 7 8 9 10; do
     if ign model --list 2>/dev/null | grep -q -- "$NOM"; then

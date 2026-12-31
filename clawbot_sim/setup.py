@@ -24,5 +24,6 @@ setup(
         "tf_odom = clawbot_sim.tf_odom:main",
         "scan_cadre = clawbot_sim.scan_cadre:main",
         "perception_balle = clawbot_sim.perception_balle:main",
+        "mimic_pince = clawbot_sim.mimic_pince:main",
     ]},
 )
