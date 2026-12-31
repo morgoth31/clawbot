@@ -35,8 +35,8 @@ def description():
     return racine
 
 
-def params(racine):
-    return parametres_reflexe(ET.tostring(racine, encoding='unicode'))
+def params(racine, rayons_reels=None):
+    return parametres_reflexe(ET.tostring(racine, encoding='unicode'), rayons_reels)
 
 
 def test_roues_et_deport():
@@ -68,3 +68,73 @@ def test_lidar_sans_resolution_refuse():
     r.find('.//horizontal').clear()
     with pytest.raises(ValueError):
         params(r)
+
+
+def test_rayons_pris_sur_le_capteur_quand_la_description_n_en_porte_pas():
+    # Sur le robot, la description ne contient pas de bloc Gazebo : le nombre de rayons est
+    # une propriete du capteur en service, pas du modele.
+    r = description()
+    for gz in r.findall('gazebo'):
+        r.remove(gz)
+    assert params(r, rayons_reels=720)['scan_min_rayons'] == 720
+
+
+def test_sans_rayons_ni_description_le_reflexe_refuse_de_demarrer():
+    r = description()
+    for gz in r.findall('gazebo'):
+        r.remove(gz)
+    with pytest.raises(ValueError):
+        params(r)
+    with pytest.raises(ValueError):
+        params(r, rayons_reels=0)
+
+
+def _stl_binaire(chemin, sommets):
+    import struct
+    with open(chemin, "wb") as f:
+        f.write(b"binary".ljust(80, b"\0"))
+        f.write(struct.pack("<I", len(sommets) // 3))
+        for i in range(0, len(sommets), 3):
+            f.write(struct.pack("<fff", 0.0, 0.0, 0.0))
+            for s in sommets[i:i + 3]:
+                f.write(struct.pack("<fff", *s))
+            f.write(struct.pack("<H", 0))
+    return str(chemin)
+
+
+def test_maillage_refuse_sans_resolveur():
+    r = description()
+    g = r.find("link[@name='base_link']//geometry")
+    g.remove(g[0])
+    ET.SubElement(g, 'mesh', filename='package://pkg/base.STL')
+    with pytest.raises(ValueError):
+        params(r, rayons_reels=360)
+
+
+def test_boite_englobante_du_maillage_remplace_la_boite_declaree(tmp_path):
+    # Maillage volontairement plus large que la roue (0,40 m en y contre 0,254 m) : si le
+    # maillage n'etait pas lu, le gabarit resterait a 0,127 m et le test echouerait.
+    stl = _stl_binaire(tmp_path / "base.STL", [
+        (-.05, -.20, -.04), (.05, -.20, -.04), (.05, .20, -.04),
+        (-.05, -.20, .04), (.05, .20, .04), (-.05, .20, .04)])
+    r = description()
+    g = r.find("link[@name='base_link']//geometry")
+    g.remove(g[0])
+    ET.SubElement(g, 'mesh', filename='package://pkg/base.STL')
+    p = parametres_reflexe(ET.tostring(r, encoding='unicode'), 360,
+                           resoudre_paquet=lambda _: stl)
+    assert p['gabarit_ymax_m'] == pytest.approx(.20, abs=1e-6)
+    assert p['gabarit_ymin_m'] == pytest.approx(-.20, abs=1e-6)
+    # x reste borne par les roues (0,1125 + 0,04), pas par le maillage reduit a 0,05.
+    assert p['gabarit_xmax_m'] == pytest.approx(.1525, abs=1e-6)
+
+
+def test_maillage_ascii_lu_comme_un_binaire(tmp_path):
+    chemin = tmp_path / "ascii.STL"
+    chemin.write_text("solid s\nfacet normal 0 0 0\nouter loop\n"
+                      "vertex -0.03 0 0\nvertex 0.03 0 0\nvertex 0 0.25 0\n"
+                      "endloop\nendfacet\nendsolid s\n")
+    from clawbot_sim.geometrie_base import _bornes_stl
+    mn, mx = _bornes_stl(str(chemin))
+    assert mn == pytest.approx((-0.03, 0.0, 0.0), abs=1e-6)
+    assert mx == pytest.approx((0.03, 0.25, 0.0), abs=1e-6)

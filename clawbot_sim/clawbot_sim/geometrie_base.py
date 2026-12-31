@@ -40,7 +40,64 @@ def _composer(a, b):
     return t, r
 
 
-def parametres_reflexe(description):
+def _bornes_stl(chemin):
+    """Boîte englobante d'un maillage STL, binaire ou ASCII.
+
+    Les deux formats se distinguent par la taille : un STL binaire fait exactement
+    84 + 50 * n octets. On ne devine pas d'après le mot « solid », que certains outils
+    écrivent aussi en tête d'un fichier binaire.
+    """
+    with open(chemin, "rb") as f:
+        donnees = f.read()
+    sommets = []
+    if len(donnees) >= 84:
+        import struct
+        n = struct.unpack_from("<I", donnees, 80)[0]
+        if len(donnees) == 84 + 50 * n:
+            for i in range(n):
+                base = 84 + i * 50 + 12
+                for j in range(3):
+                    sommets.append(struct.unpack_from("<fff", donnees, base + j * 12))
+    if not sommets:
+        for ligne in donnees.decode("ascii", errors="ignore").splitlines():
+            morceaux = ligne.split()
+            if len(morceaux) == 4 and morceaux[0] == "vertex":
+                sommets.append(tuple(float(x) for x in morceaux[1:]))
+    if not sommets:
+        raise ValueError(f"maillage illisible: {chemin}")
+    return (tuple(min(s[i] for s in sommets) for i in range(3)),
+            tuple(max(s[i] for s in sommets) for i in range(3)))
+
+
+def _bornes_mesh(forme, t, r, resoudre_paquet):
+    """Boîte englobante d'un maillage, transformée dans le repère du lien."""
+    if resoudre_paquet is None:
+        raise ValueError("maillage sans résolveur de paquet: "
+                         f"{forme.get('filename')}")
+    chemin = resoudre_paquet(forme.get("filename", ""))
+    mn, mx = _bornes_stl(chemin)
+    echelle = _vecteur(forme.get("scale", "1 1 1"))
+    coins = [(echelle[0] * x, echelle[1] * y, echelle[2] * z)
+             for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
+    points = [tuple(t[i] + sum(r[i][k] * c[k] for k in range(3)) for i in range(3))
+              for c in coins]
+    return ([min(p[i] for p in points) for i in range(3)],
+            [max(p[i] for p in points) for i in range(3)])
+
+
+def parametres_reflexe(description, rayons_reels=None, resoudre_paquet=None):
+    """Paramètres du réflexe dérivés de la description.
+
+    Sur le simulateur, le nombre de rayons vient du bloc `<gazebo><sensor>` de la
+    description. Sur le robot, la description n'en porte pas : le nombre de rayons est
+    alors une propriété du capteur en service, et doit être fourni par `rayons_reels`
+    (compté sur `/scan`). Sans l'un ni l'autre, on refuse plutôt que d'inventer.
+
+    Les collisions en maillage : sur le robot, la description X3plus ne décrit la base et les
+    roues que par des maillages. On ne les approxime pas à l'œil : `resoudre_paquet` (une
+    fonction `package://pkg/chemin -> chemin`) permet de lire le maillage et d'en prendre la
+    boîte englobante. Sans résolveur, un maillage reste refusé.
+    """
     racine = ET.fromstring(description)
     liens = {l.get("name"): l for l in racine.findall("link")}
     joints = racine.findall("joint")
@@ -89,6 +146,10 @@ def parametres_reflexe(description):
                     raise ValueError("roue non coaxiale")
                 demi = [rayon*math.hypot(r[i][0], r[i][1])+longueur/2*abs(r[i][2])
                         for i in (0, 1)]
+            elif forme.tag == "mesh":
+                boite = _bornes_mesh(forme, t, r, resoudre_paquet)
+                bornes.append((boite[0][0], boite[1][0], boite[0][1], boite[1][1]))
+                continue
             else:
                 raise ValueError(f"collision non prise en charge: {nom}/{forme.tag}")
             bornes.append((t[0]-demi[0], t[0]+demi[0], t[1]-demi[1], t[1]+demi[1]))
@@ -100,10 +161,14 @@ def parametres_reflexe(description):
     # Le nombre de rayons vient du capteur déclaré, pas d'un seuil codé en dur.
     scans = [s for gz in racine.findall("gazebo") if gz.get("reference") == "laser_link"
              for s in gz.findall("sensor") if s.get("type") in ("gpu_lidar", "gpu_ray", "ray", "lidar")]
-    if len(scans) != 1:
+    if len(scans) > 1:
         raise ValueError("capteur LiDAR unique attendu")
-    samples = scans[0].find(".//horizontal/samples")
-    if samples is None or int(samples.text) < 2:
+    samples = scans[0].find(".//horizontal/samples") if len(scans) == 1 else None
+    if samples is not None and int(samples.text) >= 2:
+        rayons = int(samples.text)
+    elif rayons_reels is not None and int(rayons_reels) >= 2:
+        rayons = int(rayons_reels)
+    else:
         raise ValueError("nombre de rayons absent")
     imu_r = poses["imu_link"][1]
     return {"gabarit_xmin_m": min(b[0] for b in bornes),
@@ -112,5 +177,5 @@ def parametres_reflexe(description):
             "gabarit_ymax_m": max(b[3] for b in bornes),
             "lidar_x_m": t[0], "lidar_y_m": t[1],
             "lidar_yaw_rad": math.atan2(r[1][0], r[0][0]),
-            "scan_min_rayons": int(samples.text),
+            "scan_min_rayons": rayons,
             "imu_vers_base": [v for ligne in imu_r for v in ligne]}

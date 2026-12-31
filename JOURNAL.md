@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-31 — réflexe déployé et exécuté sur le robot réel
+
+Fait      : `s1_reflexes` copié et compilé sur le Jetson (60 s), paramètres dérivés du
+            `/robot_description` du robot et du `/scan` réel par
+            `scripts/reflexe_parametres_reel.py` → `config/reflexe_reel.yaml` (enveloppe
+            x [-0,1546 ; +0,1523], y ±0,1237, LiDAR à 0,10478 m, 2020 rayons). Le réflexe a
+            tourné en mode actif, arbitre arrêté, et piloté la base sur cales.
+Preuve    : `scripts/verifier_reflexe_reel.py` sur le robot — 4/4 vérifications : le réflexe
+            est seul éditeur de `/cmd_vel_safe` ; avec dérogation il publie 0,100 m/s
+            (180 échantillons) ; l'odométrie avance **positivement** de 0,2713 m
+            (x 0,1977 → 0,4690) ; dérogation levée, plus aucune consigne transmise.
+Mesure    : la géométrie du robot diffère de celle du simulateur de 2 mm en x (0,1523 contre
+            0,150) et de 3 mm en y : elle vient bien de ses propres maillages, pas d'une
+            recopie. Les collisions de la base sont des maillages : `geometrie_base.py` en
+            calcule désormais la boîte englobante STL au lieu de refuser.
+Problème  : `services/clawbot-reflexes.service` portait des noms de paramètres disparus du
+            nœud (`gabarit_avant_m`, `gabarit_arriere_m`, `offset_lidar_m`) : l'unité ne
+            pouvait pas démarrer. Corrigée pour lire `config/reflexe_reel.yaml`, avec
+            `Conflicts=clawbot-safety-arbitrator.service` pour interdire deux éditeurs.
+Reste     : l'installation de l'unité (`sudo ln -sfn … /etc/systemd/system/` puis
+            `daemon-reload` et `enable`) a été bloquée faute d'approbation : elle reste à
+            faire. Le robot est laissé dans son état nominal, arbitre actif, aucun réflexe
+            lancé.
+
 ## 2026-12-31 — dérogation de sécurité et remise à zéro de la pose odométrique
 
 Fait      : dérogation implémentée dans le réflexe (`derogation.hpp`) et branchée sur
