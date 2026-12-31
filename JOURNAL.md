@@ -11,6 +11,10 @@ Fait      : le réflexe écartait tout écho tombant dans le gabarit ; or le LiD
 Preuve    : `test_enveloppe` 33 PASS sur les 16 rayons relevés ; consigne `move_relative` 0,30 m
             → **0,280 m mesurés sur /odom**, écart −6,7 %, `avance_m 0.28`, verdict **OK**,
             `/scan` 9,2 Hz. Le réflexe journalise `allowed` là où il disait `obstacle`.
+            Arrêt sur obstacle : l'obstacle du monde déplacé à x = 1,280 m, robot à x = 0,810 m ;
+            le LiDAR mesure **0,166 m** jusqu'à sa face (11,9 cm depuis la face avant du châssis),
+            aucune nouvelle progression (0,000 m), skill clos en `NO_PROGRESS`. Le premier essai
+            de 1,5 m s'était arrêté d'abord seul à 0,529 m, sans contact.
 Mesure    : la consigne est passée par la chaîne complète — PBIT `READY_DISARMED`, armement
             `ARMED_AUTONOMOUS`, capacités `base` et `lidar` ACTIVE, skill accepté, base en
             mouvement. Six instances Gazebo en parallèle faisaient tomber `/scan` à 5,88 Hz, sous
@@ -21,8 +25,9 @@ Problème  : `grip_joint` reste à 0,0000 même à la pose de transport, consign
             antérieur, la pince ne bouge qu'à certaines poses du bras. Second point : le réflexe
             alterne `allowed` et `invalid_input` à chaque cycle, faute de `/voltage` frais ; c'est
             conservateur et sans effet sur la démonstration, mais à instruire.
-Reste     : démontrer l'arrêt sur obstacle avec le réflexe corrigé, régler la pince à la pose de
-            transport, puis pousser sur `main` (push refusé en session non supervisée).
+Reste     : régler la pince à la pose de transport (`grip_joint` immobile, défaut antérieur),
+            instruire l'alternance `allowed`/`invalid_input` du réflexe faute de `/voltage` frais,
+            puis pousser sur `main` (push refusé en session non supervisée).
 
 ## 2026-12-31 — intégration des trois patches V3
 

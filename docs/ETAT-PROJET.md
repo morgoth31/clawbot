@@ -1,11 +1,12 @@
 # État du projet Clawbot — reprise de session
 
-**Date** : 2026-11-11 19:30, reprise en cours (lot 5 clos, brique 6 à moitié, **bras remis en
-service et pose de repos validée**)
-**Branche** : `docs/site-okf-merge` ; dernier commit `c6ac7c1`
-**Prochaine action, dans l'ordre** : (1) ~~le test d'une minute qui départage la panne du bras~~ —
-fait, le bras bouge, §8 « bras » ; (2) l'essai physique des waypoints, robot au sol ; (3) la
-cohérence des caméras du sentinel — §8 « dettes ».
+**Date** : 2026-12-31, patches V3 intégrés ; **déplacement autonome et arrêt sur obstacle
+démontrés en simulation** (`move_relative` 0,30 m → 0,280 m mesurés ; obstacle à 0,166 m du
+LiDAR, arrêt sans contact)
+**Branche** : `v3-plan`, commits `31c2a84` → `ffeda0f` → `30d63a5` → `5b67ff0` → `c907038`
+**Prochaine action, dans l'ordre** : (1) la pince à la pose de transport (`grip_joint` immobile,
+défaut antérieur) ; (2) l'alternance `allowed`/`invalid_input` du réflexe, faute de `/voltage`
+frais ; (3) le push de `v3-plan` vers `main`, refusé en session non supervisée.
 **Robot** : Clawbot X3 Plus, Jetson Orin NX, ROS 2 Humble, domaine 28
 
 > Ce document est fait pour être lu **au début d'une nouvelle session**, à la place d'un
