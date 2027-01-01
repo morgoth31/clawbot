@@ -45,6 +45,10 @@ en cours.
                       clawbot-health-monitor clawbot-capability-manager clawbot-docs \
                       clawbot-joy-teleop
 
+Et le pilote matériel, qui lit lui aussi `install/` et que l'arrêt ci-dessus oubliait :
+
+    SUDO_ASKPASS="$__hermes_sudo_dir/a" sudo "${__hermes_sudo_o[@]}" systemctl stop ros2-driver-node
+
 **2. Rendre l'arbre à `4bed855`.**
 
     cd /home/jetson/clawbot
@@ -58,12 +62,15 @@ Le `checkout` ramène les quatre fichiers que `4bed855` porte à la racine et qu
 que si `arbre/` a disparu.
 
     b=/home/jetson/sauve-20270101-1927
-    mv "$b/arbre/s1_reflexes"                 .
-    mv "$b/arbre/geometrie_base.py"           clawbot_sim/clawbot_sim/
-    mv "$b/arbre/reflexe_reel.yaml"           config/
-    mv "$b/arbre/reflexe_parametres_reel.py"  scripts/
-    mv "$b/arbre/verifier_reflexe_reel.py"    scripts/
-    mv "$b/arbre/clawbot-reflexes.service"    services/
+    cp -a "$b/arbre/s1_reflexes"                 .
+    cp -a "$b/arbre/geometrie_base.py"           clawbot_sim/clawbot_sim/
+    cp -a "$b/arbre/reflexe_reel.yaml"           config/
+    cp -a "$b/arbre/reflexe_parametres_reel.py"  scripts/
+    cp -a "$b/arbre/verifier_reflexe_reel.py"    scripts/
+    cp -a "$b/arbre/clawbot-reflexes.service"    services/
+
+`cp -a` et non `mv` : la sauvegarde doit survivre à la restauration. Un `mv` vide le filet au
+moment précis où l'on s'en sert, et une seconde tentative n'a plus rien à reprendre.
 
 Variante par l'archive : `tar xzf "$b/arbre-non-suivi.tgz" -C /home/jetson/clawbot`, qui restaure les
 mêmes chemins **plus** `clawbot_capabilities/config/capabilities.yaml` dans son état modifié
@@ -90,7 +97,9 @@ rien, ce qui est le comportement d'origine.
     sudo systemctl start clawbot-slam clawbot-reflexes
     sudo systemctl start clawbot-wrist-camera clawbot-sentinel clawbot-health-monitor
     sudo systemctl start clawbot-capability-manager clawbot-docs clawbot-joy-teleop
-    sudo systemctl start clawbot-skill-server clawbot-mission-executive clawbot-director
+    sudo systemctl start ros2-driver-node
+    sleep 5
+    SUDO_ASKPASS="$__hermes_sudo_dir/a" sudo "${__hermes_sudo_o[@]}" systemctl start clawbot-skill-server clawbot-mission-executive clawbot-director
 
 **7. Vérifier.**
 
@@ -100,6 +109,18 @@ rien, ce qui est le comportement d'origine.
     ros2 topic info /servo_ctrl                            # 1 éditeur : la manette
     ros2 topic info /cmd_vel_safe                          # 1 éditeur : le réflexe
     ros2 topic info /safety/state                          # 0 éditeur, comme avant la bascule
+
+## Le directeur ne démarrera pas non plus après un retour arrière
+
+C'est le point le plus contre-intuitif, et il faut le lire avant de décider. L'unité
+`clawbot-director.service` de `4bed855` porte déjà `Requires=clawbot-safety-arbitrator.service`,
+et cette unité n'existe plus dans `/etc/systemd/system`. Revenir à `4bed855` ne rend donc pas le
+directeur démarrable : il retombe sur la même dépendance absente. La seule différence est qu'en
+`4bed855` la dépendance morte est la même qu'avant, alors qu'en `9f6bc79` elle est doublée d'un
+bras muet.
+
+Autrement dit : **le retour arrière rend le robot identique à ce qu'il était, y compris son
+défaut de démarrage du directeur.** Il ne faut pas l'attendre comme une réparation.
 
 ## Ce que cette procédure ne répare pas
 

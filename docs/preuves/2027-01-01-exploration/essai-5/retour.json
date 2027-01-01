@@ -1,0 +1,1 @@
+{"cible_odom": [-0.0, -0.0, 0.0], "cible_carte": [0.0, 0.0, -0.0], "atteinte": false, "ecart_m": null, "ecart_deg": null, "duree_s": null, "erreur": "serveur navigate_to_pose absent"}

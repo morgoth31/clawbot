@@ -1,0 +1,287 @@
+{
+ "critere": {
+  "essais_attendus": 5,
+  "couverture_minimale": 0.95,
+  "aucun_contact": true,
+  "surface_libre_reference_m2": 34.65
+ },
+ "essais": [
+  {
+   "essai": 1,
+   "statut": "CONFORME",
+   "duree_s": 115.5,
+   "chemin_m": 3.718,
+   "surface_libre_cartographiee_m2": 33.835,
+   "surface_libre_reference_m2": 34.65,
+   "couverture": 0.9765,
+   "contacts": 0,
+   "decisions_s1": {
+    "stationary": 227,
+    "allowed": 1241
+   },
+   "refus_s1": 0,
+   "scan_min_m": 0.0521,
+   "permit": {
+    "autonomous": 2089
+   },
+   "editeurs_tf": [
+    "/robot_state_publisher",
+    "/slam_toolbox",
+    "/tf_odom"
+   ],
+   "retour": {
+    "cible_odom": [
+     -0.0,
+     -0.0,
+     0.0
+    ],
+    "cible_carte": [
+     -0.0002,
+     -0.0097,
+     -0.0
+    ],
+    "atteinte": true,
+    "ecart_m": 0.1032,
+    "ecart_deg": -14.989,
+    "duree_s": 39.95,
+    "pose_finale_odom": [
+     0.0788,
+     0.0666,
+     -14.9893
+    ]
+   },
+   "criteres": {
+    "carte_produite": true,
+    "couverture": 0.9764790764790764,
+    "couverture_atteinte": true,
+    "aucun_contact": true,
+    "aucun_refus_s1": true,
+    "robot_a_roule": true,
+    "bras_en_transport": true,
+    "retour_atteint": true
+   }
+  },
+  {
+   "essai": 2,
+   "statut": "CONFORME",
+   "duree_s": 117.13,
+   "chemin_m": 3.811,
+   "surface_libre_cartographiee_m2": 33.723,
+   "surface_libre_reference_m2": 34.65,
+   "couverture": 0.9732,
+   "contacts": 0,
+   "decisions_s1": {
+    "stationary": 235,
+    "allowed": 1189
+   },
+   "refus_s1": 0,
+   "scan_min_m": 0.0521,
+   "permit": {
+    "autonomous": 2119
+   },
+   "editeurs_tf": [
+    "/robot_state_publisher",
+    "/slam_toolbox",
+    "/tf_odom"
+   ],
+   "retour": {
+    "cible_odom": [
+     -0.0,
+     -0.0,
+     0.0
+    ],
+    "cible_carte": [
+     -0.0005,
+     0.0,
+     -0.0
+    ],
+    "atteinte": true,
+    "ecart_m": 0.1176,
+    "ecart_deg": -16.894,
+    "duree_s": 39.96,
+    "pose_finale_odom": [
+     0.0793,
+     0.0868,
+     -16.8938
+    ]
+   },
+   "criteres": {
+    "carte_produite": true,
+    "couverture": 0.973246753246753,
+    "couverture_atteinte": true,
+    "aucun_contact": true,
+    "aucun_refus_s1": true,
+    "robot_a_roule": true,
+    "bras_en_transport": true,
+    "retour_atteint": true
+   }
+  },
+  {
+   "essai": 3,
+   "statut": "CONFORME",
+   "duree_s": 117.12,
+   "chemin_m": 4.036,
+   "surface_libre_cartographiee_m2": 33.695,
+   "surface_libre_reference_m2": 34.65,
+   "couverture": 0.9724,
+   "contacts": 0,
+   "decisions_s1": {
+    "stationary": 227,
+    "allowed": 1242
+   },
+   "refus_s1": 0,
+   "scan_min_m": 0.0521,
+   "permit": {
+    "autonomous": 2094
+   },
+   "editeurs_tf": [
+    "/robot_state_publisher",
+    "/slam_toolbox",
+    "/tf_odom"
+   ],
+   "retour": {
+    "cible_odom": [
+     -0.0,
+     -0.0,
+     0.0
+    ],
+    "cible_carte": [
+     0.0018,
+     -0.0113,
+     -0.0
+    ],
+    "atteinte": true,
+    "ecart_m": 0.1173,
+    "ecart_deg": -14.574,
+    "duree_s": 36.66,
+    "pose_finale_odom": [
+     0.0756,
+     0.0897,
+     -14.574
+    ]
+   },
+   "criteres": {
+    "carte_produite": true,
+    "couverture": 0.9724386724386723,
+    "couverture_atteinte": true,
+    "aucun_contact": true,
+    "aucun_refus_s1": true,
+    "robot_a_roule": true,
+    "bras_en_transport": true,
+    "retour_atteint": true
+   }
+  },
+  {
+   "essai": 4,
+   "statut": "CONFORME",
+   "duree_s": 128.66,
+   "chemin_m": 4.477,
+   "surface_libre_cartographiee_m2": 33.59,
+   "surface_libre_reference_m2": 34.65,
+   "couverture": 0.9694,
+   "contacts": 0,
+   "decisions_s1": {
+    "stationary": 228,
+    "allowed": 1350
+   },
+   "refus_s1": 0,
+   "scan_min_m": 0.0521,
+   "permit": {
+    "autonomous": 2339
+   },
+   "editeurs_tf": [
+    "/robot_state_publisher",
+    "/slam_toolbox",
+    "/tf_odom"
+   ],
+   "retour": {
+    "cible_odom": [
+     -0.0,
+     -0.0,
+     0.0
+    ],
+    "cible_carte": [
+     -0.0098,
+     -0.0063,
+     -0.2
+    ],
+    "atteinte": true,
+    "ecart_m": 0.1141,
+    "ecart_deg": -17.384,
+    "duree_s": 39.37,
+    "pose_finale_odom": [
+     0.1116,
+     0.0238,
+     -17.3838
+    ]
+   },
+   "criteres": {
+    "carte_produite": true,
+    "couverture": 0.9694083694083694,
+    "couverture_atteinte": true,
+    "aucun_contact": true,
+    "aucun_refus_s1": true,
+    "robot_a_roule": true,
+    "bras_en_transport": true,
+    "retour_atteint": true
+   }
+  },
+  {
+   "essai": 5,
+   "statut": "NON_CONFORME",
+   "duree_s": 340.59,
+   "chemin_m": 0.0,
+   "surface_libre_cartographiee_m2": 3.503,
+   "surface_libre_reference_m2": 34.65,
+   "couverture": 0.1011,
+   "contacts": 0,
+   "decisions_s1": {
+    "stationary": 3074
+   },
+   "refus_s1": 0,
+   "scan_min_m": 0.0521,
+   "permit": {
+    "autonomous": 6132
+   },
+   "editeurs_tf": [
+    "/robot_state_publisher",
+    "/slam_toolbox",
+    "/tf_odom"
+   ],
+   "retour": {
+    "cible_odom": [
+     -0.0,
+     -0.0,
+     0.0
+    ],
+    "cible_carte": [
+     0.0,
+     0.0,
+     -0.0
+    ],
+    "atteinte": false,
+    "ecart_m": null,
+    "ecart_deg": null,
+    "duree_s": null,
+    "erreur": "serveur navigate_to_pose absent"
+   },
+   "criteres": {
+    "carte_produite": true,
+    "couverture": 0.10109668109668109,
+    "couverture_atteinte": false,
+    "aucun_contact": true,
+    "aucun_refus_s1": true,
+    "robot_a_roule": false,
+    "bras_en_transport": true,
+    "retour_atteint": false
+   }
+  }
+ ],
+ "synthese": {
+  "essais_conformes": "4/5",
+  "couverture_min": 0.1011,
+  "couverture_max": 0.9765,
+  "contacts_total": 0,
+  "criteres_atteints": false
+ }
+}
