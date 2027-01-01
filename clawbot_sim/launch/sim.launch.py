@@ -418,6 +418,9 @@ def generate_launch_description() -> LaunchDescription:
             name="ekf_filter_node",
             output="screen",
             parameters=[chemin_ekf, {"use_sim_time": sim_time}],
+            # Comme launch/ekf.launch.py : sans ce renommage, le filtre publie
+            # /odometry/filtered et /odom n'existe pas.
+            remappings=[("odometry/filtered", "odom")],
             condition=IfCondition(PythonExpression(
                 ["'", backend, "' == 'sim' and '", LaunchConfiguration("odometrie"),
                  "' == 'ekf'"])),

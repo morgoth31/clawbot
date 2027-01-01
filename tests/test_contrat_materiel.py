@@ -164,6 +164,15 @@ def test_deux_sources_de_verite_pour_l_odometrie_sont_refusees():
         "tf_odom n'est admissible que dans le mode dégradé nommé, pas en même temps que l'EKF")
 
 
+def test_l_ekf_de_simulation_publie_bien_odom():
+    with open(os.path.join(RACINE, "clawbot_sim", "launch", "sim.launch.py"),
+              encoding="utf-8") as f:
+        lancement = f.read()
+    debut = lancement.index('executable="ekf_node"')
+    assert '("odometry/filtered", "odom")' in lancement[debut:debut + 600], (
+        "robot_localization publie /odometry/filtered par défaut : /odom serait absent")
+
+
 def test_le_pont_public_l_odometrie_brute():
     with open(os.path.join(RACINE, "clawbot_sim", "config", "pont.yaml"), encoding="utf-8") as f:
         pont = f.read()

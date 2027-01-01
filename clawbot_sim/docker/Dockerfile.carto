@@ -16,6 +16,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       ros-humble-rtabmap-ros \
+      ros-humble-robot-localization \
       ros-humble-depth-image-proc \
       ros-humble-moveit \
       ros-humble-ompl \
