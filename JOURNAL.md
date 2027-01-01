@@ -25,6 +25,28 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — 12:45 : la création détruit le registre du monde, et trois témoins ont menti
+
+Mesure    : quatre campagnes de 30 dans la journée — 28, 29, 24, 28 verts. La troisième à 24/30 ne
+            mesure pas le banc : ma sonde ajoutait deux appels sur le transport Gazebo pendant le
+            chargement des plugins. Sonde allégée, retour à 28/30. Le taux à retenir est **28/30**
+            (défaut résiduel ~7 %).
+Mécanisme : compte de modèles visibles par le monde, relevé avant et après chaque insertion —
+            **8 avant** dans les 30 essais, puis **9** dans les 28 verts et **1** dans les 2 échecs,
+            et il ne remonte pas (essai 26 : 1 avant et 1 après la seconde tentative). C'est donc
+            l'insertion elle-même qui défait le monde, pas son moment : la porte de disponibilité ne
+            pouvait rien y faire, le monde répondait avant la création dans les 30 essais.
+Témoins   : trois faux positifs successifs, tous fondés sur un nom annoncé — éditeurs de topics du
+            pont (`/joint_states`), puis `/controller_manager/list_controllers` dans `ros2 service
+            list` (l'essai 29 a ainsi été déclaré posé alors que le compte était déjà à 1). Seul
+            témoin retenu : le nom du modèle dans la liste que le monde rend lui-même.
+Classe 2  : essais 27 et 28 de la campagne 11:40 — modèle entré (8 -> 9), pose confirmée, et aucun
+            message de scan en 6 s malgré un éditeur. Ce n'est pas le transport, c'est le lidar.
+            Non instruite à cette heure.
+Fréquence : 11,5-12,5 Hz en début de journée, 15,0 Hz en fin de campagne : la valeur dépend de la
+            charge machine, elle ne se cite jamais seule.
+Document  : cloud.hlimi.com/Clawbot/CAMPAGNE_DEMARRAGE_SIL_2027-01-01.md (14 199 octets, md5 vérifié).
+
 ## 2027-01-01 — 30 démarrages bornés : 28 verts, et un discriminant net
 
 Mesure    : **28 verts, 2 indéterminés, 0 rouges** sur 30 essais propres (éditeurs (1,1) partout).
