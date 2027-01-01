@@ -261,6 +261,19 @@ def test_le_bras_bouge_vraiment_par_toute_la_chaine(tmp_path):
         # Bras bloqué à mi-course : l'action échoue au lieu d'annoncer un succès.
         servos.cible.consigne = lambda donnees: (_ for _ in ()).throw(ValueError("bloqué"))
         r = geste([(2, sortie)])
+        # Pince bloquée par un objet : succès, mais l'arrêt avant la consigne est rendu au client.
+        ap = ActionClient(n, FollowJointTrajectory, "grip_controller/follow_joint_trajectory")
+        assert ap.wait_for_server(5.0)
+        b = FollowJointTrajectory.Goal()
+        b.trajectory.joint_names = ["grip_joint"]
+        b.trajectory.points = [JointTrajectoryPoint(positions=[-0.9])]
+        b.trajectory.points[0].time_from_start.sec = 1
+        f = ap.send_goal_async(b)
+        assert attendre(f.done)
+        rp = f.result().get_result_async()
+        assert attendre(rp.done, 10.0)
+        serrage = rp.result().result
+        assert serrage.error_code == 0 and "arretee avant la consigne" in serrage.error_string
         del servos.cible.consigne
         assert r.error_code == ats.GOAL_TOLERANCE_VIOLATED and "arm_joint2" in r.error_string
 

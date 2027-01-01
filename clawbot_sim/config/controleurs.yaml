@@ -45,6 +45,9 @@ bras_controller:
 pince_controller:
   ros__parameters:
     joints: [grip_joint]
+    # `servos_simules` envoie une consigne toutes les 50 ms. Sans cette option, chacune repart de
+    # la position mesurée : le retard double, dépasse la tolérance de 0,05 rad et la pince se fige.
+    open_loop_control: true
     command_interfaces: [position]
     state_interfaces: [position, velocity]
     allow_partial_joints_goal: false

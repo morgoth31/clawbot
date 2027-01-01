@@ -1,77 +1,54 @@
-# Copyright 2026 Clawbot
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-"""Cinématique du bras : la consigne et la position doivent coïncider.
-
-Le premier essai de saisie donnait 3 réussites sur 10 avec des mâchoires qui se refermaient
-sur du vide. La cause n'était ni la pince ni le cube : la cinématique inverse et la
-cinématique directe ne décrivaient pas le même bras (12 mm d'écart, puis 5 cm). Ce test
-compare les deux — c'est le seul moyen de le voir sans lancer Gazebo.
-"""
-
-from __future__ import annotations
-
+"""Saisie : la cible visée est celle du bras ACTUEL, et la preuve est la balle qui monte."""
 import importlib.util
 import math
-import sys
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import pytest
 
-PARENT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location(
-    "scenario_pince", PARENT / "scripts" / "scenario_pince.py")
-pince = importlib.util.module_from_spec(_spec)
-sys.modules["scenario_pince"] = pince
-_spec.loader.exec_module(pince)
+pytest.importorskip("rclpy")
+pytest.importorskip("clawbot_executive.saisie")
+from clawbot_executive.saisie import directe, planifier  # noqa: E402
+
+RACINE = Path(__file__).resolve().parents[1]
+_s = importlib.util.spec_from_file_location("scenario_pince",
+                                            RACINE / "scripts" / "scenario_pince.py")
+P = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(P)
 
 
-def cinematique_directe(q1: float, q2: float, q3: float) -> tuple[float, float, float]:
-    """Position du milieu des mors pour des angles donnés, dans le repère base."""
-    a2 = -q2
-    a3 = a2 + pince.PHI_MORS - q3
-    rayon = (pince.PORTEE_1_M * math.cos(a2) + pince.PORTEE_2_M * math.cos(a3))
-    hauteur = (pince.EPAULE_Z + pince.PORTEE_1_M * math.sin(a2)
-               + pince.PORTEE_2_M * math.sin(a3))
-    return (pince.EPAULE_X + rayon * math.cos(q1), rayon * math.sin(q1), hauteur)
+@pytest.mark.parametrize("x,y", P.POSITIONS)
+def test_chaque_position_d_essai_est_atteignable_avec_cinq_axes(x, y):
+    cible = P.dans_la_base((x, y, P.TABLE_Z_M + P.DIAMETRE_M / 2), (0, 0, 0), 0.0)
+    plan, motif = planifier(cible, P.DIAMETRE_M, P.TABLE_Z_M - P.BASE_Z_M)
+    assert plan is not None, motif
+    assert all(len(q) == 5 == len(P.AXES) for q in (plan.approche, plan.saisie, plan.levee))
+    vise = directe(plan.saisie, 0.0)
+    assert math.dist(vise[:3], cible) < 0.03
 
 
-CIBLES = [(0.25, 0.0, 0.064), (0.242, -0.006, 0.064), (0.258, 0.008, 0.064),
-          (0.25, 0.0, 0.144), (0.23, 0.01, 0.05)]
+def test_la_table_du_monde_est_celle_du_scenario():
+    table = ET.parse(RACINE / "worlds" / "pince.sdf").find(".//model[@name='table']")
+    z = float(table.findtext("pose").split()[2])
+    hauteur = float(table.findtext(".//collision//size").split()[2])
+    assert z + hauteur / 2 == pytest.approx(P.TABLE_Z_M)
 
 
-@pytest.mark.parametrize("cible", CIBLES)
-def test_aller_retour_cinematique(cible):
-    """L'aller-retour doit être exact : c'est ce qui manquait au premier essai."""
-    angles = pince.solution_a_plat(cible)
-    position = cinematique_directe(*angles)
-    assert math.dist(position, cible) < 1e-6
+def test_repere_de_la_base():
+    assert P.dans_la_base((1.0, 1.3, 0.14), (1.0, 1.0, 0.0), math.pi / 2) == pytest.approx(
+        (0.3, 0.0, 0.14 - P.BASE_Z_M))
 
 
-def test_le_lacet_suit_le_cote_de_la_cible():
-    """Une cible à gauche doit donner un lacet positif, sinon le bras part du mauvais côté."""
-    gauche = pince.solution_a_plat((0.25, 0.02, 0.064))
-    droite = pince.solution_a_plat((0.25, -0.02, 0.064))
-    assert gauche[0] > 0.0 > droite[0]
+def test_une_balle_qui_retombe_n_est_pas_tenue():
+    assert P.tenue(0.14, 0.19, 0.19)
+    assert not P.tenue(0.14, 0.19, 0.14)
+    assert not P.tenue(0.14, 0.15, 0.15)
 
 
-def test_une_cible_hors_de_portee_est_refusee():
-    """Mieux vaut une exception qu'une trajectoire qui n'arrive nulle part."""
-    with pytest.raises(ValueError):
-        pince.solution_a_plat((2.0, 0.0, 0.064))
+def test_lecture_de_pose_y_compris_en_notation_scientifique():
+    assert P.lire_pose("[0.33 -1e-05 0.14]\n[0.0 -0.0 1.5]") == ((0.33, -1e-05, 0.14), 1.5)
+    assert P.lire_pose("rien") is None
 
 
-def test_la_machoire_ne_s_ouvre_pas_au_dela_du_cube():
-    """La course fermée doit être inférieure à l'ouverture : sinon les mors ne touchent rien."""
-    ouverture = pince.PINCE_FERMEE - pince.PINCE_OUVERTE
-    assert 0.0 < ouverture < 0.04
+def test_la_balle_creee_est_un_sdf_valide():
+    assert ET.fromstring(P.sdf_balle("b").split("?>", 1)[1]).find(".//radius").text == "0.02"

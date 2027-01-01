@@ -1,5 +1,5 @@
 #!/bin/bash
-# b9-b10.sh — rejeu de B.9 (saisie) et B.10 (MoveIt) PAR LA CHAÎNE GARDÉE.
+# b9-b10.sh — rejeu de B.9 (pince), B.10 (MoveIt) et P5-04 (saisie) PAR LA CHAÎNE GARDÉE.
 #
 # Ce qui change par rapport aux rejeux d'origine : MoveIt et le scénario de saisie parlent à
 # `arm_controller` et `grip_controller`, donc à `arm_trajectory_server` puis à `arm_guard`.
@@ -49,14 +49,21 @@ print(json.dumps({'but': $i, 'demande': '$cible', 'mesure': json.loads('''$angle
 done
 kill $mg 2>/dev/null
 
-# B.9 — saisie : dix essais, par arm_controller et grip_controller
-echo "=== B.9 : saisie ==="
-timeout 600 python3 clawbot_sim/scripts/scenario_pince.py > "$sortie/b9.json" 2> "$sortie/b9.err"
-tail -3 "$sortie/b9.json"
-python3 /ws/scripts/frontiere/lit_angles.py > "$sortie/b9-angles-apres.json" 2>/dev/null
+# B.9 — la pince à trois poses. Ce n'est PAS la saisie : voir sonde_b9.py.
+echo "=== B.9 : pince ==="
+timeout 900 python3 /ws/scripts/frontiere/sonde_b9.py "$sortie/b9.json" > "$sortie/b9.log" 2>&1
+tail -1 "$sortie/b9.log"
+violations_b9=$(grep -c "state tolerance violation" "$sortie/sim.log" || true)
 
-echo "--- violations de tolerance dans le journal ---"
-grep -c "state tolerance violation" "$sortie/sim.log" || true
+# P5-04 — saisie d'une balle de 4 cm, base déjà placée
+echo "=== P5-04 : saisie ==="
+timeout 1800 python3 clawbot_sim/scripts/scenario_pince.py > "$sortie/saisie.json" 2> "$sortie/saisie.log"
+tail -1 "$sortie/saisie.log"
+
+# Pendant la saisie, pince_controller en signale à chaque serrage : la balle le bloque, c'est
+# l'effet voulu. Celles de bras_controller, et toutes celles d'avant la saisie, doivent valoir 0.
+echo "violations avant la saisie : $violations_b9 (attendu 0)"
+echo "violations du bras         : $(grep 'state tolerance violation' "$sortie/sim.log" | grep -c bras_controller) (attendu 0)"
 
 kill -INT $sim 2>/dev/null
 sleep 4

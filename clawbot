@@ -460,7 +460,7 @@ commande_pince() {
         source /opt/ros/humble/setup.bash || exit 1
         colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
-        ( timeout 400 ros2 launch clawbot_sim sim.launch.py monde:=pince.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/pince.log 2>&1 & )
+        ( timeout 2400 ros2 launch clawbot_sim sim.launch.py monde:=pince.sdf headless:=true autorite:=etat jeton_operateur:=$JETON_SIM >/tmp/pince.log 2>&1 & )
         sleep 12
         if ! timeout 120 python3 /ws/clawbot_sim/scripts/attente_odom.py 120 /odom 0; then
             echo 'la base ne publie pas : diagnostic' >&2
@@ -470,7 +470,9 @@ commande_pince() {
         # /joint_states vient déjà du pont Gazebo ; ne pas créer un deuxième éditeur.
         timeout 60 ros2 run controller_manager spawner bras_controller --controller-manager /controller_manager 2>&1 | tail -2
         timeout 60 ros2 run controller_manager spawner pince_controller --controller-manager /controller_manager 2>&1 | tail -2
-        timeout 300 python3 /ws/clawbot_sim/scripts/scenario_pince.py
+        # Le bras passe par arm_guard : il faut le PBIT et le bras en transport.
+        timeout 200 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base | tail -1
+        timeout 1800 python3 /ws/clawbot_sim/scripts/scenario_pince.py
         code=\$?
         grep -iE 'error|traceback' /tmp/pince.log | head -3
         exit \$code

@@ -392,7 +392,11 @@ class ArmTrajectoryServer(Node):
             sent += self._publish_servos(specs, positions)
 
         ecarts = self._verifier_arrivee(goal_handle, specs, samples[-1][1])
-        if ecarts:
+        if ecarts and which == 'grip':
+            # Une pince qui serre un objet s'arrete avant sa consigne : c'est l'effet voulu. Le
+            # motif est rendu au client, qui decide ; le succes ne dit pas « objet tenu ».
+            result.error_string = 'pince arretee avant la consigne : ' + ecarts
+        elif ecarts:
             goal_handle.abort()
             result.error_code = GOAL_TOLERANCE_VIOLATED
             result.error_string = 'pose non atteinte : ' + ecarts

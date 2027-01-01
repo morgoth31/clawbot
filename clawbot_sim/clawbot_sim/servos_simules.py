@@ -49,7 +49,9 @@ except ImportError as exc:  # pragma: no cover - dépendance de paquet
 # contrôleur repartait de la position mesurée 50 fois par seconde, le bras restait sur place puis
 # rattrapait d'un coup, et se figeait parfois (« state tolerance violation »).
 PERIODE_S = 0.05
-VITESSE_RAD_S = {"bras": 0.9, "pince": 0.5}      # limite du modèle : 1 rad/s
+# Bras : la limite du modèle est 1 rad/s. Pince : le retard de suivi vaut vitesse / 10 ; à 0,5
+# rad/s il atteignait la tolérance du contrôleur (0,05 rad) et la pince se figeait.
+VITESSE_RAD_S = {"bras": 0.9, "pince": 0.3}
 
 
 class CibleServos:
