@@ -94,4 +94,12 @@ def test_le_fichier_de_lancement_lit_la_carte_du_catalogue():
     assert LAUNCH.is_file()
     texte = LAUNCH.read_text(encoding="utf-8")
     assert "waypoints.yaml" in texte, "le lancement doit deduire la carte du catalogue"
-    assert "slam" in texte and "False" in texte, "AMCL et SLAM Toolbox ne doivent pas coexister"
+    # AMCL et SLAM Toolbox publient tous deux `map -> odom` : l'unite Nav2 ne doit en lancer
+    # qu'un seul. La version precedente du fichier passait `slam:=False` a `bringup_launch.py`
+    # et ce test cherchait la chaine « slam » ; l'unite inclut maintenant `localization_launch.py`
+    # (AMCL) et `nav2_noyau.launch.py` (serveurs, publient sur /cmd_vel/nav), sans plus passer
+    # par `bringup_launch.py`. L'invariant se verifie donc sur les noms reellement inclus.
+    assert "localization_launch.py" in texte, "l'unite doit lancer AMCL"
+    assert '"slam_toolbox"' not in texte, "AMCL et SLAM Toolbox ne doivent pas coexister"
+    assert '"bringup_launch.py"' not in texte, (
+        "bringup_launch.py publie sur /cmd_vel, que ni S1 ni l'arbitre n'ecoutent")
