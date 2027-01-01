@@ -1062,3 +1062,60 @@ Commit     : à venir.
 Reste      : P1-04 (`rear_m`), P3-03 (exploration avec jeton, en attente de l'accord de
              l'opérateur), et le redémarrage du réflexe sur le robot pour que le binaire exécuté
              soit celui de `9f6bc79`.
+
+## 2027-01-01 22:30 — robot en lecture seule : mise à l'abri et inventaire avant redémarrage
+
+Fait       : tag de retour arrière posé et vérifié ; procédure de retour arrière écrite sans être
+             exécutée ; inventaire complet des 14 unités actives, de la chaîne du bras et des
+             dépendances de `clawbot-director` ; proposition P2-01 rédigée dans `docs/PLAN.md`.
+Preuve     : `git ls-remote` du tag, `systemctl show`, `ros2 topic info`, sommes de contrôle.
+
+**Point de retour.** Tag annoté `archive-v2/jetson/deploye-avant-2027-01-01` — objet `574f64b`,
+cible `4bed855` — vérifié sur `github` par `git ls-remote`. Recherche de secrets sur l'arbre
+complet avant de le poser : aucun fichier `.env`, `.pem`, `.key` ou `id_rsa`, aucun motif de clef
+privée, de jeton GitHub ou Slack, de mot de passe littéral ; le seul « api-key » est le nom d'un
+paramètre de fonction dans `ros2_llm_bridge/api_server.py:31`. Sauvegarde conservée :
+`/home/jetson/sauve-20270101-1927` (32 entrées dans `arbre-non-suivi.tgz`, plus `arbre/` déjà
+extrait). Procédure de retour arrière :
+`docs/robot/procedure-retour-arriere-2027-01-01.md`.
+
+**Deux états sur le même robot.** Les fichiers sont à `9f6bc79` (arbre propre, compilé 22/22 à
+19:31, `commit.env` = `9f6bc79`) ; les processus tournent depuis le 2026-12-31 18:04 avec le code
+de `4bed855`. Aucun redémarrage, aucun `daemon-reload`, aucun reboot : l'opérateur décide.
+
+**Le piège des unités.** 24 des 26 unités installées sont des **liens symboliques** vers
+`/home/jetson/clawbot/services/*.service`, donc vers l'arbre de travail. Changer de branche a donc
+déjà changé la définition des unités sur le disque : `clawbot-reflexes` et `clawbot-slam` sont
+`NeedDaemonReload=yes`. Un `daemon-reload` ou un reboot chargera les unités de `9f6bc79`.
+`clawbot-move-group` fait exception : c'est une copie, et elle pointe encore
+`/home/jetson/clawbot-dev`.
+
+**Le bras devient muet.** Le `base_driver` de `9f6bc79` n'écoute plus que `/arm/servo_cmd_safe`
+(`base_driver.py:146`) ; l'ancien écoutait `servo_ctrl`. Or rien ne publie `/arm/servo_cmd_safe`
+(`[M]` 0 éditeur, 1 abonné) : `clawbot-arm-guard`, le seul nœud qui l'écrirait, n'est **pas
+installé** et exige `clawbot-safety-arbitrator`, que systemd voit `not-found`. La manette est
+orpheline de la même façon : `joy_teleop` publie `/servo_ctrl`, que plus personne n'écoute.
+
+**`clawbot-director` ne redémarrera pas.** Son unité installée porte
+`Requires=clawbot-safety-arbitrator.service`, unité absente de `/etc` : `LoadState=not-found`. Il
+tourne encore parce qu'il a démarré le 2026-12-31 à 18:04, avant la suppression. Au prochain
+redémarrage comme au boot, il ne démarrera pas.
+
+**Commit absent de `feat`.** Un seul (`git log --cherry-pick --right-only`), `4bed855` lui-même :
+quatre fichiers de documentation déposés à la racine du dépôt (dossier du rechargement de carte,
+deux copies du bilan P15 à P24, un zip de 53 Ko). Aucun code : l'effet sur `clawbot-slam` au
+prochain démarrage est nul, son YAML de paramètres est identique entre les deux commits.
+
+**Diff du nœud de réflexe**, sauvegarde contre `9f6bc79` : 23 lignes ajoutées, 1 remplacée, toutes
+dans le bloc de démarrage — la trace de commit et de gabarit, le battement d'une minute, le
+compteur `scans_recus_` et le timer `battement_`. Rien de fonctionnel dans la boucle de décision.
+
+**Proposition P2-01**, non codée : un nœud `clawbot-safety-state` qui publie `/safety/state`,
+`/safety/reflex_permit` (20 Hz, validité 0,25 s) et `/safety/hold`, **sans** publier
+`/cmd_vel_safe` — le réflexe reste seul éditeur de la vitesse ; `clawbot-director` et
+`clawbot-arm-guard` exigent ce nœud au lieu de l'arbitre ; la manette publie
+`/arm/servo_cmd_req`. Test `tests/test_unites_coherentes.py` : toute unité exigée doit exister,
+toute unité exigée doit être installée, et un topic exclusif ne peut avoir qu'un déclarant.
+
+Commit     : à venir.
+Reste      : l'opérateur valide la proposition P2-01 et choisit l'ordre des redémarrages.

@@ -20,6 +20,11 @@ trois par sens, tous conformes à ±1,9 % (critère ±3 %), sans un seul refus d
 Sur le **robot**, rien de tout cela n'est démontré : personne ne publie le permis de mouvement,
 et le seul chemin de mouvement réel est une dérogation de 120 s.
 
+Deux états coexistent sur le Jetson depuis le 2027-01-01 et il ne faut pas les confondre : les
+**fichiers** sont sur `feat/carto-prehension` @ `9f6bc79`, arbre propre et compilé, mais les
+**processus en cours** tournent depuis le 2026-12-31 18:04 avec le code de `4bed855`, et n'ont pas
+été redémarrés (aucun `daemon-reload`, aucun reboot).
+
 ## 2. État par sous-système
 
 | Sous-système | Simulation | Robot réel | Preuve |
@@ -35,10 +40,12 @@ et le seul chemin de mouvement réel est une dérogation de 120 s.
 | Pince (six articulations, trois poses) | **10 vérifications sur 10**, écart 0,0 rad, six articulations en mouvement à chaque phase | exécute (mesures du 2026-11-11) | `[P]` `preuves/2027-01-01-carto/b9-pince.json` |
 | MoveIt planifie et exécute | **4 buts sur 4**, code 1 (`SUCCESS`), écart max 0,00951 rad | non intégré | `[P]` `preuves/2027-01-01-carto/b10-moveit.json` |
 | Carte 2D, scan 3D, YOLO + profondeur, saisie | **rapportés** par le banc du plan : 6 × 6 m / 33,6 m², 58 768 points, balle à 6 mm, saisie 4/5 puis 3/3 | non mesuré | `[B]` `plans/2027-01-01-cartographie-prehension.md` — non rejoué ici |
-| Permis de mouvement | sans objet | **0 éditeur** de `/safety/reflex_permit`, 1 abonné ; `clawbot-safety-arbitrator` inactif | `[M]` `preuves/2027-01-01-sil/robot/releve-lecture-seule.txt` |
+| Permis de mouvement | sans objet | **0 éditeur** de `/safety/reflex_permit`, 1 abonné ; `clawbot-safety-arbitrator` n'est plus connu de systemd (`LoadState=not-found`) | `[M]` `preuves/2027-01-01-sil/robot/releve-lecture-seule.txt` |
 | Écriture sur `/cmd_vel_safe` | réflexe seul éditeur, en simulation | **1 éditeur** : le réflexe | `[M]` même relevé |
-| Services du robot | — | **18 unités actives** | `[M]` même relevé |
-| Version déployée | — | `4bed855`, **`HEAD` détaché**, 1 fichier modifié, 4 entrées non suivies ; `s1_reflexes/` est versionné dans le dépôt (16 fichiers sur `main`, 19 sur la branche) mais la copie du Jetson n'est pas la copie suivie | `[M]` même relevé |
+| Services du robot | — | **14 unités `clawbot*` actives**, toutes démarrées le 2026-12-31 à 18:04 sauf `clawbot-joy-teleop` (2027-01-01 19:39) ; `clawbot-arm-controller`, `clawbot-nav2`, `clawbot-move-group`, `clawbot-safety-arbitrator`, `clawbot-arm-guard` inactives | `[M]` `systemctl show` du 2027-01-01 |
+| Fichiers sur le robot | — | **`feat/carto-prehension` @ `9f6bc79`**, arbre propre, `commit.env` = `9f6bc79`, compilation 22/22 le 2027-01-01 à 19:31. Sauvegarde : `/home/jetson/sauve-20270101-1927` | `[M]` `git log` et `colcon build` du 2027-01-01 |
+| Processus en cours sur le robot | — | **ancien code, `4bed855`** : les processus tournent depuis le 2026-12-31 18:04 et n'ont pas été redémarrés. Aucun `daemon-reload`, aucun reboot. Le nœud de réflexe exécuté n'affiche pas la trace de commit, qui date de `8d50b83` | `[M]` `ps -o lstart` par unité |
+| Unités systemd installées | — | **24 des 26 sont des liens** vers `/home/jetson/clawbot/services/*.service`, donc vers l'arbre de travail ; `clawbot-reflexes` et `clawbot-slam` sont `NeedDaemonReload=yes` depuis la bascule. `clawbot-move-group` est une copie et pointe encore `/home/jetson/clawbot-dev` | `[M]` `ls -l /etc/systemd/system` du 2027-01-01 |
 | HIL (Jetson dans la boucle) | **inexistant** : `clawbot hil` est un factice local, sans Jetson | — | `[P]` `README.md`, `clawbot:596-598` |
 | Tests | **851 tests, 0 échec**, 17 ignorés (833 avant la branche) | non exécutés | `[M]` log de banc `.carto/tests-apres3.log` |
 

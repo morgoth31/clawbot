@@ -59,7 +59,7 @@ un déplacement virtuel mesuré suivi d'un arrêt.
 | ID | Tâche | Statut | Dépend de | Critère | Preuve | Commit | Acteur |
 |---|---|---|---|---|---|---|---|
 | P0-01 | Prouver qu'un clone neuf de `feat/carto-prehension` compile et teste à zéro | à faire | — | clone neuf, `./clawbot test` sort **0** avec 0 échec | à verser dans `docs/preuves/` | — | Hermes |
-| P0-02 | Comparer la copie de `s1_reflexes/` du Jetson au dépôt publié, en lecture seule | à faire | P0-01 | listes de sommes de contrôle des deux côtés, écarts nommés fichier par fichier | `[M]` relevé robot §3 : `s1_reflexes/` est versionné (16 fichiers sur `main`, 19 sur `feat/carto-prehension`) ; la copie du Jetson n'est pas suivie | — | Hermes + opérateur |
+| P0-02 | Comparer la copie de `s1_reflexes/` du Jetson au dépôt publié, en lecture seule | fait | P0-01 | listes de sommes de contrôle des deux côtés, écarts nommés fichier par fichier : **19 fichiers de chaque côté, 18 identiques, 1 écart** — `src/reflex_translation_node.cpp`, où le Jetson n'a pas la trace de démarrage de `8d50b83` (24 lignes) | `[M]` 2027-01-01 : `sha256sum` des deux arbres, écart de 24 lignes ; sauvegarde `/home/jetson/sauve-20270101-1927` | `9f6bc79` | Hermes + opérateur |
 | P0-03 | `clawbot sim` démarre et se déplace | fait en simulation | — | 30 démarrages verts, puis déplacement mesuré | `[P]` `demarrages/verdicts.json` (30/30), `[P]` `series/ref-01` | `17b9a9f`, `1fb226a` | Hermes |
 | P0-04 | Commande unique `clawbot` avec `sim` et `test` | fait en simulation | — | `./clawbot test` exécute 851 tests, 0 échec | `[M]` log de banc `.carto/tests-apres3.log` : 851 tests, 0 échec, 17 ignorés (833 avant la branche) | `11afc64` | Hermes |
 | P0-05 | Archiver les branches hors périmètre | en cours | — | toutes les branches locales du serveur et du Jetson sous `archive-v2`, plus aucune branche orpheline | `git ls-remote` : tag `archive-v2/jetson/main` présent ; branches `archive` présente | `588acb6` | Hermes |
@@ -74,7 +74,7 @@ Démonstration de fin : le robot simulé s'arrête devant un mur, puis recule se
 | P1-02 | Le gabarit décrit le vrai robot | fait en simulation | — | 0 contact sur les 9 trajectoires de `test_enveloppe.cpp` | `[J]` + `s1_reflexes/test/test_enveloppe.cpp` ; gabarit 0,307 × 0,247 m dans `config/reflexe_reel.yaml` | `8d50b83` | Hermes |
 | P1-03 | Rotation par goal **avec S1**, après le correctif du châssis | fait en simulation | P0-03 | 3 essais à +1,57 rad et 3 à −1,57 rad dans ±3°, aucun `invalid_input` d'inclinaison : **6/6, écart −1,14° au plus, zéro refus, inclinaison 0,45° max** | `[P]` `preuves/2027-01-01-rotation/` (`rotG-02`, `rotD-02`) | `9f6bc79` | Hermes |
 | P1-04 | `rear_m` : la mesure arrière vaut 0,0 m en toutes circonstances | à faire | P1-03 | `rear_m` > 2 m quand 2,8 m sont libres derrière ; aucun cycle à 0,0 | `[P]` `series/dir-tourneG-01/essai-01.json` (`rear_m: 0.0`) | — | Hermes |
-| P1-05 | Le service `clawbot-reflexes` du dépôt est bien celui qui tourne sur le robot | à faire | P0-02 | le binaire lancé par l'unité est construit depuis `s1_reflexes/` versionné, commit affiché au démarrage (`reflex_translation_node.cpp:176`) | `[M]` : unité active ; `s1_reflexes/` **non suivi** sur le Jetson | — | Hermes + opérateur |
+| P1-05 | Le service `clawbot-reflexes` du dépôt est bien celui qui tourne sur le robot | à faire | P0-02 | le binaire lancé par l'unité est construit depuis `s1_reflexes/` versionné, commit affiché au démarrage (`reflex_translation_node.cpp:176`) | `[M]` 2027-01-01 : fichiers à `9f6bc79`, binaire compilé et installé à 19:31 (`strings` y trouve « reflexe vivant »), `commit.env` = `9f6bc79` ; **le processus en cours est encore celui de `4bed855`**, le redémarrage reste à faire par l'opérateur | `9f6bc79` | Hermes + opérateur |
 | P1-06 | Servo en échec jamais signalé (`-1` publié comme un angle valide) | à faire | — | un servo qui répond `-1` est publié `INVALID`, et un test le couvre | `clawbot_base_driver/clawbot_base_driver/base_driver.py:370` publie la valeur brute sans contrôle | — | Hermes |
 
 ## Étape 2 — Robot et HIL
@@ -84,8 +84,8 @@ les protections vérifiées et l'opérateur présent.
 
 | ID | Tâche | Statut | Dépend de | Critère | Preuve | Commit | Acteur |
 |---|---|---|---|---|---|---|---|
-| P2-01 | Un nœud unique publie l'armement, l'état et le permis de mouvement | à faire | P1-05 | `/safety/reflex_permit` a **1** éditeur à 20 Hz ; une consigne sur `/cmd_vel/skill` fait rouler sans dérogation | `[M]` : 0 éditeur, 1 abonné ; `[P]` `robot/releve-lecture-seule.txt` | — | Hermes |
-| P2-02 | Arbre du robot propre et sur une branche publiée | à faire | — | Jetson sur une branche publiée, `git status` vide | `[M]` : `HEAD` détaché sur `4bed855`, 1 fichier modifié, 4 entrées non suivies dont `s1_reflexes/` | — | opérateur |
+| P2-01 | Un nœud unique publie l'armement, l'état et le permis de mouvement | proposition à valider | P1-05 | `/safety/reflex_permit` a **1** éditeur à 20 Hz ; une consigne sur `/cmd_vel/skill` fait rouler sans dérogation | `[M]` : 0 éditeur, 1 abonné ; proposition en fin de document | — | Hermes |
+| P2-02 | Arbre du robot propre et sur une branche publiée | fait | — | Jetson sur une branche publiée, `git status` vide | `[M]` 2027-01-01 : `feat/carto-prehension` @ `9f6bc79`, arbre propre, sauvegarde `/home/jetson/sauve-20270101-1927` | `9f6bc79` | opérateur |
 | P2-03 | Mode `hil` avec le Jetson dans la boucle | à faire | P2-01, P2-02 | le même scénario passe en `sim` et en `hil`, latence et cadences relevées | `[P]` `README.md` : `clawbot hil` est aujourd'hui un **factice local, sans Jetson** | — | Hermes |
 | P2-04 | Renommer `clawbot hil` en `clawbot factice` | à faire | — | `clawbot hil` renvoie le même avertissement qu'aujourd'hui, `factice` est le nom documenté | `clawbot:596-598` (`hil` = ancien alias de `factice`) | — | Hermes |
 | P2-05 | Mesures robot sans rouler : hauteur du sol sous `base_link` | à faire | — | valeur datée, avec l'écart au modèle 7,6 cm expliqué | modèle : 7,6 cm (`/tf_static`) ; mesure de novembre : 6,4 cm | — | opérateur |
@@ -176,6 +176,74 @@ de P2-05 (hauteur réelle du sol) et ne seront admises qu'après cette mesure.
    toute demande de revue vers `main` les inclut. Décider si l'on publie d'abord `main`, ou si
    la revue porte sur l'ensemble.
 
+## Proposition à valider — P2-01, un seul noeud pour l'armement, l'etat et le permis
+
+**Rien n'est codé.** Cette section décrit ce qui serait fait ; l'opérateur valide avant.
+
+### Ce que la chaîne fait aujourd'hui, mesuré sur le robot le 2027-01-01
+
+| Maillon | Editeur | Abonné |
+|---|---|---|
+| `/servo_ctrl` | `clawbot-joy-teleop` (1) | `base_driver` **actuel** (code `4bed855`) |
+| `/arm/servo_cmd_req` | aucun (le contrôleur de bras est arrêté) | personne |
+| `/arm/servo_cmd_safe` | **aucun** | `base_driver` **nouveau** (code `9f6bc79`) |
+| `/safety/state` | **aucun** | 3 |
+| `/safety/reflex_permit` | **aucun** | 1 (le réflexe S1) |
+
+Deux éditeurs se disputent `/cmd_vel_safe` : `clawbot_safety/arbitrator.py:110` et
+`s1_reflexes/src/reflex_translation_node.cpp:110`. La décision C04 a tranché en faveur du
+réflexe et retiré l'arbitre de la capacité `base` ; son unité n'est plus dans
+`/etc/systemd/system`, donc `systemd` la voit **`not-found`**.
+
+Conséquence à la première bascule : `base_driver` n'écoute plus que `/arm/servo_cmd_safe`, que
+personne n'écrit ; `clawbot-arm-guard` a `Requires=clawbot-safety-arbitrator.service` et ne peut
+donc pas démarrer ; `clawbot-director` a la même exigence et ne redémarrera plus, ni au boot. **Le
+bras, manette comprise, devient muet.**
+
+### La solution proposée, une seule
+
+Extraire de `arbitrator.py` un noeud unique, `clawbot_safety/authority_node.py`, lancé par une
+unité `clawbot-safety-state.service` :
+
+- il publie **`/safety/state`** à 20 Hz (latched), **`/safety/reflex_permit`** à 20 Hz avec une
+  validité de 0,25 s, et **`/safety/hold`** ;
+- il **ne publie pas `/cmd_vel_safe`** : le réflexe S1 reste le seul éditeur de la consigne de
+  vitesse, exactement comme C04 l'a décidé ;
+- il garde les entrées de l'arbitre : `/safety/estop`, `/safety/complete_pbit`, `/joy`, `/odom`,
+  `/scan`, `/voltage` — c'est-à-dire le PBIT, le latch de défaut et la surveillance d'énergie.
+
+Puis trois changements d'unités, et rien d'autre :
+
+| Unité | Aujourd'hui | Devient |
+|---|---|---|
+| `clawbot-director.service` | `Requires=clawbot-safety-arbitrator.service` | `Requires=clawbot-safety-state.service` |
+| `clawbot-arm-guard.service` | `Requires=clawbot-safety-arbitrator.service ros2-driver-node.service` | `Requires=clawbot-safety-state.service ros2-driver-node.service` |
+| `clawbot-joy-teleop` | publie `/servo_ctrl` | publie `/arm/servo_cmd_req`, donc passe par le garde comme le contrôleur de bras |
+
+`clawbot-safety-arbitrator.service` reste dans le dépôt, **non installée et non activée** : ses
+deux fonctions sont séparées, l'autorité de vitesse est au réflexe, l'état et le permis au nouveau
+noeud, et aucun des deux ne peut publier `/cmd_vel_safe`.
+
+### Ce que la solution ne retire pas
+
+Aucun seuil, aucune tolérance, aucun cône, aucun latch. Le PBIT, `FAULT_LATCHED`, l'arrêt d'urgence
+et la coupure de la base restent là où ils sont. Le bras gagne au contraire une protection qu'il
+n'a pas aujourd'hui : il passera par `arm_guard`, qui n'est pour l'instant même pas installé.
+
+### Le test qui doit échouer
+
+`tests/test_unites_coherentes.py`, sans ROS ni robot, sur les fichiers `services/*.service` :
+
+1. tout `Requires=` et tout `After=` doit désigner une unité **présente dans le dépôt** — aujourd'hui
+   un `Requires=` vers une unité supprimée passe inaperçu ;
+2. toute unité exigée doit figurer dans la liste installée par le déploiement — c'est le cas qui a
+   produit `not-found` ;
+3. **une seule unité peut déclarer l'autorité d'un topic exclusif** (`/cmd_vel_safe`,
+   `/safety/state`, `/safety/reflex_permit`) : deux déclarations, et le test échoue. C'est la règle
+   qui aurait attrapé l'arbitre et le réflexe publiant tous deux `/cmd_vel_safe`.
+
+Le test échoue sur l'arbre d'aujourd'hui, ce qui est le but : il décrit l'état à corriger.
+
 ## Défauts ouverts
 
 | Défaut | Ce qui est constaté | Ce qui manque |
@@ -187,3 +255,7 @@ de P2-05 (hauteur réelle du sol) et ne seront admises qu'après cette mesure.
 | **Deux descriptions du robot** | `urdf/clawbot.urdf.xacro` (simulation, RViz, MoveIt) et `urdf/clawbot_x3plus.urdf` (robot, SRDF, tests) sont maintenus en parallèle. Les cinq articulations du bras ont mêmes origines, axes et limites ; les divergences relevées sont la borne haute de `grip_joint` (0,03 rad en simulation, 0 côté robot) et l'ajout de `astra_optical_joint` | supprimer l'un des deux, ou tester leur égalité |
 | **Arbre du robot sali** | corrigé le 2027-01-01 : le Jetson est passé de `4bed855` (HEAD détaché, 1 fichier modifié, 6 entrées non suivies) à **`feat/carto-prehension` @ `9f6bc79`, arbre propre**, après sauvegarde dans `/home/jetson/sauve-20270101-1927`. La décision C04 sur les capacités était déjà dans la branche. Reste : `s1_reflexes/` n'était pas la copie publiée (1 fichier d'écart, la trace de démarrage de `8d50b83`) — la compilation est faite, le **redémarrage du service** demande l'opérateur | `sudo systemctl restart clawbot-reflexes.service` (P1-05) |
 | **Rotation par goal** | résolu en simulation le 2027-01-01 : 6 essais, 3 par sens, **6/6 conformes** à ±1,9 %, **zéro `invalid_input`**, inclinaison maximale 0,45° pour un seuil de 12°. L'échec de `dir-tourneG-01` datait d'avant le correctif de châssis `712d3ff` | rien à corriger côté simulation ; reste à le refaire **sur le robot** avec le jeton (P3-03) |
+| **Bras muet après redémarrage du pilote** | le `base_driver` de `9f6bc79` n'écoute plus que `/arm/servo_cmd_safe` (`base_driver.py:146`) ; ni `clawbot-arm-guard` (absent de `/etc`, et il exige l'arbitre `not-found`) ni aucun autre nœud ne publie ce topic. `[M]` : `/arm/servo_cmd_safe` 0 éditeur, 1 abonné. La manette est orpheline de la même façon : elle publie `/servo_ctrl`, que plus personne n'écoute | le nœud unique + la manette vers `/arm/servo_cmd_req` (P2-01) |
+| **`clawbot-director` contre S1** | son unité installée porte `Requires=clawbot-safety-arbitrator.service`, que systemd voit **`not-found`** (`LoadState=not-found`, l'unité n'est plus dans `/etc`). Il tourne encore parce qu'il a démarré le 2026-12-31 18:04, avant la suppression. Au prochain redémarrage **et au boot**, il ne démarrera pas | même correction (P2-01) |
+| **Commits P15 absents de `feat`** | un seul commit de `4bed855` manque à `feat` : `4bed855` lui-même, qui ajoute au **racine** du dépôt le dossier du problème de rechargement de carte (`2026-12-08-fiche-rechargement-carte.md`, 327 lignes), deux copies du même bilan de prompts P15 à P24 (499 et 675 lignes, la seconde étant la plus complète) et `bilan_robot_2026-12-08.zip` (53 Ko). Aucun code, aucune configuration : l'effet sur `clawbot-slam` au prochain démarrage est **nul**, son YAML de paramètres est identique entre les deux commits. Conservé par le tag `archive-v2/jetson/deploye-avant-2027-01-01` | les verser sous `docs/legacy/` si l'on veut garder la trace dans `feat` (décision opérateur) |
+| **Unités systemd symlinkées dans l'arbre** | 24 des 26 unités installées sont des **liens** vers `/home/jetson/clawbot/services/*.service`. Changer de branche change donc la définition des unités sans `daemon-reload` ; `clawbot-reflexes` et `clawbot-slam` sont déjà `NeedDaemonReload=yes`. Un `daemon-reload` ou un reboot chargera les unités de `9f6bc79` | décider de la bascule des unités en même temps que du redémarrage (opérateur) |

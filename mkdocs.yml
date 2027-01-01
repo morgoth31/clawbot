@@ -138,6 +138,7 @@ nav:
           - Cohérence et approche: knowledge-base/02_Software/llm2ros_bridge_coherence_et_approche.md
   - Robot (architecture):
       - Vue d'ensemble: robot/index.md
+      - Retour arrière du Jetson (2027-01-01): robot/procedure-retour-arriere-2027-01-01.md
       - Matériel:
           - Jetson Orin NX: knowledge-base/01_Hardware/jetson_orin_nx.md
           - Carte Rosmaster X3: knowledge-base/01_Hardware/rosmaster_x3_mcu.md
