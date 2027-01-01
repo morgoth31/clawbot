@@ -45,8 +45,13 @@ modele_visible() {
 }
 
 controleurs_visibles() {
-    # « Publisher count: 0 » est le cas du pont seul ; un modèle chargé en publie au moins un.
-    ros2 topic info /joint_states 2>/dev/null | grep -qE "Publisher count: *[1-9]"
+    # Le service nait avec `gz_ros2_control`, *dans* le modèle. Compter les éditeurs de
+    # `/joint_states` était un faux positif de la même famille que celui des topics : c'est le pont
+    # qui l'annonce, à vide. Mesuré le 2027-01-01 à 11:00 : la pose s'est déclarée réussie à +9 s
+    # (« /joint_states publiés ») sur un essai où `ign model --list` ne voyait aucun modèle et où
+    # aucun scan n'est arrivé. Le pont ne crée que des topics, jamais de service : le gestionnaire
+    # de contrôleurs, lui, ne peut exister que si le modèle est là.
+    ros2 service list 2>/dev/null | grep -qx "/controller_manager/list_controllers"
 }
 
 horodate "début : monde=$MONDE nom=$NOM tentatives=$TENTATIVES délai=${DELAI_TENTATIVE}s échéance=${ECHEANCE}s"
@@ -71,10 +76,10 @@ for essai in $(seq 1 "$TENTATIVES"); do
         exit 0
     fi
     if controleurs_visibles; then
-        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, /joint_states publiés)"
+        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, gestionnaire de contrôleurs présent)"
         exit 0
     fi
-    horodate "essai $essai : modèle absent et aucun /joint_states"
+    horodate "essai $essai : modèle absent et pas de gestionnaire de contrôleurs"
 done
 
 horodate "échec : le modèle $NOM n'est pas dans le monde $MONDE après $TENTATIVES essais"
