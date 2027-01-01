@@ -84,6 +84,15 @@ while :; do
     sleep 1
 done
 
+etat_transport() {
+    # Combien de services le monde annonce-t-il, et combien de modèles voit-il ? Relevé *avant* et
+    # *après* chaque création : c'est ce couple qui dira si le transport se casse avant (cause) ou
+    # après (conséquence) la requête de création.
+    printf 'services=%s modeles=%s' \
+        "$(ign service -l 2>/dev/null | grep -c '/world/')" \
+        "$(ign model --list 2>/dev/null | grep -c . || true)"
+}
+
 for essai in $(seq 1 "$TENTATIVES"); do
     if modele_visible; then
         horodate "modèle $NOM déjà présent dans le monde $MONDE"
@@ -95,10 +104,11 @@ for essai in $(seq 1 "$TENTATIVES"); do
     fi
     # Création tentée sans condition : le client attend lui-même le service, et un échec de
     # découverte côté `ign` ne doit plus empêcher la pose.
-    horodate "essai $essai : create (délai ${DELAI_TENTATIVE}s)"
+    horodate "essai $essai : create (délai ${DELAI_TENTATIVE}s) — avant : $(etat_transport)"
     timeout "$DELAI_TENTATIVE" ros2 run ros_gz_sim create -world "$MONDE" -file "$FICHIER" \
         -name "$NOM" -x 0 -y 0 -z 0.01 >/dev/null 2>&1 || horodate "essai $essai : create sans réponse"
     sleep 1
+    horodate "essai $essai : après create — $(etat_transport)"
     if modele_visible; then
         horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles)"
         exit 0
