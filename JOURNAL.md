@@ -817,3 +817,69 @@ Reste      : (a) RTAB-Map n'est pas installé dans l'image `lab-desktop` — le 
    du robot : l'oublier, c'est 4,4 cm sur un budget de 5 cm. Et la demi-épaisseur du panneau
    était comptée deux fois — biais systématique de +1,00 cm sur les trois cibles, qui
    ressemblait à une imprécision du capteur.
+## 2027-01-01 17:40 — campagne SIL : série de référence, précision, directions, factice, robot
+
+Fait       : étapes 4 à 7 du plan `2027-01-01_152026-campagne-sil-2027-01-01.md`.
+Preuve     : quatre séries jugées par `clawbot_sim/scripts/verifier_serie.py`, code 0 sur trois
+             d'entre elles, une rouge. Aucun seuil modifié, aucune relance, image figée
+             `clawbot/lab-desktop:humble-urdf`, HEAD `1fb226a`.
+
+| série | essais | critère | distances (m) | écart | scan (Hz) | rtf |
+|---|---|---|---|---|---|---|
+| `ref-01` 0,30 m | 10/10 CONFORME | atteint | 0,28000 – 0,28001 | −2,00 cm | 8,67 – 9,07 | 0,87 – 0,91 |
+| `prec-01` 1,00 m | 10/10 CONFORME | atteint | 0,98000 – 0,98010 | −2,00 cm | 8,95 – 9,12 | 0,89 – 0,91 |
+| `dir-recul-01` −0,30 m | 3/3 CONFORME | atteint | −0,2800 – −0,2801 | +2,00 cm | 8,96 – 9,08 | 0,90 – 0,91 |
+| `dir-gauche-01` +0,30 m | 3/3 CONFORME | atteint | 0,2800 – 0,2801 | −2,00 cm | idem | idem |
+| `dir-droite-01` −0,30 m | 3/3 CONFORME | atteint | −0,2800 – −0,2803 | +1,97 cm | idem | idem |
+| `dir-tourneG-01` +1,57 rad | 0/1, 2 INDÉTERMINÉS | **NON atteint** | 1,1992 rad (−21,25°) | — | 8,97 | 0,90 |
+| `factice-01` 1,00 m | 5/5 CONFORME | atteint | 0,9801 – 0,9807 | −1,93 cm | 10,0 | 1,00 |
+
+Dispersion : σ = 0,05 mm sur `ref-01` et `prec-01` (10 essais chacune), 0,23 mm sur `factice-01`.
+Le déplacement est reproductible au dixième de millimètre **en simulation** — c'est la signature
+d'un banc déterministe, pas une performance du robot.
+
+Le déficit de −2 cm est **additif et constant** : identique à 0,30 m et à 1,00 m, dans les deux
+sens et sur les deux axes. Il vient de l'arrêt de la boucle à `tolerance_m = 0.02`.
+
+Comparaison SIL/factice : moyennes 0,98002 m contre 0,98046 m, écart **0,045 %** (critère 5 %).
+Le juge refuse de comparer deux séries de même backend — vérifié, code 1.
+
+### La rotation échoue, et ce n'est pas la géométrie
+
+`dir-tourneG-01` essai-01 : goal accepté, `outcome=1`, `NO_PROGRESS`, message « blocage :
+aucune rotation mesurée » après 40 s et 1,1992 rad sur 1,57 commandés. Journaux : 494 cycles
+`allowed` (wz = 0,8), 512 `invalid_input` (wz forcé à 0), tous porteurs de `alertes = 4`, soit
+le bit `kInclinaison`. La translation tolère cette alternance (sa boucle attend d'arriver), la
+rotation non : son garde-fou de progression abandonne.
+
+Deux hypothèses successives, une seule tenue :
+
+1. **Matrice `imu_vers_base` fausse** — calculée depuis l'URDF généré, sa troisième ligne est
+   `(−0,0001 ; 0 ; −1)`, et avec l'accélération mesurée `az = −9,81` (500 échantillons, un seul
+   éditeur) l'inclinaison vaut **0,0°**. Elle est donc correcte. L'inversion que j'ai essayée a
+   bloqué 86 cycles sur 86 au lieu de la moitié : correctif annulé, arbre propre.
+2. **Ce qui reste** : l'alerte tombe alors que l'inclinaison mesurée est nulle. Il faut une trace
+   dans le nœud (inclinaison, alertes, âges, un enregistrement par cycle) pour trancher entre un
+   signe qui bascule par instants et un autre chemin de garde. Non fait : cela touche le fichier
+   de sûreté, même en ajout de journal.
+
+`rear_m` vaut **0,0 m** dans tous les cycles, y compris quand 2,8 m sont libres derrière : mesure
+arrière à instruire, sans effet sur le blocage (`rotation_libre` reste vrai).
+
+### Robot : personne ne publie le permis
+
+Relevé en lecture seule, `ROS_DOMAIN_ID=28`, aucun envoi, aucun redémarrage :
+
+- `/safety/reflex_permit` : **0 éditeur**, 1 abonné (`reflex_translation`).
+- `/safety/state` : **0 éditeur**, 3 abonnés (`director`, `health_monitor`, `skill_server`).
+- `/cmd_vel_safe` : 1 éditeur (`reflex_translation`), 3 abonnés — le réflexe est bien seul à écrire.
+- `clawbot-reflexes` : active. `clawbot-safety-arbitrator` : **inactive**.
+
+Le réflexe n'accepte une consigne que si le permis est frais (`permis_timeout_s` 0,25 s) **ou**
+si une dérogation l'assume. Sans éditeur du permis, la seule voie de mouvement sur le robot est
+la dérogation — c'est exactement ce que la V3 doit interdire en marche normale. L'arrêt en cas de
+mort du réflexe est en revanche couvert : `base_driver.py:384` arrête les moteurs après
+`cmd_timeout_s` (0,3 s) sans consigne non nulle.
+
+Commit     : à venir (branche `campagne/sil-2027-01-01`).
+Reste      : étape 8 (30 démarrages sonde lourde, pince), étape 9 (rapport, publication).
