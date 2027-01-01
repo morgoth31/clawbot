@@ -25,6 +25,36 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — 15:00 : le segfault du serveur, instruit sans être reproduit
+
+Mesure    : 60 essais sur l'image corrigée — **59 verts, 1 échec**. L'échec (essai 60) est un
+            **Segmentation fault** du serveur Gazebo, `exit code -11`, avant tout chargement de monde :
+            `No service providers` sur `/world/piece/create`, `/state`, `/scene/info`, et
+            `Service call to [/gazebo/worlds] timed out`.
+Pile      : le gestionnaire de signaux d'ignition a écrit la pile dans le journal —
+            `#0 getenv`, `#1 ignition::transport::v11::env(...)`, `#2..#5 libignition-transport11.so.11`
+            (thread 112, celui de la découverte). Le plantage est donc **dans ignition-transport**, au
+            démarrage, et non dans la physique ni dans notre plugin.
+Source    : ignition-transport 11.4.2 (étiquette vérifiée) — `env()` est
+            `std::getenv(_name.c_str())` (src/Helpers.cc:33) ; le seul appelant du chemin de découverte
+            est l'initialiseur de `Discovery` qui évalue `hostAddr(determineHost())`
+            (Discovery.hh:131), et `determineHost()` commence par `env("IGN_IP", …)`
+            (NetUtils.cc:127). `getenv` depuis un thread secondaire, pendant qu'un autre thread peut
+            appeler `setenv` (rclcpp/rmw en pose au démarrage via gz_ros2_control), est un terrain
+            connu de corruption de l'environnement.
+Non établi: **non reproduit** : 25 lancements serveur seul + 16 lancements pile complète = 41 essais,
+            zéro plantage. À 1/60, 41 essais ont environ une chance sur deux de ne rien montrer : je ne
+            peux donc pas conclure sur le taux, ni sur le rôle d'`IGN_IP`.
+Corrélation: le seul plantage observé est arrivé dans la **première campagne où `IGN_IP=127.0.0.1`
+            était posé** (ajout de la même heure, sur demande d'isolation réseau). Aucun plantage les
+            heures précédentes, sur plusieurs centaines de lancements — mais n = 1, ce n'est pas une
+            preuve. À noter que `IGN_PARTITION`, déjà posé par essai, suffit à isoler la découverte :
+            `IGN_IP` n'apporte rien de plus dans ce montage.
+Suite     : soit retirer `IGN_IP` et relancer 60 essais (une variable, 55 min), soit installer les
+            symboles d'ignition-transport et obtenir le fichier:ligne des images #2 à #5 (~30 min de
+            compilation). Le second est le seul qui instruise vraiment ; le premier est le seul qui
+            tienne dans l'heure demandée.
+
 ## 2027-01-01 — 12:45 : la création détruit le registre du monde, et trois témoins ont menti
 
 Mesure    : quatre campagnes de 30 dans la journée — 28, 29, 24, 28 verts. La troisième à 24/30 ne
