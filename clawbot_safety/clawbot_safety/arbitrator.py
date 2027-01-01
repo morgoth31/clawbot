@@ -79,13 +79,15 @@ class Arbitrator(Node):
         """
         super().__init__(nom, context=context)
         self._avec_sortie = bool(avec_sortie_vitesse)
-        self.interlock = BaseArmInterlock()
         self._horloge = monotonic
         self._horodatages_hors_referentiel = 0
         self._declarer_parametres()
 
         stale_s = float(self.get_parameter("stale_s").value)
         cmd_timeout_s = float(self.get_parameter("cmd_timeout_s").value)
+        self.interlock = BaseArmInterlock(stale_s=stale_s)
+        self._jeton_unique = (not self._avec_sortie
+                              and bool(self.get_parameter("jeton_usage_unique").value))
         token_file = str(self.get_parameter("operator_token_file").value)
         expected_token = self._load_operator_token(token_file)
 
@@ -96,6 +98,7 @@ class Arbitrator(Node):
             stale_s=stale_s,
             operator_token=expected_token if expected_token is not None else "__UNCONFIGURED_FAIL_CLOSED__",
             allow_holonomic_unqualified=False,
+            jeton_obligatoire=not self._avec_sortie,
         )
         self.imu_est = ImuAttitudeEstimator(max_age_s=stale_s)
         self.arm_prop = ArmProprioception(max_age_s=1.5)
@@ -106,6 +109,7 @@ class Arbitrator(Node):
         self._last_volt_mono = None
         self._last_imu = None
         self._last_odom_mono = None
+        self._last_arm_mono = None
         self._estop_hw_active = False
         self._durees = []
         self.derniere_sortie = (0.0, 0.0, 0.0)
@@ -135,15 +139,6 @@ class Arbitrator(Node):
         # Vitesse MESURÉE : `base_speed_zero` ne se déduit jamais d'une consigne.
         self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data)
 
-        # Une commande de bras *est* la demande de réservation. Sans cet abonnement, la
-        # réservation ne pouvait s'ouvrir que si le bras sortait du transport — or c'est
-        # `arm_guard` qui l'en empêchait, faute de réservation : chacun attendait l'autre.
-        # Constaté en simulation le 2027-01-02, rejeu base/rotation/bras : geste refusé, aucune
-        # réservation, base jamais bloquée.
-        if not self._avec_sortie:
-            self.create_subscription(Int32MultiArray, "/arm/servo_cmd_req",
-                                     self._sur_demande_bras, 10)
-
         self.create_subscription(Bool, "/teleop/deadman", self._on_deadman, 10)
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, "/voltage", self.on_volt, 10)
@@ -157,6 +152,10 @@ class Arbitrator(Node):
         self.create_service(Trigger, "/safety/arm_autonomous", self._sur_arm_autonomous)
         self.create_service(Trigger, "/safety/disarm", self._sur_disarm)
         self.create_service(Trigger, "/safety/reset_estop", self._sur_reset_estop)
+        if not self._avec_sortie:
+            self.create_subscription(Int32MultiArray, "/arm/servo_cmd_req",
+                                     self._on_commande_bras, 10)
+            self.create_service(Trigger, "/safety/reserver_bras", self._sur_reserver_bras)
         # DEC-LAB-08 : reprise explicite après un arrêt protecteur.
         self.create_service(Trigger, "/safety/resume_mission", self._sur_resume_mission)
 
@@ -168,6 +167,9 @@ class Arbitrator(Node):
         self.declare_parameter("stale_s", STALE_S, d)
         self.declare_parameter("cmd_timeout_s", CMD_TIMEOUT_S, d)
         self.declare_parameter("operator_token_file", "", d)
+        # Nœud d'état seulement : le fichier est effacé avant d'armer. Un jeton laissé en place
+        # permettrait à n'importe quel programme d'appeler /safety/arm_autonomous.
+        self.declare_parameter("jeton_usage_unique", True, d)
         self.declare_parameter("inputs.names", [n for n, *_ in ENTREES_PAR_DEFAUT], d)
         self._entrees = {}
         for nom, topic, priorite, timeout in ENTREES_PAR_DEFAUT:
@@ -185,6 +187,40 @@ class Arbitrator(Node):
             return None
         tok = p.read_text(encoding="utf-8").strip()
         return tok if len(tok) >= 16 else None
+
+    def _jeton_pour_acte(self):
+        """Jeton présenté pour un acte d'opérateur (armer, réarmer, reprendre).
+
+        Nœud d'état : le fichier est lu **à cet instant** et effacé avant usage ; s'il ne peut
+        pas l'être, l'acte est refusé. L'ancien arbitre garde son comportement.
+        """
+        chemin = str(self.get_parameter("operator_token_file").value)
+        tok = self._load_operator_token(chemin)
+        if self._avec_sortie:
+            return tok
+        if tok is not None and self._jeton_unique:
+            try:
+                pathlib.Path(chemin).unlink()
+            except OSError as exc:
+                self.get_logger().error(f"jeton non effaçable, acte refusé : {exc}")
+                tok = None
+        self.authority._operator_token = tok
+        return tok
+
+    def _on_commande_bras(self, _msg) -> None:
+        self.interlock.commande_bras(self._now_mono())
+
+    def _sur_reserver_bras(self, _req, resp):
+        """Demande du bras avant le premier mouvement. Accordée au cycle suivant si la base est
+        mesurée immobile ; l'appelant attend `bras_reserve: true` sur /safety/state."""
+        now = self._now_mono()
+        immobile = self.interlock.base_immobile_depuis(now)
+        if immobile is None or immobile < self.interlock.immobile_duree_s:
+            resp.success, resp.message = False, "BASE_EN_MOUVEMENT"
+            return resp
+        self.interlock.demander_bras(now)
+        resp.success, resp.message = True, "DEMANDE_ENREGISTREE"
+        return resp
 
     def _now_mono(self) -> float:
         # Horloge injectable : les bancs simulent le temps, le nœud utilise
@@ -251,13 +287,13 @@ class Arbitrator(Node):
         return resp
 
     def _sur_arm_manual(self, _req, resp):
-        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        tok = self._jeton_pour_acte()
         rep = self.authority.arm_operator(requester="operator_t0", mode="manual", auth_token=tok)
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
     def _sur_arm_autonomous(self, _req, resp):
-        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        tok = self._jeton_pour_acte()
         rep = self.authority.arm_operator(requester="operator_t0", mode="autonomous", auth_token=tok)
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
@@ -275,7 +311,7 @@ class Arbitrator(Node):
         actif, arrêt protecteur en cours, capteurs sains. Le jeton opérateur est
         lu dans le fichier configuré, comme pour le réarmement du verrou.
         """
-        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        tok = self._jeton_pour_acte()
         rep = self.authority.resume_mission(
             requester="operator_resume",
             sensors_healthy=self._sensors_healthy(self._now_mono()),
@@ -285,7 +321,7 @@ class Arbitrator(Node):
         return resp
 
     def _sur_reset_estop(self, _req, resp):
-        tok = self._load_operator_token(str(self.get_parameter("operator_token_file").value))
+        tok = self._jeton_pour_acte()
         rep = self.authority.reset_estop(
             requester="operator_t0",
             hardware_clear=not self._estop_hw_active,
@@ -333,6 +369,9 @@ class Arbitrator(Node):
         now = self._now_mono()
         for idx, raw in enumerate(msg.data[:6], start=1):
             self.arm_prop.record_measured(idx, float(raw), acquired_mono_s=now, received_mono_s=now)
+        # Un servo muet rend -1 : la trame ne compte pas comme une mesure du bras.
+        if len(msg.data) >= 6 and all(v >= 0 for v in msg.data[:6]):
+            self._last_arm_mono = now
         self._noter_duree(debut)
 
     def on_odom(self, msg: Odometry) -> None:
@@ -340,50 +379,33 @@ class Arbitrator(Node):
         v = msg.twist.twist
         self._last_odom_mono = self._now_mono()
         self.interlock.observe_base(math.hypot(float(v.linear.x), float(v.linear.y)),
-                                    self._last_odom_mono)
+                                    self._last_odom_mono, float(v.angular.z))
 
     def _sensors_healthy(self, now: float) -> bool:
         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
 
-    def _sur_demande_bras(self, _msg: Int32MultiArray) -> None:
-        """Une consigne de bras arrive : quelqu'un demande le bras, donc la réservation.
-
-        On ne regarde même pas le contenu : c'est l'*intention* de bouger qui compte, et une
-        consigne refusée plus tard par `arm_guard` laissera simplement la réservation se
-        refermer faute de mouvement. Lire les angles pour décider reviendrait à demander au
-        bras de bouger pour prouver qu'il veut bouger.
-        """
-        self.interlock.demander_bras(self._now_mono())
-
     def _tick_etat(self, now: float) -> None:
         """Mode P2-01 : armement, état, permis. Aucune vitesse n'est publiée."""
         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         arm_ok, _ = self.arm_prop.is_in_transport_envelope(now)
-        self.interlock.observe_bras(en_transport=bool(arm_ok), actif=not bool(arm_ok), t=now)
+        self.interlock.observe_bras(bool(arm_ok), now)
 
-        if self._last_imu is not None:
-            att = self.imu_est.evaluate(
-                self._last_imu["quat"], self._last_imu["cov0"], self._last_imu["accel"],
-                self._last_imu["acq"], self._last_imu["rx"], now,
-            )
-            age_imu = (now - self._last_imu["acq"]) if self._last_imu else 99.0
-            del att
-        else:
-            age_imu = 99.0
-        age_scan = scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0
-        age_volt = batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0
-        age_odom = (now - self._last_odom_mono) if self._last_odom_mono is not None else None
-        age_arm = self.arm_prop.age_s(now) if hasattr(self.arm_prop, "age_s") else None
-        if age_arm is None:
-            age_arm = 0.0 if arm_ok else None
+        def age(instant):
+            return None if instant is None else now - instant
 
-        mesures = Mesures(age_odom_s=age_odom, age_scan_s=age_scan, age_imu_s=age_imu,
-                          age_voltage_s=age_volt, age_arm_s=age_arm)
-        dec = self.interlock.decision(now, mesures, estop_latche=self.authority.estop_latched,
-                                      etat=self.authority.global_state.value)
+        mesures = Mesures(
+            age_odom_s=age(self._last_odom_mono),
+            age_scan_s=scan.acquisition_age_s,
+            age_imu_s=age(self._last_imu["acq"]) if self._last_imu is not None else None,
+            age_voltage_s=batt.acquisition_age_s,
+            age_arm_s=age(self._last_arm_mono))
+        dec = self.interlock.decision(
+            now, mesures, estop_latche=self.authority.estop_latched,
+            etat=self.authority.global_state.value,
+            permis_vie=self.authority.permis_reflexe(bool(arm_ok), now))
 
         self.pub_hold.publish(Bool(data=bool(dec.hold)))
         self.pub_reflex_permit.publish(String(data=dec.permis_base))

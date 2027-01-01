@@ -36,7 +36,7 @@ def interlock_pret(t=10.0, immobile_depuis=5.0):
     """Base mesurée immobile, bras en transport et inactif."""
     itl = BaseArmInterlock()
     itl.observe_base(0.0, t - immobile_depuis)
-    itl.observe_bras(en_transport=True, actif=False, t=t - immobile_depuis)
+    itl.observe_bras(en_transport=True, t=t - immobile_depuis)
     return itl
 
 
@@ -51,7 +51,8 @@ def test_mort_du_noeud_pendant_un_deplacement_arrete_la_base():
     """Nœud tué en plein déplacement : la base ne peut plus être autorisée."""
     itl = interlock_pret()
     # La base roule : le nœud publie « autonomous », puis meurt sans rien publier d'autre.
-    assert itl.decision(10.0, mesures_fraiches(), False, "ARMED_AUTONOMOUS").permis_base \
+    assert itl.decision(10.0, mesures_fraiches(), False, "ARMED_AUTONOMOUS",
+                       permis_vie=PERMIS_AUTONOME).permis_base \
         == PERMIS_AUTONOME
     t_mort = 10.0
     # 0,24 s plus tard, le dernier permis publié vaut encore.
@@ -80,16 +81,21 @@ def test_relance_sans_jeton_aucun_permis_autonome():
 def test_relance_la_consigne_en_attente_est_invalidee():
     """La consigne qui dormait dans le tampon ne doit pas repartir seule."""
     itl = interlock_pret()
-    # Le bras sort du transport : la réservation s'ouvre.
-    itl.observe_bras(en_transport=False, actif=True, t=11.0)
-    dec = itl.decision(11.1, mesures_fraiches(), False, "ARMED_AUTONOMOUS")
+    # Un geste est demandé, la réservation s'ouvre, puis le bras sort du transport.
+    itl.demander_bras(11.0)
+    itl.decision(11.0, mesures_fraiches(), False, "ARMED_AUTONOMOUS",
+                 permis_vie=PERMIS_AUTONOME)
+    itl.observe_bras(en_transport=False, t=11.0)
+    dec = itl.decision(11.1, mesures_fraiches(), False, "ARMED_AUTONOMOUS",
+                       permis_vie=PERMIS_AUTONOME)
     assert dec.reservation_bras is True
     assert dec.permis_base == PERMIS_BLOQUE
     assert dec.base_speed_zero is True  # mesuré, pas déduit d'une consigne
 
     # Retour en transport et repos : la réservation se clôt et invalide la consigne dormante.
-    itl.observe_bras(en_transport=True, actif=False, t=11.5)
-    dec = itl.decision(12.2, mesures_fraiches(), False, "ARMED_AUTONOMOUS")
+    itl.observe_bras(en_transport=True, t=11.5)
+    dec = itl.decision(12.2, mesures_fraiches(), False, "ARMED_AUTONOMOUS",
+                       permis_vie=PERMIS_AUTONOME)
     assert dec.reservation_bras is False
     assert dec.invalider_commandes_base is True
     assert dec.permis_base == PERMIS_AUTONOME
@@ -98,7 +104,8 @@ def test_relance_la_consigne_en_attente_est_invalidee():
 def test_apres_relance_une_mesure_perimee_bloque_encore():
     """Le nœud relancé n'a d'abord aucune mesure : la base reste bloquée jusqu'à la première."""
     itl = BaseArmInterlock()
-    dec = itl.decision(0.5, Mesures(None, None, None, None, None), False, "READY_DISARMED")
+    dec = itl.decision(0.5, Mesures(None, None, None, None, None), False, "READY_DISARMED",
+                       permis_vie=PERMIS_BLOQUE)
     assert dec.hold is True
     assert dec.motif_hold == MOTIF_MESURE
     assert dec.permis_base == PERMIS_BLOQUE

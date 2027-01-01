@@ -328,7 +328,9 @@ def generate_launch_description() -> LaunchDescription:
             condition=IfCondition(PythonExpression(
                 ["'", LaunchConfiguration("autorite"), "' == 'etat'"])),
             parameters=[parametres_s1,
-                        {"operator_token_file": jeton, "use_sim_time": sim_time}],
+                        {"operator_token_file": jeton, "use_sim_time": sim_time,
+                         # Banc : le même jeton sert à toute une série.
+                         "jeton_usage_unique": False}],
         ),
 
         # S2 : le serveur d'actions.

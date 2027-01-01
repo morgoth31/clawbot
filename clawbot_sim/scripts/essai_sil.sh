@@ -50,7 +50,7 @@ etape=lancement
 # 900 s : la simulation doit survivre à la somme des délais ci-dessous, pas mourir au milieu.
 setsid timeout 900 ros2 launch clawbot_sim sim.launch.py backend:="$BACKEND" headless:=true \
     monde:="$MONDE" jeton_operateur:="$JETON_SIM" reflexe_actif:="$REFLEXE" \
-    pose_initiale:="$POSE_INITIALE" > "$essai/sim.log" 2>&1 &
+    pose_initiale:="$POSE_INITIALE" autorite:="${AUTORITE:-arbitre}" > "$essai/sim.log" 2>&1 &
 pid_sim=$!
 
 etape=attente_odom
