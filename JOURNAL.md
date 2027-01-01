@@ -25,6 +25,27 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — nuit : 60 démarrages, une cause trouvée, un taux divisé par deux
+
+Mesure 1  : **54/60 verts** (GPU headless, capture active). 6 indéterminés, signature unique :
+            `rtf 0,958` (la physique avance), modèle absent, 0 scan, 0 odom, `/world/piece/clock` muet,
+            mais `/world/piece/create`, `/state` et `/scene/info` **annoncés** avec un port différent
+            à chaque essai — donc le serveur courant, vivant et joignable.
+Cause     : `poser_robot.sh` conditionnait la création à `ign service -l | grep /world/<monde>/create`.
+            Quand le client `ign` ne voyait pas le service, la boucle **ne tentait jamais la création**
+            et échouait après 10 tours — sans avoir essayé une seule fois. Le « transport muet » que
+            je décrivais était un client intermittent, pas le serveur.
+Correctif : création tentée sans condition (timeout 25 s par tentative), et verdict sur deux
+            témoins dont un purement ROS, `/joint_states`, qui n'existe que si le modèle est créé et
+            que `gz_ros2_control` s'y charge. Commit `7a2489b`.
+Mesure 2  : **57/60 verts** avec le correctif — soit 5 % au lieu de 10 %. Le taux baisse, le défaut
+            **n'est pas supprimé**. Les 3 échecs restants (essais 01, 17, 22) montrent cette fois
+            **aucun service annoncé** au moment de la capture, avec `rtf 0,93-0,95`.
+Lecture   : avec 10 tentatives de 25 s, la pose peut consommer 250 s alors que le lancement est borné
+            à 200 s : la capture instrumente alors un serveur déjà tué par ce timeout. Prochaine
+            mesure à faire : borner la pose (3 tentatives, échéance globale) et horodater serveur,
+            pose et capture, pour ne plus instrumenter un cadavre.
+
 ## 2027-01-01 — journal du Jetson : cause retenue et correctifs préparés
 
 Cause     : **rotation d'un journal volatil**. `/var/log/journal` absent, donc tout dans `/run` (RAM) ;
