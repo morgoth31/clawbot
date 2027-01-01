@@ -202,10 +202,11 @@ def generate_launch_description() -> LaunchDescription:
             output="screen",
             condition=IfCondition(gazebo_gui),
         ),
-        # `--headless-rendering` (CLAWBOT_HEADLESS_RENDERING=true) fait rendre par l'EGL
-        # device : mesuré, /scan passe de 1,5 à 10,5 Hz et le GPU monte à 31 %. Mais sur cette
-        # machine le SceneBroadcaster ne répond alors plus (`/world/piece/state` expiré, robot
-        # jamais posé). La configuration reste disponible pour la mesure, pas par défaut.
+        # `--headless-rendering` fait rendre par l'EGL device. Le commentaire d'origine affirmait que
+        # le SceneBroadcaster ne répondait alors plus (state expiré, robot jamais posé) : mesuré le
+        # 2027-01-01, c'était faux — l'ICD EGL NVIDIA n'était simplement pas monté, donc le rendu
+        # retombait sur Mesa (logiciel). Avec l'ICD monté : 5/5 démarrages verts, 0 « Timed out
+        # waiting for state », modèle posé, /scan 13,3-14,7 Hz (contre 1,9-2,1 Hz en logiciel).
         ExecuteProcess(
             cmd=["ign", "gazebo", "-s", "-r", "-v", "2"] + RENDU_FLAGS + [chemin_monde],
             additional_env=env_gazebo,
