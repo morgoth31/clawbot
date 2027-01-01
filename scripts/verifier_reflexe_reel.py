@@ -16,6 +16,7 @@ Provenance : jetson@192.168.1.47, ROS_DOMAIN_ID=28.
 
 import argparse
 import json
+import math
 import sys
 import time
 
@@ -35,6 +36,8 @@ class VerifReflexe(Node):
         self.safe = []
         self.decision = None
         self.x = None
+        self.y = None
+        self.yaw = None
         self.create_subscription(Twist, "/cmd_vel_safe", lambda m: self.safe.append(m.linear.x), 20)
         self.create_subscription(String, "/s1/reflex/decision", self._sur_decision, 10)
         self.create_subscription(Odometry, "/odom", self._sur_odom, 20)
@@ -47,6 +50,14 @@ class VerifReflexe(Node):
 
     def _sur_odom(self, m):
         self.x = m.pose.pose.position.x
+        self.y = m.pose.pose.position.y
+        q = m.pose.pose.orientation
+        # Lacet en convention ENU : c'est lui qui décide ce que `position.x` mesure vraiment.
+        self.yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                              1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
+    def pose(self):
+        return (self.x, self.y, self.yaw)
 
     def tourne(self, duree, vitesse=None, derogation=None):
         fin = time.time() + duree
@@ -91,6 +102,7 @@ def main(argv=None):
                           f"editeurs={editeurs}"))
         print(f"decision initiale : {n.decision}")
         x0 = n.x
+        pose0 = n.pose()
 
         # Dérogation, puis consigne.
         n.deroguer(True)
@@ -103,10 +115,28 @@ def main(argv=None):
                           f"echantillons={len(publiees)} moyenne={moyenne:.3f} m/s"))
         n.tourne(1.5)
         x1 = n.x
+        pose1 = n.pose()
         avance = (x1 - x0) if (x0 is not None and x1 is not None) else None
         resultats.append(("2. odometrie : deplacement positif de la consigne",
                           avance is not None and avance > 0.01,
                           f"x {x0:.4f} -> {x1:.4f} (delta {avance if avance is None else round(avance, 4)} m)"))
+
+        # Distance parcourue et projection attendue : sans le lacet, un déplacement en ligne droite
+        # peut sembler trop court alors qu'il se projette simplement sur un autre axe. C'est le point
+        # qui manquait pour trancher le « facteur 2,04 » (voir docs/CAMPAGNE_CALIBRATION.md).
+        if None not in (*pose0, *pose1):
+            dx = pose1[0] - pose0[0]
+            dy = pose1[1] - pose0[1]
+            distance = math.hypot(dx, dy)
+            cap = math.atan2(math.sin(pose0[2]), math.cos(pose0[2]))
+            projection = distance * math.cos(cap)
+            commande = args.vitesse * args.duree
+            print(f"\npose avant : x={pose0[0]:+.4f} y={pose0[1]:+.4f} lacet={math.degrees(pose0[2]):+.1f}°")
+            print(f"pose apres : x={pose1[0]:+.4f} y={pose1[1]:+.4f} lacet={math.degrees(pose1[2]):+.1f}°")
+            print(f"dx={dx:+.4f} dy={dy:+.4f} distance={distance:.4f} m  (consigne {commande:.3f} m)")
+            print(f"projection attendue sur x = distance*cos({math.degrees(cap):+.1f}°) = {projection:.4f} m")
+            print(f"rapport distance/consigne = {distance / commande * 100 if commande else float('nan'):.1f} %"
+                  f"   rapport x/consigne = {dx / commande * 100 if commande else float('nan'):.1f} %\n")
 
         # Levée : le réflexe doit repasser à zéro.
         n.deroguer(False)
