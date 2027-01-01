@@ -908,3 +908,37 @@ Reste      : (a) instrumentation du nœud de réflexes pour nommer la garde qui 
              rotation ; (b) faire suivre à `mimic_pince` `controller_state` ; (c) `rear_m = 0,0` ;
              (d) proposition V3 du permis ; (e) sol réel, HIL Jetson.
 Commit     : à venir.
+
+## 2027-01-01 19:20 — cartographie et préhension : image et vérifications B.7, B.8
+
+Fait       : surcouche d'image `clawbot_sim/docker/Dockerfile.carto` (image
+             `clawbot/lab-desktop:humble-carto`), puis les vérifications B.7 et B.8 du plan
+             `plan-cartographie-prehension.md`.
+Preuve     : `libignition-sensors6` = **6.10.0-1~jammy** (≥ 6.9.0 : le contournement de focale
+             n'est plus nécessaire en amont, les topics par caméra restent). `ros-humble-rtabmap-ros`
+             0.23.13, `ros-humble-depth-image-proc` et `explore_lite` (commit 28efc32, compilé
+             `--merge-install` dans /opt/ros/humble, donc visible sans source supplémentaire)
+             présents et résolus par `ros2 pkg prefix`.
+
+B.7 rotation, lue sur /odom, 10 s par consigne, réflexe en observation :
+
+| consigne (rad/s) | vitesse établie | écart | moyenne sur 10 s (temps simulation) | écart |
+|---|---|---|---|---|
+| 0,1 | 0,100 | 0,00 % | 0,0994 | −0,60 % |
+| 0,3 | 0,300 | 0,00 % | 0,2951 | −1,63 % |
+| 1,0 | 1,000 | 0,00 % | 0,9837 | −1,63 % |
+
+Critère ±5 % : **atteint**. Deux pièges de mesure corrigés en route, tous deux de mon fait :
+(a) diviser le lacet par le temps mural alors que le facteur temps réel vaut 0,92 fabrique un
+déficit de 10 % qui n'existe pas — la moyenne se calcule sur l'horodatage des messages
+d'odométrie ; (b) un publieur irrégulier tombait sous le chien de garde du pilote (0,3 s sans
+consigne non nulle = arrêt) : la consigne est maintenant rééditée par un minuteur à 20 Hz.
+
+B.8 caméras : `fx = 554,383` sur `/camera/color/camera_info` **et** `/camera/depth/camera_info`,
+`frame_id` = `astra_optical_frame`, 640 × 480. Critère 554 ± 1 : **atteint**.
+
+Effet de bord vérifié : après `colcon build`, plus aucun avertissement « deprecated ~/state » du
+contrôleur de pince — le correctif de `mimic_pince` du patch est bien celui qui manquait.
+
+Reste      : B.9 (pince, six articulations) et B.10 (MoveIt) en cours ; C.11 attend le jeton
+             d'armement de S1 que l'opérateur doit poser.
