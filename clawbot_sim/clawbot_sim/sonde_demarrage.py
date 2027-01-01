@@ -52,6 +52,11 @@ def juger(releve: dict, monde: str) -> tuple[str, str]:
     if profil is None:
         return INDETERMINE, f"aucun profil declare pour le monde {monde}"
 
+    if releve["horloge_simulee_s"] is None:
+        # Illisible n'est pas figé. Mesuré le 2027-01-01 : le topic d'horloge Gazebo n'a rien rendu
+        # pendant que `/clock` ROS avançait (facteur temps réel 0,958) — le monde tournait.
+        return INDETERMINE, ("horloge Gazebo illisible (transport muet) ; "
+                             "a confirmer par /clock ROS et /stats")
     if releve["horloge_simulee_s"] <= 0.0:
         return ROUGE, "horloge simulee figee (/stats immobile)"
     # La présence se lit dans la liste des modèles, jamais dans les topics : le pont

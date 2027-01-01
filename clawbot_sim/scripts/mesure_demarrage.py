@@ -114,8 +114,11 @@ def main() -> int:
     # Présence du modèle : la liste des modèles fait foi. `/model/clawbot/cmd_vel` est annoncé
     # par le pont ros_gz_bridge (qui s'y abonne) même sans modèle : ce topic ne prouve rien.
     faits["modele_present"] = "clawbot" in cmd("ign", "model", "--list")
-    faits["horloge_simulee_s"] = 1.0 if cmd(
-        "ign", "topic", "-e", "-t", f"/world/{monde}/clock", "-n", "2", limite=8).strip() else 0.0
+    # Horloge lue côté Gazebo. `None` veut dire « illisible », pas « figée » : le 2027-01-01, un
+    # essai a rendu ce topic muet pendant que /clock ROS avançait (RTF 0,958) — conclure « figée »
+    # était donc une erreur de mesure, pas un défaut du banc.
+    lecture = cmd("ign", "topic", "-e", "-t", f"/world/{monde}/clock", "-n", "2", limite=8).strip()
+    faits["horloge_simulee_s"] = 1.0 if lecture else None
     (sortie / "topics.txt").write_text(cmd("ign", "topic", "-l", limite=8))
 
     if args.sondes == "lourdes":

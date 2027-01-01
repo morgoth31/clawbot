@@ -103,3 +103,28 @@ def test_horloge_figee_est_rouge():
 def test_modele_absent_est_rouge():
     statut, motif = juger(releve(modele_present=False), "piece")
     assert statut == ROUGE and "modele" in motif
+
+
+def _r(**kw):
+    return releve(**kw)
+
+
+def test_horloge_illisible_est_indetermine_pas_rouge():
+    """Le 2027-01-01, un essai a conclu « horloge figée » alors que le monde tournait (RTF 0,958).
+
+    Le topic d'horloge Gazebo n'avait rien rendu ; c'était une mesure manquante, pas une panne.
+    Une capture incomplète ne doit jamais être rendue rouge.
+    """
+    releve = _r()
+    releve["horloge_simulee_s"] = None
+    statut, motif = juger(releve, "piece")
+    assert statut == INDETERMINE
+    assert "illisible" in motif
+
+
+def test_horloge_a_zero_reste_rouge():
+    releve = _r()
+    releve["horloge_simulee_s"] = 0.0
+    statut, motif = juger(releve, "piece")
+    assert statut == ROUGE
+    assert "figee" in motif

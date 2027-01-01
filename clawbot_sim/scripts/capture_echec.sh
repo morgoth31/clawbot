@@ -15,7 +15,10 @@
 set -o pipefail
 
 essai=${1:?repertoire de essai attendu}
+# Le nom de monde est le *stem* du fichier : `ign service -s /world/piece.sdf/stats` ne répond pas,
+# la vraie forme est `/world/piece/stats`. Constaté sur la première capture du 2027-01-01.
 monde=${2:-piece.sdf}
+monde=${monde%.sdf}
 
 [ -f "$essai/verdict.json" ] || { echo "capture_echec : verdict absent, rien à faire"; exit 0; }
 statut=$(sed -n 's/.*"statut": *"\([a-z]*\)".*/\1/p' "$essai/verdict.json" | head -1)
@@ -46,6 +49,8 @@ pid=$(pgrep -f "ign gazebo -s" | head -1)
             sysc=$(cat "$t/syscall" 2>/dev/null | cut -d' ' -f1)
             echo "$tid etat=$etat comm=$nom wchan=$wchan syscall=$sysc"
         done
+        echo "--- processus et enfants ---"
+        ps -eo pid,ppid,comm,args 2>/dev/null | grep -E "[i]gn gazebo|[i]gnition" | head -6
         echo "--- /proc/$pid/status (extraits) ---"
         grep -E "^(State|Threads|VmRSS)" /proc/"$pid"/status 2>/dev/null
         echo "--- /proc/$pid/stack (souvent réservé à root) ---"
