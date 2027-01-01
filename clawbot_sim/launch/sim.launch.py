@@ -91,6 +91,25 @@ def generate_launch_description() -> LaunchDescription:
             os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
         "GZ_SIM_SYSTEM_PLUGIN_PATH": os.path.join(
             os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
+        # `SDF_PATH` et `IGN_FILE_PATH` ne sont pas lus par notre code : ils sont déclarés ici
+        # vides pour que le serveur les *remplace* au lieu de les *ajouter*.
+        #
+        # `gz-sim` les écrit lui-même au démarrage : `Server::Server` construit d'abord
+        # `ServerPrivate` (donc le `transport::Node`, donc le fil de réception de la découverte),
+        # puis appelle `addResourcePaths()` (src/Util.cc), qui fait trois `setenv` — SDF_PATH,
+        # IGN_FILE_PATH, IGN_GAZEBO_RESOURCE_PATH. Mesuré le 2027-01-01 : ces écritures ont lieu
+        # 139 ms après le démarrage du processus, alors que sept fils tournent déjà.
+        #
+        # Or `setenv` qui *ajoute* une variable peut réallouer le tableau `environ` et libérer
+        # l'ancien, tandis que `getenv` le parcourt sans verrou depuis le fil de découverte
+        # (`Discovery::Version()` lit IGN_TRANSPORT_TOPIC_STATISTICS). Un lecteur qui marche sur le
+        # tableau libéré produit exactement la pile du plantage observé sur l'essai 60 :
+        # #0 getenv, #1 transport::env, #2-#5 Discovery, fil de réception, exit code -11.
+        # Déclarer les variables à l'avance transforme l'ajout en remplacement, ce qui ne réalloue
+        # plus le tableau. Mesure d'acceptation : plus aucun `setenv-ajoute` dans le journal du
+        # serveur (clawbot_sim/docker/journal_env.c, LD_PRELOAD), seulement des remplacements.
+        "SDF_PATH": os.environ.get("SDF_PATH", ""),
+        "IGN_FILE_PATH": os.environ.get("IGN_FILE_PATH", ""),
     }
     parametres_s1 = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                                  "clawbot_safety", "config", "arbitrator.yaml")

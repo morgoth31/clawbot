@@ -25,7 +25,63 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — 15:30 : cause du segfault établie — `addResourcePaths()` écrit pendant que le fil de découverte lit
+
+Correctif : ce que dit la section de 15:00 ci-dessous est faux sur un point. Le lecteur n'est **pas**
+            le constructeur de `Discovery`, qui s'exécute dans le fil principal et lit `IGN_IP`
+            avant qu'aucune écriture n'ait lieu. Le lecteur est le **fil de réception** de la
+            découverte, et l'écrivain est **gz-sim lui-même**, au démarrage du serveur.
+Chaîne     : `Server::Server` construit d'abord `ServerPrivate` (src/Server.cc:56), ce qui crée le
+            `transport::Node` et donc le fil de réception (Discovery.hh:298) ; il appelle ensuite
+            `addResourcePaths()` (src/Server.cc:72) → src/Util.cc, qui fait trois `setenv` :
+            SDF_PATH, IGN_FILE_PATH, IGN_GAZEBO_RESOURCE_PATH.
+            Lecteur, dans ce même fil : `RecvMessages` → `RecvDiscoveryUpdate` →
+            `DispatchDiscoveryMsg` (Discovery.hh:862) → `Discovery::Version()` (Discovery.hh:1279)
+            → `env("IGN_TRANSPORT_TOPIC_STATISTICS")` → `getenv`.
+Mécanisme  : `setenv` qui **ajoute** une variable peut réallouer le tableau `environ` et libérer
+            l'ancien ; `getenv` le parcourt sans verrou. Lecteur sur tableau libéré = la pile de
+            l'essai 60 (#0 getenv, #1 transport::env, #2-#5 Discovery, fil de réception).
+Mesure     : journal d'environnement par LD_PRELOAD (clawbot_sim/docker/journal_env.c), un lancement
+            complet, versions installées gz-sim 6.18.0-1~jammy et ignition-transport 11.4.2-1~jammy.
+            Processus serveur, **avant** correctif :
+              137 ms  fils=1  setenv-ajoute(RMT_PORT)            ← avant tout fil
+              139 ms  fils=7  setenv-ajoute(SDF_PATH)            ← 7 fils, dont la découverte
+              139 ms  fils=7  setenv-ajoute(IGN_FILE_PATH)
+              139 ms  fils=7  setenv-remplace(IGN_GAZEBO_RESOURCE_PATH)   ← déjà posé par le launch
+            Après : aucun autre `setenv`/`putenv`/`unsetenv` dans le serveur pendant les 28 s du
+            lancement. Les deux ajouts sont donc les seuls écritures concurrentes du processus.
+Correctif  : `clawbot_sim/launch/sim.launch.py` déclare `SDF_PATH` et `IGN_FILE_PATH` dans
+            `env_gazebo` (valeurs vides si absentes de l'environnement). L'ajout devient un
+            remplacement, qui ne réalloue pas le tableau. Même valeur écrite qu'avant : `Util.cc`
+            traite une valeur vide exactement comme une variable absente.
+Contrôle   : rejeu du même lancement, journal attendu « plus aucun ajout » — **obtenu** :
+              146 ms  fils=7  setenv-remplace(SDF_PATH)
+              146 ms  fils=7  setenv-remplace(IGN_FILE_PATH)
+              146 ms  fils=7  setenv-remplace(IGN_GAZEBO_RESOURCE_PATH)
+            Zéro `setenv-ajoute` dans le processus serveur. Reste un seul ajout, RMT_PORT, à
+            140 ms avec fils=1, donc avant la naissance du moindre fil : hors du danger.
+Chemin     : tous les lancements passent par `ros2 launch clawbot_sim sim.launch.py` (vérifié :
+            `clawbot sil`, démo, pince, profondeur, campagne). Aucun `ign gazebo` lancé à la main
+            dans les scripts ; `sim.launch.py` est le seul point à corriger, et il l'est.
+Plugin     : avertissements « Pas de reponse pour l'URDF » sur la campagne de 60 corrigée :
+            **6**, essais 27, 32, 41, 43, 48, 53 ; 59/60 essais ont reçu l'URDF. Le compte n'est
+            pas nul : le défaut est bien survenu et a été rattrapé six fois, le correctif est donc
+            prouvé par cette campagne, sans sonde lourde supplémentaire.
+Non établi: le lien de causalité reste établi par la coïncidence temporelle et le mécanisme, pas
+            par un plantage observé sous instrumentation — le défaut est trop rare (1/60) pour
+            qu'on l'ait vu se produire pendant la mesure. Ce qui est prouvé : les deux ajouts ont
+            bien lieu pendant que sept fils tournent, et le correctif les supprime.
+Permis     : sur le robot, `/safety/reflex_permit` a **Publisher count: 0** (Subscription count: 1)
+            et aucun nœud `/arbitrator` n'est présent ; le directeur ne publie que
+            `/director/state`. Le réflexe exige un permis de moins de 0,25 s
+            (`permis_timeout_s`), sinon il appelle `oublier_consignes()` : la base est donc retenue
+            par conception. Vérifié par lecture du code et par `ros2 topic info` sur le robot ;
+            non vérifié par un mouvement, qui demanderait une autorisation.
+
 ## 2027-01-01 — 15:00 : le segfault du serveur, instruit sans être reproduit
+
+**Périmé sur un point** : le lecteur désigné ici (constructeur de `Discovery`, `IGN_IP`) est faux —
+voir la section de 15:30. Le reste (pile, taux, absence de reproduction) tient.
 
 Mesure    : 60 essais sur l'image corrigée — **59 verts, 1 échec**. L'échec (essai 60) est un
             **Segmentation fault** du serveur Gazebo, `exit code -11`, avant tout chargement de monde :
