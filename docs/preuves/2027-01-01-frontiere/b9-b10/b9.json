@@ -1,0 +1,13 @@
+cube au départ : x=+0.2500 y=-0.0000 z=+0.1400
+essai  1 : décalage (-0.0080, -0.0060) m, mâchoire -0.0001, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  2 : décalage (-0.0040, +0.0080) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  3 : décalage (+0.0000, +0.0000) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  4 : décalage (+0.0040, -0.0080) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  5 : décalage (+0.0080, +0.0060) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  6 : décalage (-0.0060, +0.0040) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  7 : décalage (+0.0060, -0.0040) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  8 : décalage (+0.0000, +0.0080) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai  9 : décalage (-0.0080, +0.0080) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+essai 10 : décalage (+0.0080, -0.0080) m, mâchoire 0.0, mors (0.3050, 0.0000, 0.2130), raté (trajectoire non aboutie)
+0/10 saisies ; verdict INSUFFISANT (critère 8/10)
+{"reussites": 0, "essais": 10, "taux": 0.0, "verdict": "INSUFFISANT", "journal": [{"essai": 1, "decalage_m": [-0.008, -0.006], "trajectoires_ok": false, "tenu": false, "course_m": -0.0001, "dz_m": 0.0}, {"essai": 2, "decalage_m": [-0.004, 0.008], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 3, "decalage_m": [0.0, 0.0], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 4, "decalage_m": [0.004, -0.008], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 5, "decalage_m": [0.008, 0.006], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 6, "decalage_m": [-0.006, 0.004], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 7, "decalage_m": [0.006, -0.004], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 8, "decalage_m": [0.0, 0.008], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 9, "decalage_m": [-0.008, 0.008], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}, {"essai": 10, "decalage_m": [0.008, -0.008], "trajectoires_ok": false, "tenu": false, "course_m": 0.0, "dz_m": 0.0}]}
