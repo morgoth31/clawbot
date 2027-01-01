@@ -1,0 +1,11 @@
+# Image d'appoint pour instrumenter un serveur Gazebo bloqué.
+#
+# L'image de simulation (`clawbot/lab-desktop:humble`) ne contient ni gdb, ni eu-stack, ni pstack :
+# impossible d'obtenir la pile des threads du serveur au moment du blocage. Plutôt que d'alourdir
+# l'image de tous les jours, cette image séparée s'attache au conteneur de l'essai avec
+# `--pid=container:<nom>` et n'est utilisée que par la capture d'échec.
+FROM ubuntu:22.04
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gdb binutils procps \
+ && rm -rf /var/lib/apt/lists/*
+ENTRYPOINT ["/bin/bash"]

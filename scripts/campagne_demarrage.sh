@@ -13,6 +13,7 @@ N=${N:-10}
 MONDE=${MONDE:-piece.sdf}
 BACKEND=${BACKEND:-sim}
 IMAGE=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+IMAGE_DEBUG=${CLAWBOT_IMAGE_DEBUG:-clawbot/debug:jammy}
 JETON=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 SONDES=${SONDES:-legeres}
 # Moteur de rendu : cpu (défaut historique), ecran (GPU + écran de la station), headless (GPU + EGL).
@@ -77,6 +78,23 @@ for i in $(seq 1 "$N"); do
     echo "gazebo_avant: $(pgrep -cf '[i]gn gazebo')" >> "$essai/meta.txt"
     echo "rendu_demande: $RENDU" >> "$essai/meta.txt"
     echo "gpu_avant: $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader 2>/dev/null | head -1)" >> "$essai/meta.txt"
+    # Capture d'échec : le serveur bloqué n'existe que tant que le conteneur vit. Un observateur
+    # attend le drapeau posé par capture_echec.sh, puis attache gdb depuis un conteneur d'appoint
+    # (l'image de simulation n'a pas gdb), avant que le conteneur de l'essai ne meure.
+    rm -f "$essai/capture-demande"
+    (
+        for _ in $(seq 1 300); do
+            [ -f "$essai/capture-demande" ] && break
+            sleep 1
+        done
+        [ -f "$essai/capture-demande" ] || exit 0
+        pid_serveur=$(docker exec "$nom" pgrep -f "ign gazebo -s" 2>/dev/null | head -1)
+        docker run --rm --pid="container:$nom" --cap-add=SYS_PTRACE \
+            -v "$RACINE":/ws -w /ws "$IMAGE_DEBUG" \
+            -lc "gdb -p ${pid_serveur:-1} -batch -ex 'thread apply all bt' 2>&1 | head -400" \
+            > "$essai/echec-gdb.txt" 2>&1 || echo "attachement gdb impossible" >> "$essai/echec-gdb.txt"
+    ) &
+    observateur=$!
     docker run "${args[@]}" --entrypoint bash "$IMAGE" -lc "
         source /opt/ros/humble/setup.bash || exit 1
         source install/setup.bash || exit 1
@@ -85,8 +103,10 @@ for i in $(seq 1 "$N"); do
               monde:=$MONDE jeton_operateur:=$JETON > $essai_ws/sim.log 2>&1 & )
         python3 /ws/clawbot_sim/scripts/mesure_demarrage.py --sortie $essai_ws --monde $MONDE \
             --limite 120 --sondes $SONDES
+        bash /ws/clawbot_sim/scripts/capture_echec.sh $essai_ws $MONDE || true
         nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader >> $essai_ws/meta.txt 2>/dev/null || true
     " || ECHECS=$((ECHECS + 1))
+    kill "$observateur" 2>/dev/null || true
     # État propre garanti entre essais : le conteneur est --rm, mais un serveur Gazebo survivant
     # partagerait /clock avec l'essai suivant (constaté le 2026-12-31).
     docker rm -f "$nom" >/dev/null 2>&1 || true

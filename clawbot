@@ -172,12 +172,42 @@ commande_sil() {
         return 1
     fi
 
+    # Rendu : le 2027-01-01 le conteneur rendait en logiciel (llvmpipe) faute de capacités graphiques
+    # NVIDIA et de DISPLAY — 2 Hz de scan contre 10,13 Hz sur le LiDAR réel. Par défaut on prend le
+    # GPU ; le repli CPU est explicite et affiché, jamais silencieux.
+    local rendu=${CLAWBOT_RENDU:-auto}
+    local caps=(-e NVIDIA_DRIVER_CAPABILITIES=compute,utility)
+    local ecran=()
+    local headless=()
+    if docker info 2>/dev/null | grep -qi nvidia; then
+        if [ "$rendu" = auto ] && [ -n "${DISPLAY:-}" ]; then rendu=ecran; fi
+        case "$rendu" in
+            ecran)
+                caps=(-e NVIDIA_DRIVER_CAPABILITIES=all)
+                ecran=(-e "DISPLAY=$DISPLAY" -e XAUTHORITY=/tmp/.Xauthority
+                       -v /tmp/.X11-unix:/tmp/.X11-unix
+                       -v "${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority}:/tmp/.Xauthority:ro")
+                ;;
+            headless)
+                caps=(-e NVIDIA_DRIVER_CAPABILITIES=all)
+                headless=(-e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                          -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro)
+                ;;
+            cpu)
+                echo "rendu : CPU demandé (CLAWBOT_RENDU=cpu) — /scan ~2 Hz, réflexe et SLAM non représentatifs" >&2
+                ;;
+        esac
+    else
+        rendu=cpu
+        echo "rendu : CPU (aucun GPU visible par Docker) — /scan ~2 Hz, non représentatif" >&2
+    fi
+
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
                 -v "$RACINE":/ws -w /ws)
     # En hil il n'y a pas de rendu Gazebo : le GPU n'est pas nécessaire.
     if [ "$backend" = sim ]; then
-        docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+        docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all "${caps[@]}" "${ecran[@]}" "${headless[@]}")
     fi
 
     # Nom fixe et arrêt garanti : interrompre le client (Ctrl-C, timeout) laissait sinon un
@@ -188,6 +218,7 @@ commande_sil() {
         source /opt/ros/humble/setup.bash || exit 1
         colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
+        bash /ws/clawbot_sim/scripts/verifier_rendu.sh || true
         ( timeout 200 ros2 launch clawbot_sim sim.launch.py backend:=$backend headless:=true monde:=$monde jeton_operateur:=$JETON_SIM reflexe_actif:=$reflexe_actif >/tmp/sim.log 2>&1 & )
         sleep 8
         # Attendre que /odom PUBLIE, pas seulement qu'il existe : le pont crée ses éditeurs
