@@ -883,3 +883,28 @@ mort du réflexe est en revanche couvert : `base_driver.py:384` arrête les mote
 
 Commit     : à venir (branche `campagne/sil-2027-01-01`).
 Reste      : étape 8 (30 démarrages sonde lourde, pince), étape 9 (rapport, publication).
+
+## 2027-01-01 17:50 — étape 8 : 30 démarrages verts, cause de la pince établie
+
+Fait       : 30 démarrages à sondes lourdes (`N=30 SONDES=lourdes ./scripts/campagne_demarrage.sh`)
+             et diagnostic de la pince sur deux essais archivés.
+Preuve     : `.campagne/20270101T173336` — **30 verdicts `statut=vert` sur 30**, monde `piece`,
+             sondes `lourdes`, rtf 0,54–0,60, scan 12,5–13 Hz, 360/360 retours, URDF reçu 30/30.
+             Trois avertissements « nouvelle demande (robot_description) » sur les essais 16, 22
+             et 25, chacun suivi de « Received URDF from param server » 2 ms plus tard : le défaut
+             est survenu et a été rattrapé, le correctif du plugin est donc **exercé**, pas
+             seulement présent.
+Pince      : `mimic_pince.py:35` lit `ETAT_PINCE = "/pince_controller/state"`, topic déprécié
+             dont le champ `reference` n'est jamais rempli — **0 message sur 1673** — alors que
+             `/pince_controller/controller_state` l'est sur 1678 sur 1678. Donc zéro consigne sur
+             `/doigts_controller/commands`, les cinq doigts restent à 0, ils bloquent le doigt
+             moteur, `grip_joint` ne bouge pas, l'écart atteint 0,050392 rad contre 0,050000 de
+             tolérance de trajectoire, et le contrôleur abandonne en `6/-4`.
+             Ni consigne inatteignable (−0,265222 rad est dans [−1,54 ; 0]) ni tolérance : la
+             tolérance est déclarée — 0,005 rad pour le goal, 0,05 pour la trajectoire — et une
+             tolérance à 0 désactiverait le contrôle dans Humble. La mention « tolérances nulles »
+             qui figurait dans mes notes à propos de la pince était **fausse** : elle est retirée.
+Reste      : (a) instrumentation du nœud de réflexes pour nommer la garde qui tombe pendant la
+             rotation ; (b) faire suivre à `mimic_pince` `controller_state` ; (c) `rear_m = 0,0` ;
+             (d) proposition V3 du permis ; (e) sol réel, HIL Jetson.
+Commit     : à venir.
