@@ -35,3 +35,5 @@ yahboomcar_slam/params/ORBvoc.txt
 
 # Campagnes de mesure : journaux et verdicts par essai, jamais versionnés.
 .campagne/
+.diag/
+.hermes/plans/
