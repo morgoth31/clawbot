@@ -1,5 +1,30 @@
 # Journal
 
+## 2027-01-01 — phase 1 close, et le « démarrage intermittent » était mon propre contrôle
+
+Fait      : robot réconcilié et banc Gazebo réparé. Phase 1 : 25 fichiers sales du robot, **25/25 blobs
+            identiques** à `v3-plan` (3ef6dde) — rien à intégrer ; état réel figé dans
+            `robot/derive-2027-01` = 443487e (construit sur la station, aucun checkout sur le robot) ;
+            bundle `--all` vérifié (`complete history`, 101 refs) + copie dans `~/archives/clawbot/`.
+            Phase 2 : la cause des trois échecs de la veille est établie — `poser_robot.sh` concluait
+            « déjà présent » dès qu'un topic `/model/clawbot/` existait, or `ros_gz_bridge` annonce
+            `/model/clawbot/cmd_vel` en s'y abonnant : le modèle n'était jamais posé.
+Preuve    : 10 démarrages consécutifs, tous avec `modele_present: True`, `scan 360/360`, `scan_nan: 0`,
+            `horloge_simulee_s: 1.0`, `odom_editeurs: 1` — contre 1 sur 3 la veille. Avant correctif,
+            l'essai archivé montrait : topic présent, `clawbot` absent de `ign model --list`, aucun
+            `/lidar`, `spawner` FATAL après 120 s.
+Mesure    : le seul rouge restant des dix essais était une attente **inventée** de ma part : 8 Hz de
+            scan, alors que le banc rend 2,0 à 2,1 Hz (le lancement documente 1,5 Hz sans
+            `--headless-rendering`, 10,5 Hz avec, option qui casse le SceneBroadcaster). Valeur
+            déclarée corrigée sur la mesure, seuil inchangé à la moitié.
+Problème  : la branche locale `main` du robot porte **13 commits absents de `v3-plan`** (SLAM/P15 :
+            `sauver_carte.py`, `clawbot-slam.service`, carte `maison_20261208`, 4 tests) — sécurisés
+            dans `robot/p15-slam` et le bundle, décision d'intégration en attente de l'opérateur. Le
+            lien systemd de l'arbitre de repli n'existe plus dans `/etc/systemd/system` (à recréer,
+            sudo). Le journal du Jetson n'est pas persistant : la preuve chiffrée du réflexe 4/4 ne
+            vit que dans ce fichier.
+Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
+
 ## 2026-12-31 — simulation Gazebo : quatre verrous levés, un reste intermittent
 
 Fait      : chaîne SIL reprise de bout en bout. Quatre causes distinctes trouvées et corrigées :
