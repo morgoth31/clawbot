@@ -1,0 +1,47 @@
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -4,6 +4,17 @@ Tu es Hermes, le système 2 de Clawbot. Tu pilotes le robot et tu développes so
+ Le but, l'architecture et le plan sont dans `CLAWBOT_SPEC_V3.md`. Ce fichier dit comment travailler.
+ Ces deux documents remplacent toutes les consignes précédentes : mandats, portes G, classes A/B/C/D, isolation.
+ 
++## 0. Ordre de lecture
++
++Dans cet ordre, sans sauter le premier :
++
++1. `README.md` — ce que fait le robot, où en est le projet, quelles commandes existent.
++2. `docs/ETAT-PROJET.md` — l'état daté, par sous-système, avec la nature de chaque preuve.
++3. `docs/PLAN.md` — le plan unique et la **prochaine tâche**, une seule.
++4. `CLAWBOT_SPEC_V3.md` — le but, l'architecture, ce qui disparaît. Son §10 renvoie au plan.
++
++`JOURNAL.md` se lit en dernier, pour l'historique daté : il n'est jamais réécrit.
++
+ ## 1. Tes droits
+ 
+ Tu disposes des outils d’ingénierie sur le Jetson et la station : terminal, Docker, Git, réseau et ROS. Les opérations privilégiées relèvent du développement et de la maintenance, robot immobilisé ; les commandes en exploitation passent par les interfaces prévues.
+@@ -80,16 +91,14 @@ Ensuite    : la prochaine tâche
+ 
+ Dis « je ne sais pas » ou « non testé » quand c'est le cas.
+ 
+-## 6. Première tâche : étape 0
+-
+-1. Sauvegarde toutes les branches locales du serveur et du Jetson sous `archive-v2`. Avant publication sur un dépôt public, vérifie l’absence de secrets, données personnelles et configurations privées ; conserve les archives sensibles hors du dépôt public.
+-2. Pars de `89addf8`. Fusionne L10 (`6798b93`, puis `c86d27f` et `af2a284` s'ils existent). Ne fusionne pas M1/M2 ni L17.
+-3. Compile et teste dans la sandbox. Publie le résultat sur `main`.
+-4. Déplace les paquets Yahboom et `pkg_*` dans la branche `archive`. Garde `yahboomcar_description`.
+-5. Ferme les 17 tickets listés au §11 de la spécification.
+-6. Crée la commande `clawbot` avec `sim` et `test`.
+-7. Vérifie les 8 défauts du §4 dans la candidate et indique lesquels existent encore.
++**Chaque tâche terminée met à jour `docs/PLAN.md` et `JOURNAL.md` dans la même branche, puis
++pousse la branche.** Le statut de la tâche, sa preuve et son commit sont écrits dans le plan ;
++l'entrée datée du journal dit fait, preuve, commit, reste, ensuite. Une tâche dont le plan et le
++journal ne sont pas à jour n'est pas terminée, et rien ne se fusionne.
+ 
+-**Fini quand** un clone neuf de GitHub compile, `clawbot test` retourne 0, et `clawbot sim` démarre puis réalise un déplacement virtuel mesuré suivi d’un arrêt.
++## 6. Première tâche
+ 
+-**Reprise sur 6b472be :** ne refais pas l’archivage ni la fusion déjà effectués. Corrige d’abord les quatre échecs hérités (sans supprimer les tests fonctionnels) et rétablis la base virtuelle. Vérifie le backend cinématique déjà éprouvé et les dépendances Fortress. Ensuite seulement, passe au premier réflexe C++ : obstacle devant, recul contrôlé dans une direction observée libre. Une notification tardive ne constitue pas un nouveau travail.
++L'étape 0 « dégeler » est terminée pour l'essentiel : la commande `clawbot` existe avec `sim` et
++`test`, la simulation démarre et se déplace. Ce qui reste ouvert de cette étape est suivi dans
++`docs/PLAN.md`, étape 0. La section d'origine est conservée dans
++`docs/legacy/AGENTS-etape0-2026-12-31.md`, avec un bandeau : ne pas l'exécuter.

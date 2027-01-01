@@ -942,3 +942,29 @@ contrôleur de pince — le correctif de `mimic_pince` du patch est bien celui q
 
 Reste      : B.9 (pince, six articulations) et B.10 (MoveIt) en cours ; C.11 attend le jeton
              d'armement de S1 que l'opérateur doit poser.
+
+## 2027-01-01 19:10 — documentation : un seul plan, un état daté, des preuves consultables
+
+Fait       : README refait (but, architecture, tableau « ce qui marche » séparant simulation et
+             robot, commandes réellement disponibles, avertissement sur `clawbot hil` factice) ;
+             `docs/PLAN.md` créé et seul plan (7 étapes, tâches `P<étape>-<n>`, statuts, critères
+             chiffrés, preuves typées, prochaine tâche unique) ; `docs/ETAT-PROJET.md` réécrit en
+             moins de 150 lignes ; ancienne version, `WORK_STATE.md`, `todo.md` et la section
+             « étape 0 » d'`AGENTS.md` déplacés dans `docs/legacy/` avec bandeau daté ;
+             `CLAWBOT_ETAT_TECHNIQUE_V3.md` et `CODEBASE_MAP.md` bannés et corrigés là où ils
+             étaient faux ; `docs/preuves/2027-01-01-sil/` et `2027-01-01-carto/` créés (< 500 ko,
+             commande de production donnée pour chaque fichier).
+Preuve     : `mkdocs build --strict` : 7 avertissements avant, 4 après (les 3 liens cassés
+             corrigés ; les 4 restants sont des annotations manquantes dans
+             `clawbot_monitoring/app.py`, hors périmètre documentation). Liens internes des
+             documents modifiés : 0 cassé (contrôle par script). Secrets : 0 dans les lignes
+             ajoutées (balayage `password|secret|api_key|token|bearer|clé privée|hex long`).
+             Relevé robot refait en lecture seule : 18 unités actives, `/safety/reflex_permit`
+             0 éditeur / 1 abonné, `HEAD` détaché sur `4bed855`.
+Reste      : (a) `AGENTS.md` n'a **pas** pu être modifié : l'écriture d'un fichier d'instructions
+             d'agent exige une approbation interactive indisponible dans cette session ; les
+             trois modifications demandées sont fournies sous forme de patch applicable,
+             `docs/AGENTS-proposition-2027-01-01.patch`. (b) Les 4 avertissements `mkdocs
+             --strict` restants demandent quatre annotations de retour dans un fichier Python.
+             (c) La rotation, le HIL et toute mesure au sol restent non démontrés.
+Ensuite    : P0-01 — publier l'état réel et prouver qu'un clone neuf compile et teste à zéro.

@@ -1,0 +1,6 @@
+serie=factice-01 n=5 mode=factice arguments=--dx 1.00 commit=1fb226aec68eaba8e5b0745af8d8aec12749207c
+essai 01 code=0 17:23:41
+essai 02 code=0 17:23:57
+essai 03 code=0 17:24:13
+essai 04 code=0 17:24:30
+essai 05 code=0 17:24:45

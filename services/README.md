@@ -1,3 +1,10 @@
+> **BANDEAU — document périmé, daté de mars 2026, revu le 2027-01-01 depuis `11afc64`.**
+> Le tableau ci-dessous décrit l'ordonnancement d'alors. Le dépôt contient aujourd'hui 30
+> unités, dont `clawbot-reflexes`, `clawbot-safety-arbitrator`, `clawbot-slam`,
+> `clawbot-nav2`, `clawbot-exploration`, `clawbot-move-group` et `clawbot-yolo`.
+> `yolo-detector.service` n'est plus la détection utilisée : c'est `clawbot-yolo.service`,
+> qui lance `yolo_node.noeud` et sa façade HTTP sur 8003.
+
 # services
 
 **Systemd Service Definitions for Auto-Start**
@@ -14,7 +21,7 @@ Contains systemd unit files to auto-start clawbot services at boot. Enables unat
 | **ros2-llm-bridge.service** | ✅ Yes | 3rd | Docker compose (monitoring + bridge) |
 | **clawbot-joy-teleop.service** | ✅ Yes | 4th | Nintendo Pro Controller input |
 | **orbbec-camera.service** | ❌ Manual | — | Astra Pro+ RGB-D camera |
-| **yolo-detector.service** | ❌ Manual | — | YOLOv5 object detection |
+| **clawbot-yolo.service** | ❌ Manual | — | Détection YOLO (`yolo_node.noeud`, façade HTTP 8003). L'ancien `yolo-detector.service` n'est plus utilisé. |
 | **rosbridge.service** | ✅ Yes | 5th | ROS Bridge (WebSocket, port 9090) |
 
 ### Enabled vs Manual
@@ -111,7 +118,7 @@ WantedBy=multi-user.target
 - **Status**: Not auto-enabled (manual `systemctl start orbbec-camera`)
 - **Topics**: `/camera/color/image_raw`, `/camera/depth/image_rect_raw`, etc.
 
-### 6. yolo-detector.service (Manual)
+### 6. yolo-detector.service (Manual) — **remplacé par `clawbot-yolo.service`**
 ```
 [Unit]
 Description=YOLO Object Detection Node
@@ -184,7 +191,7 @@ multi-user.target
     │       └→ [5] rosbridge.service
     └→ [4] clawbot-joy-teleop.service
         (manual) orbbec-camera.service
-        (manual) yolo-detector.service
+        clawbot-yolo.service (l'ancien yolo-detector.service n'est plus utilisé)
 ```
 
 **Critical**: `ros2-driver-node` conflicts with `hardware_service` over `/dev/myserial`.  

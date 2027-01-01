@@ -91,6 +91,11 @@ extra:
 
 nav:
   - Accueil: index.md
+  - État du projet: ETAT-PROJET.md
+  - Plan: PLAN.md
+  - Preuves:
+      - Campagne SIL 2027-01-01: preuves/2027-01-01-sil/README.md
+      - Banc cartographie et préhension 2027-01-01: preuves/2027-01-01-carto/README.md
   - Hermes (agent):
       - Vue d'ensemble: hermes/index.md
       # skills-nav:start
