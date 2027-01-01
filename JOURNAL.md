@@ -21,9 +21,28 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             `sauver_carte.py`, `clawbot-slam.service`, carte `maison_20261208`, 4 tests) — sécurisés
             dans `robot/p15-slam` et le bundle, décision d'intégration en attente de l'opérateur. Le
             lien systemd de l'arbitre de repli n'existe plus dans `/etc/systemd/system` (à recréer,
-            sudo). Le journal du Jetson n'est pas persistant : la preuve chiffrée du réflexe 4/4 ne
-            vit que dans ce fichier.
+            sudo). Le journal du Jetson n'est pas persistant : la preuve chiffrée du réflexe 4/4 est
+            **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
+
+## 2027-01-01 — journal du Jetson : cause retenue et correctifs préparés
+
+Cause     : **rotation d'un journal volatil**. `/var/log/journal` absent, donc tout dans `/run` (RAM) ;
+            segments de 41 Mo tournés toutes les ~46 min, rétention mesurée 5 h 30 (plus ancienne
+            entrée 19:34:57 pour un démarrage à 18:04). Un service consommait la rétention à lui seul :
+            `clawbot-capability-manager`, 269 148 entrées, dont deux lignes sudo par unité et par cycle
+            de réconciliation (5 s).
+Écarté   : l'hypothèse `LogLevelMax` ou d'une limitation de débit propre aux unités. Aucun fait ne la
+            soutient : les messages WARNING de systemd passent, et les entrées du gestionnaire sont
+            présentes par dizaines de milliers.
+Correctifs préparés (aucun déployé, phase 6) :
+            1. `backend.py` — `systemctl is-active` et `is-failed` sont des lectures, sans sudo ;
+               5 tests ajoutés, fichier sudoers régénéré (30 lignes, sans joker).
+            2. `reflex_translation_node.cpp` — la ligne de démarrage porte le commit (`CLAWBOT_COMMIT`)
+               et la configuration (gabarit, lidar_x, rayons min, marge, réaction) ; un battement par
+               minute prouve la vie au repos. `commit.env` écrit par `deploy/ecrire_commit.sh`.
+            3. `deploy/journal/99-clawbot-persistance.conf` — `Storage=persistent`, 200 Mo, 32 Mo par
+               fichier, débit plafonné. Installation : `sudo install -m 0644 … /etc/systemd/journald.conf.d/`.
 
 ## 2027-01-01 — limites mesurées du banc (à lire avant tout résultat de simulation)
 

@@ -21,6 +21,8 @@
 #include "s1_reflexes/attitude.hpp"
 #include "s1_reflexes/derogation.hpp"
 #include "std_msgs/msg/int32_multi_array.hpp"
+#include <cstdlib>
+
 #include "rclcpp/rclcpp.hpp"
 #include "s1_reflexes/commands.hpp"
 #include "s1_reflexes/distance.hpp"
@@ -165,14 +167,32 @@ class ReflexeTranslation : public rclcpp::Node {
     // créneau d'horloge), et un garde-fou de 20 ms recalcule pour faire expirer une
     // consigne ou constater un scan périmé même si plus aucun scan n'arrive.
     timer_ = create_wall_timer(std::chrono::milliseconds(20), [this] { tick(false); });
+    // Trace de démarrage : elle doit permettre de dire, des semaines plus tard, quel binaire et
+    // quelle configuration tournaient. Le journal du Jetson est volatil et plafonné (mesuré le
+    // 2027-01-01 : 5 h 30 de rétention), donc cette ligne est la seule preuve durable côté journal ;
+    // le commit vient de l'environnement (CLAWBOT_COMMIT), posé par l'unité systemd.
+    const char* commit = std::getenv("CLAWBOT_COMMIT");
     RCLCPP_INFO(get_logger(),
-                "reflexe %s : marge %.2f m, reaction %.2f s",
+                "reflexe %s : commit %s, gabarit [%.4f %.4f]x[%.4f %.4f], lidar_x %.5f, "
+                "rayons min %zu, marge %.2f m, reaction %.2f s",
                 pilote_ ? "ACTIF (SIM)" : "en observation",
+                commit != nullptr ? commit : "inconnu",
+                enveloppe_.xmin, enveloppe_.xmax, enveloppe_.ymin, enveloppe_.ymax,
+                enveloppe_.lidar_x, enveloppe_.min_rayons,
                 modele_.margin_m, modele_.reaction_s);
+    // Battement : sans lui, un réflexe au repos n'écrit plus rien et sa trace disparaît avec les
+    // segments de journal les plus anciens — constaté sur le robot, où la preuve 4/4 n'existait
+    // plus. Un battement par minute suffit à prouver la vie sans noyer le journal.
+    battement_ = create_wall_timer(std::chrono::seconds(60), [this] {
+      RCLCPP_INFO(get_logger(), "reflexe vivant : status %s, %zu scans, derogation %s",
+                  dernier_.empty() ? "aucun" : dernier_.c_str(), scans_recus_,
+                  registre_.active(maintenant_s()) ? "active" : "inactive");
+    });
   }
 
  private:
   void sur_scan(const sensor_msgs::msg::LaserScan& m) {
+    ++scans_recus_;
     auto b = Balayage{};
     b.ranges.assign(m.ranges.begin(), m.ranges.end());
     b.angle_min_rad = m.angle_min;
@@ -498,6 +518,8 @@ class ReflexeTranslation : public rclcpp::Node {
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_estop_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_permis_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr battement_;
+  std::size_t scans_recus_{0};
 };
 
 }  // namespace s1_reflexes

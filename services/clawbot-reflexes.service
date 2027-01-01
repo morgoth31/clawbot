@@ -21,6 +21,9 @@ Group=jetson
 Environment=ROS_DOMAIN_ID=28
 Environment=HOME=/home/jetson
 Environment=ROS_LOCALHOST_ONLY=0
+# Le commit déployé, écrit par le déploiement (`deploy/ecrire_commit.sh`). Le réflexe le journalise
+# au démarrage : c'est la seule trace durable de ce qui tournait, le journal du Jetson étant volatil.
+EnvironmentFile=-/home/jetson/clawbot/commit.env
 WorkingDirectory=/home/jetson/clawbot
 # Les dimensions ne sont pas ecrites ici : elles viennent de config/reflexe_reel.yaml, genere
 # depuis /robot_description par scripts/reflexe_parametres_reel.py puis versionne.
