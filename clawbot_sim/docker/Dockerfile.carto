@@ -17,8 +17,18 @@ RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       ros-humble-rtabmap-ros \
       ros-humble-depth-image-proc \
+      ros-humble-moveit \
+      ros-humble-ompl \
+      ros-humble-ruckig \
       git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
+
+# Les bibliothèques apportées par ros-humble-ompl s'installent dans
+# /opt/ros/humble/lib/x86_64-linux-gnu, absent du chemin de recherche par défaut : sans cette
+# entrée, move_group meurt sur « libompl.so.18: cannot open shared object file » et il faut
+# exporter LD_LIBRARY_PATH à la main. On le déclare dans l'image plutôt que dans un script.
+RUN echo "/opt/ros/humble/lib/x86_64-linux-gnu" > /etc/ld.so.conf.d/ros-humble-extra.conf \
+ && ldconfig
 
 # explore_lite, commit du plan (absent d'apt pour Humble).
 ARG EXPLORE_COMMIT=28efc325a1c8e2b43463656a99fe7b88af0efafe

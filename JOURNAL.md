@@ -968,3 +968,31 @@ Reste      : (a) `AGENTS.md` n'a **pas** pu être modifié : l'écriture d'un fi
              --strict` restants demandent quatre annotations de retour dans un fichier Python.
              (c) La rotation, le HIL et toute mesure au sol restent non démontrés.
 Ensuite    : P0-01 — publier l'état réel et prouver qu'un clone neuf compile et teste à zéro.
+### B.9 pince et B.10 MoveIt : verts
+
+B.9 — trois poses du bras (transport, home, ready) × ouverture à −0,8 puis fermeture à 0, six
+articulations surveillées dans `/joint_states`. **10 points mesurés sur 10.** Amplitudes :
+`grip_joint` 0,26522 → 0,800 rad, et les cinq doigts (`rlink_joint2/3`, `llink_joint1/2/3`) à
+±0,800 avec les signes des multiplicateurs mimic du XACRO (−1, +1, −1, +1, −1). Toutes les actions
+`SUCCEEDED` au premier essai. La remise à zéro depuis la pose de transport passe les six
+articulations de −0,26522 à 0,0.
+
+B.10 — quatre buts articulaires issus de `saisie.planifier()` (balle au sol à 0,30 m, balle sur
+support bas), exécutés par `move_group_sim.launch.py execution:=true` :
+
+| but | écart final max (rad) |
+|---|---|
+| `balle_sol.approche` | 0,00727 |
+| `balle_sol.saisie` | 0,00927 |
+| `balle_sol.levee` | 0,00951 |
+| `support_bas.saisie` | 0,00813 |
+
+Critère 0,02 rad : **4/4 atteint**. `planifier()` n'a refusé aucune des deux demandes.
+
+Deux écarts d'environnement, résorbés dans l'image et non dans un script : elle ne contenait
+aucun paquet MoveIt (ajout de `ros-humble-moveit`, `-ompl`, `-ruckig`) et les bibliothèques
+d'ompl s'installent dans `/opt/ros/humble/lib/x86_64-linux-gnu`, hors du chemin de recherche —
+sans quoi `move_group` meurt sur `libompl.so.18` et il faut exporter `LD_LIBRARY_PATH`. Une entrée
+`/etc/ld.so.conf.d` remplace maintenant cet export. Vérifié : `ldconfig -p` connaît ompl, les
+quatre paquets sont présents dans l'image. Le 4/4 ci-dessus a été mesuré avec l'export manuel ;
+la relance de MoveIt sans cet export reste à faire.
