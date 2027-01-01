@@ -25,6 +25,27 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — 15:45 : `./clawbot sil` échoue 10 fois sur 10, et ce n'est pas le correctif
+
+Mesure    : dix lancements enchaînés de `./clawbot sil` (CLAWBOT_RENDU=headless), aucun relancé.
+            **0/10**. Motifs : 2 × « 0 odom, 360/360 rayons de scan » (fenêtre de 150 s épuisée,
+            durées 163 s et 162 s) ; 7 × « /pince_controller/follow_joint_trajectory échec 6/-4 » ;
+            1 × « /safety/disarm refusé ou muet ».
+Attribution: correctif hors de cause, mesuré : même lancement avec le `sim.launch.py` d'avant
+            (`git show ec180a1^`), puis correctif remis → même motif, code 2 identique.
+Lecture    : `6` = STATUS_ABORTED, `-4` = PATH_TOLERANCE_VIOLATED. Le goal est accepté puis avorté.
+            `preparer_transport_sim.py:100-107` envoie un seul point à `time_from_start = 6 s`
+            **sans tolérance** ; les valeurs par défaut du `joint_trajectory_controller` valent
+            zéro, donc tout retard du joint sur la rampe interpolée suffit à produire `-4`. Le bras
+            passe, la pince non.
+Odom       : pendant l'attente du run 2, `/odom` annonçait pourtant `Publisher count: 1` alors que
+            la sonde recevait zéro message : éditeur présent, flux absent — même famille que le
+            défaut « robot présent sans scan », rôles inversés. Non instruit.
+Conséquence: le chemin de l'opérateur est cassé alors que le harnais de campagne est à 59/60 : les
+            deux ne mesurent pas la même chose, et c'est le premier qui compte.
+Non fait   : aucune tolérance ajoutée dans le goal, aucun réglage de gain touché — les deux voies
+            sont écrites dans le dossier cloud et attendent un arbitrage.
+
 ## 2027-01-01 — 15:30 : cause du segfault établie — `addResourcePaths()` écrit pendant que le fil de découverte lit
 
 Correctif : ce que dit la section de 15:00 ci-dessous est faux sur un point. Le lecteur n'est **pas**
