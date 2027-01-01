@@ -1,0 +1,113 @@
+# Rejeu base / rotation / bras sur la frontière commune — 2027-01-02
+
+Branche `feat/safety-state-p2-01`, commit `c1c6749`. Simulation, conteneur
+`clawbot/lab-desktop:humble-carto`, domaine 30, `IGN_PARTITION=frontiere4`, un seul Gazebo.
+Commande : `ros2 launch clawbot_sim sim.launch.py backend:=sim headless:=true
+monde:=piece.sdf pose_initiale:=transport autorite:=etat odometrie:=pont`.
+
+`odometrie:=pont` est le mode dégradé assumé : l'image de la station ne fournit pas
+`robot_localization`, donc l'EKF du contrat ne peut pas y tourner (cf.
+`docs/architecture/frontiere-materielle.md`, §3 et §4).
+
+## Verdict : NON CONFORME, et la moitié base est bonne
+
+| Critère | Mesure | Verdict |
+|---|---|---|
+| `/odom` produite par la chaîne du contrat | état publié avec `permis_base` vu en 6 s | tenu |
+| base 0,30 m ± 2 cm | **0,3052 m** (+5,2 mm) | tenu |
+| rotation 90° ± 2° | **1,5906 rad** (+1,14°) | tenu |
+| réservation ouverte à la demande de bras | `true` | tenu |
+| permis de base « blocked » pendant la réservation | `"blocked"` | tenu |
+| le bras bouge par l'action | **angles identiques avant/après** : 90, 180, 0, 0, 90, 149 | **échoué** |
+| base immobile pendant le geste | **0,2352 m** | voir ci-dessous |
+
+## Série du 2027-01-02 (après le correctif) : 0 conforme sur 5, mais deux mesures acquises
+
+| Attendu | Mesuré | Preuve |
+|---|---|---|
+| Désarmé : permis « blocked » | **non mesuré** — la préparation arme la base avant la sonde | `serie/essai-*.json`, `chaine.etat_initial` |
+| base 0,30 m ± 2 cm | **0,3024 à 0,3040 m** (5/5) | `serie/essai-*.json` |
+| rotation 90° ± 2° | **0,42 à 1,09°** d'écart (5/5) | `serie/essai-*.json` |
+| bras refusé si la base roule | **`BASE_EN_MOUVEMENT`** (5/5) | `serie/essai-*.json` |
+| geste par l'action | réservation jamais accordée | `serie/essai-*.json` |
+| **mort du nœud d'état en déplacement** | **arrêt en 0,271 / 0,320 / 0,338 / 0,301 / 0,321 s**, moyenne **0,31 s**, commande de vitesse maintenue pendant la mesure, aucun état publié depuis 0,83-0,87 s | `serie/mort-1..5.json` |
+
+Le délai d'arrêt est cohérent avec la validité du permis (0,25 s) plus un cycle de réflexe
+(20 ms) et la chaîne de mesure : c'est le permis expiré qui arrête la base, pas la disparition
+de la commande — celle-ci continuait d'être publiée.
+
+## Le bras ne bougeait pas — parce que `servos_simules` parlait un autre langage
+
+Les angles mesurés sont **rigoureusement identiques** avant et après le geste. La chaîne a
+pourtant été franchie dans l'ordre : but accepté par `arm_trajectory_server`, réservation
+ouverte, `arm_guard` qui laisse passer, `servos_simules` qui publie vers `bras_controller`.
+
+**Ma première conclusion était fausse et je la corrige ici.** J'avais écrit que « le bras
+simulé n'a jamais bougé » et que c'était un défaut antérieur. Les preuves déjà versées disent
+le contraire : `docs/preuves/2027-01-01-carto/b9-pince.json` montre les articulations de la
+pince parcourir 0,265 rad sur 2 129 échantillons, et `b10-moveit.json` montre les quatre buts
+planifiés puis atteints. Le bras simulé bouge — quand on lui parle directement.
+
+La cause réelle est dans mon nœud : `/arm/servo_cmd_safe` porte **`[servo, angle]`, un servo par
+message** (`base_driver.py:252-257` : `msg.data[0] = servo_id`, `msg.data[1] = angle`), pas six
+angles d'un coup. `servos_simules` envoyait une trajectoire à six articulations ; le
+contrôleur la rejetait — « Joints on incoming trajectory don't match the controller joints » —
+et rien ne bougeait. Ce n'était donc **ni** un défaut de Gazebo, **ni** un défaut de
+`gz_ros2_control`, **ni** un problème de gain : c'était mon erreur de contrat, et elle masquait
+le fait que ce chemin n'avait jamais été éprouvé.
+
+`arm_trajectory_server` a de son côté répondu SUCCÈS sans jamais comparer les angles mesurés à
+ceux demandés : c'est ce qui a rendu la panne silencieuse pendant deux rejeux.
+
+## Les 0,2352 m de base : mon critère était faux, pas la sûreté
+
+Il faut le dire clairement, parce que le chiffre ressemble à une faute grave.
+
+La réservation s'ouvre à la **demande** de bras, puis se referme quand le bras est revenu en
+transport et au repos depuis 0,5 s. Ici le bras n'a jamais quitté le transport — il ne pouvait
+pas bouger. La réservation s'est donc refermée **0,5 s après son ouverture**, le permis est
+revenu à `autonomous`, et c'est ensuite que ma sonde a commandé la base, après avoir attendu
+20 s un mouvement de bras qui ne venait pas.
+
+Autrement dit : **base et bras n'ont jamais été autorisés ensemble** ; c'est mon instrument qui
+a mesuré le déplacement après la fin de la réservation. La sonde doit mesurer la base *pendant*
+la fenêtre de réservation, pas après l'avoir attendue.
+
+## Ce que ce rejeu a réellement appris
+
+1. L'interblocage de la réservation est corrigé : la demande part de la commande, pas de
+   l'angle mesuré (`c1c6749`).
+2. Le nœud d'état et le garde du bras se parlent : réservation accordée, permis bloqué.
+3. La base et la rotation ne régressent pas sur la nouvelle chaîne.
+4. Le bras simulé est le verrou suivant, et il est antérieur à ce chantier.
+
+## Fichiers
+
+`mesure.json` — la mesure brute du rejeu (phases, angles, déplacements).
+
+## Série neuve du 2027-01-03 : **5/5 conforme**
+
+Série refaite avec la sonde versée au dépôt (`scripts/frontiere/`), la préparation **sans**
+armement, et le retour au transport calculé depuis la pose mesurée. Cinq essais, un Gazebo
+neuf par essai, `autorite:=etat`, `odometrie:=ekf`.
+
+| Critère | Attendu | Mesuré (essais 1 à 5) |
+|---|---|---|
+| désarmé, avant armement | permis « blocked », `/cmd_vel/skill` sans effet | `blocked`, **0,000 m** de déplacement, 5/5 |
+| armement | `ARMED_AUTONOMOUS` | 5/5 |
+| base | 0,30 m ± 2 cm | 0,3050 / 0,3050 / 0,3050 / 0,3085 / **0,3129** m |
+| rotation | 90° ± 2° | écart 1,21 / 1,41 / 1,08 / 0,81 / 1,08° |
+| bras demandé en mouvement | refus `BASE_EN_MOUVEMENT` | 5/5 |
+| geste par la chaîne gardée | `error_code: 0`, angles mesurés ≠ angles de départ | `[90,180,0,0,90,149]` → `[105,143,34,37,90,149]`, 5/5 |
+| base commandée **pendant** la réservation | déplacement nul | **0,000 m**, permis `blocked`, 5/5 |
+| retour au transport | réservation refermée, permis `autonomous` | 5/5 |
+
+Preuves : `serie-neuve/essai-1.json` à `essai-5.json`. Le détail des phases (angles avant et
+après, résultat complet de l'action avec `error_code` et `error_string`) est dans chaque fichier.
+
+Deux corrections de ma part ont été nécessaires pour y arriver, et elles sont instructives :
+
+1. la préparation armait la base avant la mesure du « désarmé » — la phase A ne mesurait rien ;
+2. le retour au transport envoyait zéro rad, ce qui donne `[90,90,90,90,90,149]` et **non** la pose
+   de transport : la réservation restait ouverte. La pose de transport se déduit de la mesure
+   initiale et du mapping des servos, elle ne s'écrit pas à la main.

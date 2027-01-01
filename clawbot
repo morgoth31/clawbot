@@ -215,7 +215,7 @@ commande_sil() {
                 -e "IGN_PARTITION=sil-$serie-${SIL_NUMERO:-1}" -e IGN_IP=127.0.0.1
                 -e "BACKEND=$backend" -e "MONDE=$monde" -e "REFLEXE=$reflexe_actif"
                 -e "COMPILER=${COMPILER:-oui}" -e "JETON_SIM=$JETON_SIM"
-                -e "POSE_INITIALE=${POSE_INITIALE:-transport}"
+                -e "POSE_INITIALE=${POSE_INITIALE:-transport}" -e "AUTORITE=${AUTORITE:-arbitre}"
                 -v "$JETON_SIM:$JETON_SIM:ro" -v "$RACINE":/ws -w /ws)
     # Options GPU/EGL de feat/rendu-gpu, conservees pour backend=sim. En hil il n'y a pas de
     # rendu Gazebo : le GPU n'est pas necessaire.

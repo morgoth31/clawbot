@@ -11,6 +11,8 @@ setup(
         "console_scripts": [
             "arbitrator = clawbot_safety.arbitrator:main",
             "arm_guard = clawbot_safety.arm_guard_node:main",
+            # P2-01 : etat, armement et permis — aucune vitesse.
+            "authority = clawbot_safety.authority_node:main",
         ]
     },
 )

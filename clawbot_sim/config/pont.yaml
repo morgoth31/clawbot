@@ -21,8 +21,9 @@
   direction: GZ_TO_ROS
 
 # IMU : le pilote réel publie /imu/data_raw ; la simulation doit porter le même nom,
-# sinon S1 et l'estimation d'attitude ne verraient rien.
-- ros_topic_name: "/imu/data_raw"
+# sinon S1 et l'estimation d'attitude ne verraient rien. Le repère Gazebo est inconnu de TF :
+# `scan_cadre` le réécrit en imu_link et publie /imu/data_raw.
+- ros_topic_name: "/imu_brut"
   gz_topic_name: "/imu"
   ros_type_name: "sensor_msgs/msg/Imu"
   gz_type_name: "ignition.msgs.IMU"

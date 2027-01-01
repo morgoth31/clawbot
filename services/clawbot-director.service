@@ -1,7 +1,7 @@
 [Unit]
 Description=Directeur S1 - Clawbot X3 Plus
-After=network.target clawbot-safety-arbitrator.service
-Requires=clawbot-safety-arbitrator.service
+After=network.target clawbot-safety-state.service
+Requires=clawbot-safety-state.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 

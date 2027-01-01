@@ -1,0 +1,29 @@
+{
+ "odom": {
+  "compte": "Publisher count: 1",
+  "editeurs": [
+   "Node name: ekf_filter_node",
+   "Node name: safety_state",
+   "Node name: skill_server",
+   "Node name: capability_manager",
+   "Node name: verif_ekf"
+  ]
+ },
+ "imu": {
+  "cadre": "imu_link",
+  "messages": 47
+ },
+ "rotation": {
+  "depart_rad": 0.0003022938171928225,
+  "arrivee_rad": 1.5892280356863866,
+  "mesure_rad": 1.5889,
+  "ecart_deg": 1.04
+ },
+ "criteres": {
+  "odom_un_seul_editeur": true,
+  "odom_publie_par_ekf": true,
+  "imu_cadre_imu_link": true,
+  "cap_suit_90_deg": true
+ },
+ "statut": "CONFORME"
+}

@@ -46,6 +46,19 @@ Le plan suit désormais cinq étapes, et une seule est ouverte à la fois :
    servos 3 et 4. Rien de tout cela ne bloque la simulation ni le HIL, et rien n'en est
    fait aujourd'hui.
 
+### Évolutions ajoutées le 2027-01-01
+
+Elles ne passent pas devant le chemin principal (frontière, HIL, mission simulée).
+
+| Ordre | Tâche | Quand |
+|---|---|---|
+| 1 | P6-03, lecture des enregistrements par Hermes | dès maintenant : outillage, aucun mouvement |
+| 2 | P3-06, MPPI | après la frontière commune ; le test de sens prend cinq minutes |
+| 3 | P7-01 à P7-04, conversation au clavier puis « stop » local | après P2-01, en simulation |
+| 4 | P5-07, détection par description | après P5-03 |
+| 5 | P3-07, exploration guidée par le sens | après l'appartement simulé et P5-07 |
+| 6 | P7-05 et P7-06, voix complète | après P7-04 |
+
 ## Comment lire ce plan
 
 Une étape à la fois ; une tâche à la fois. Une étape est finie quand la démonstration de fin
@@ -117,6 +130,8 @@ une pièce de 6 × 6 m couverte avec S1 dans la boucle.
 | P3-03 | Exploration autonome **avec S1**, jeton posé par l'opérateur | **échec au critère** : 4 essais conformes sur 5 | P3-01 (P2-01 n'est **pas** requis en simulation : l'arbitre y publie déjà le permis) | 5 essais sur 5, ≥ 95 % de la surface libre couverte, 0 contact : **4/5**, couverture 96,9 à 97,7 %, **0 contact**, l'essai 5 n'est jamais parti (`rclpy` a tué deux nœuds Python au démarrage, défaut de banc) | `[P]` `preuves/2027-01-01-exploration/` — `bilan.json` et les cinq `mesure.json` | `40f7d9c` | Hermes (jeton : opérateur) |
 | P3-04 | Skills `navigate_to`, `save_map`, `explore` | à faire | P3-02 | `navigate_to` est un vrai client `NavigateToPose` annulable avec motif d'échec ; `explore` revient au départ seul | `navigate_to` et `save_map` existent mais refusent encore (`[B]` §2 du plan) | — | Hermes |
 | P3-05 | Carte sauvegardée et rechargée sans dérive de pose initiale | à faire | P3-04 | pose initiale retrouvée à moins de 15 cm après rechargement | défaut documenté sur le robot (`4bed855`, message de commit) | — | Hermes |
+| P3-06 | **MPPI omnidirectionnel** contre Regulated Pure Pursuit | en cours | P3-03 | test de sens réussi, puis 5 séries de `clawbot_sim/scripts/comparer_controleur.py` par contrôleur : 6 trajets sur 6, 0 contact ; adopté seulement si le trajet « gauche » est plus court en temps, avec moins de 15° de rotation. Le défaut reste `rpp` | `[B]` 2027-01-01, banc RoboStack : MPPI part **à l'opposé du but** sur tous les axes, quels que soient les critères ; cause non établie (paquet du banc suspecté). À rejouer avec les paquets apt de l'image. Lisseur et seuil latéral corrigés dans `config/nav2_mppi.yaml` | — | Hermes |
+| P3-07 | **Exploration guidée par le sens** (type R2F) | à faire | P3-03, P3-04, P5-07 | 10 recherches d'objet dans l'appartement, mêmes départs : temps médian réduit d'au moins 25 % contre `explore_lite`, sans perdre de réussite. Étape intermédiaire sans modèle : rendre le poids de la distance réglable (`explore_lite` la multiplie par la résolution de la carte, donc par 0,05) | calcul du modèle sur la station ; repli sur `explore_lite` s'il ne répond plus | — | Hermes |
 
 ## Étape 4 — Carte 3D
 
@@ -141,6 +156,7 @@ Démonstration de fin : 8 saisies sur 10, de la recherche à la levée.
 | P5-04 | Saisie par MoveIt, base déjà placée | à faire | P5-02, P5-03 | 9 essais sur 10 | `[B]` 4 sur 5 puis 3 sur 3 sur un banc sans S1, avec une ouverture de pince en 3 s — le plan ne dit pas si la base était placée à la main ou par navigation | `ab6a8ef` | Hermes |
 | P5-05 | Saisie complète : recherche, approche, deux mesures, fermeture, levée | à faire | P5-04, P2-08 | 8 essais sur 10 | — (le plan ne rapporte aucune saisie complète : ses 4/5 et 3/3 sont la base déjà placée) | — | Hermes |
 | P5-06 | Remplacer la balle de 8 cm de `mission.sdf` par une balle de 4 cm | à faire | — | l'objet de démonstration est saisissable : 4 cm contre 5,8 cm d'ouverture | `[B]` §3 du plan (8 cm = insaisissable) | — | Hermes |
+| P5-07 | **Détection par description** (YOLOE-26) | à faire | P5-03 | sur 100 images annotées de la simulation, puis 100 du robot : rappel et fausses détections au moins aussi bons que YOLOv5s sur ses classes, et 8 objets sur 10 trouvés par une phrase ; latence mesurée sur l'Orin NX. Même sortie `Detection2DArray`, `localisateur_3d` inchangé | `[B]` YOLO26x : environ 27 ms sur Orin NX 16 Go selon Ultralytics ; YOLOE-26 non mesuré. Licence à vérifier avant diffusion | — | Hermes |
 
 ## Étape 6 — Mission complète
 
@@ -150,6 +166,23 @@ Démonstration de fin : « trouve la balle rouge et rapporte-la ».
 |---|---|---|---|---|---|---|---|
 | P6-01 | Hermes enchaîne exploration, détection, saisie, retour | à faire | toutes les précédentes | la phrase ci-dessus réussie 3 fois sur 5, journal et vidéo | — | — | Hermes |
 | P6-02 | Mémoire de ce qui a été appris entre deux missions | à faire | P6-01 | une carte et une pose d'objet réutilisées sans recartographier | — | — | Hermes |
+| P6-03 | **Hermes lit les enregistrements ROS** par MCP | à faire | — | chaque essai enregistre un rosbag borné ; un outil en **lecture seule** donne topics, cadences, trous et extraits. Validé sur 5 pannes connues du projet : 4 causes retrouvées sur 5, chacune citant topic et horodatage | pannes de référence : bras muet (format des servos), course de réservation, IMU hors TF, `/odom` absente, mort du nœud d'état | — | Hermes |
+
+## Étape 7 — Conversation en direct
+
+Démonstration de fin : une conversation de cinq minutes en français, en simulation, où l'opérateur
+envoie le robot quelque part, l'interrompt, pose une question, puis l'arrête à la voix.
+Conception : [`architecture/conversation-directe.md`](architecture/conversation-directe.md).
+Hermes n'est pas remplacé : la conversation est un étage rapide à part.
+
+| ID | Tâche | Statut | Dépend de | Critère | Preuve | Commit | Acteur |
+|---|---|---|---|---|---|---|---|
+| P7-01 | Mesurer le mode vocal d'Hermes, comme témoin | à faire | — | délai fin de phrase -> premier son sur 50 tours en français | — | — | opérateur |
+| P7-02 | Jeton MCP « conversation » à outils limités | à faire | P2-01 | un outil hors liste est refusé **par le serveur** ; 30 phrases piégées, 0 passage | aujourd'hui, un seul jeton ouvre les 12 outils | — | Hermes |
+| P7-03 | « Stop » local : micro, transcription, `/sentinel/transcript` | à faire | P2-01 | 20/20 arrêts en silence et 20/20 pendant que le robot parle, 0 faux arrêt en 30 min, Internet débranché | `clawbot_sentinel/sentinel_node.py`, `on_transcript` : la conversion en arrêt existe | — | Hermes |
+| P7-04 | Harnais minimal, d'abord au **clavier** | à faire | P7-02 | 20 dialogues scénarisés : bon outil, pas de « c'est fait » avant le succès mesuré | — | — | Hermes |
+| P7-05 | Comparer les moteurs A (en ligne) et B (local) | à faire | P7-04, décision 6 | médiane < 1,0 s, 95e centile < 2,0 s, coupure de parole < 0,3 s | — | — | Hermes |
+| P7-06 | Événements de mission et relais `demander_a_hermes` | à faire | P7-04 | le robot annonce seul la fin ou l'échec ; la conversation continue pendant qu'Hermes cherche | — | — | Hermes |
 
 ---
 
@@ -186,6 +219,8 @@ de P2-05 (hauteur réelle du sol) et ne seront admises qu'après cette mesure.
 5. **Périmètre de la publication.** `feat/carto-prehension` porte 68 commits non fusionnés (`git rev-list --count github/main..feat/carto-prehension`) ;
    toute demande de revue vers `main` les inclut. Décider si l'on publie d'abord `main`, ou si
    la revue porte sur l'ensemble.
+6. **Conversation en direct.** La voix et les images peuvent-elles sortir de la maison ? Micro de
+   départ, et carte graphique de la station : voir `architecture/conversation-directe.md`.
 
 ## Proposition à valider — P2-01, un seul noeud pour l'armement, l'etat et le permis
 

@@ -300,6 +300,8 @@ def generate_launch_description() -> LaunchDescription:
             package="clawbot_safety",
             executable="arbitrator",
             name="safety_arbitrator",
+            condition=IfCondition(PythonExpression(
+                ["'", LaunchConfiguration("autorite"), "' == 'arbitre'"])),
             output="screen",
             parameters=[parametres_s1,
                         {"operator_token_file": jeton, "use_sim_time": sim_time}],
@@ -314,6 +316,21 @@ def generate_launch_description() -> LaunchDescription:
                          IfElseSubstitution(reflexe_actif,
                                             "/s1/legacy/cmd_vel_safe",
                                             "/cmd_vel_safe"))],
+        ),
+
+        # P2-01 : le nœud d'état et de permis, sans aucune autorité de vitesse. Il remplace
+        # l'arbitre pour /safety/state et /safety/reflex_permit quand `autorite:=etat`.
+        Node(
+            package="clawbot_safety",
+            executable="authority",
+            name="safety_state",
+            output="screen",
+            condition=IfCondition(PythonExpression(
+                ["'", LaunchConfiguration("autorite"), "' == 'etat'"])),
+            parameters=[parametres_s1,
+                        {"operator_token_file": jeton, "use_sim_time": sim_time,
+                         # Banc : le même jeton sert à toute une série.
+                         "jeton_usage_unique": False}],
         ),
 
         # S2 : le serveur d'actions.
@@ -401,6 +418,9 @@ def generate_launch_description() -> LaunchDescription:
             name="ekf_filter_node",
             output="screen",
             parameters=[chemin_ekf, {"use_sim_time": sim_time}],
+            # Comme launch/ekf.launch.py : sans ce renommage, le filtre publie
+            # /odometry/filtered et /odom n'existe pas.
+            remappings=[("odometry/filtered", "odom")],
             condition=IfCondition(PythonExpression(
                 ["'", backend, "' == 'sim' and '", LaunchConfiguration("odometrie"),
                  "' == 'ekf'"])),
