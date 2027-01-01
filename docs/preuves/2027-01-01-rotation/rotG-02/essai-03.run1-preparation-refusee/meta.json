@@ -1,0 +1,14 @@
+{
+  "code_sortie": 12,
+  "derniere_etape": "preparation",
+  "duree_s": 56,
+  "charge_debut": "3.03 5.63 6.21",
+  "charge_fin": "4.80 5.63 6.18",
+  "arguments": "--dx 0.0 --dy 0.0 --dyaw 1.57 --tolerance 0.0523",
+  "ign_partition": "rot-rotG-02-3",
+  "ign_ip": "127.0.0.1",
+  "backend": "sim",
+  "monde": "piece.sdf",
+  "reflexe": "true",
+  "pose_initiale": "transport"
+}

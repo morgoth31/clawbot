@@ -1,0 +1,11 @@
+serie=ref-01 n=10 mode=sil arguments=--dx 0.30 commit=1fb226aec68eaba8e5b0745af8d8aec12749207c
+essai 01 code=0 16:12:30
+essai 02 code=0 16:12:59
+essai 03 code=0 16:13:30
+essai 04 code=0 16:14:00
+essai 05 code=0 16:14:30
+essai 06 code=0 16:15:01
+essai 07 code=0 16:15:31
+essai 08 code=0 16:16:01
+essai 09 code=0 16:16:32
+essai 10 code=0 16:17:01

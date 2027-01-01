@@ -1,0 +1,13 @@
+{
+  "code_sortie": 0,
+  "derniere_etape": "termine",
+  "duree_s": 36,
+  "charge_debut": "5.71 4.69 3.54",
+  "charge_fin": "6.81 5.04 3.70",
+  "backend": "sim",
+  "monde": "piece.sdf",
+  "reflexe": "true",
+  "arguments": "--dx 1.00 --dy 0.0 --dyaw 0.0 --tolerance 0.03",
+  "ign_partition": "sil-prec-01-4",
+  "ign_ip": "127.0.0.1"
+}

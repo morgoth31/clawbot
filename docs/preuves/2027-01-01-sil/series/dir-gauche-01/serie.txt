@@ -1,0 +1,4 @@
+serie=dir-gauche-01 n=3 mode=sil arguments=--dy 0.30 commit=1fb226aec68eaba8e5b0745af8d8aec12749207c
+essai 01 code=0 16:31:33
+essai 02 code=0 16:32:01
+essai 03 code=0 16:32:30

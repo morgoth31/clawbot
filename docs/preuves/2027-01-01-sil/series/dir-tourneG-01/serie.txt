@@ -1,0 +1,3 @@
+serie=dir-tourneG-01 n=3 mode=sil arguments=--dyaw 1.57 commit=1fb226aec68eaba8e5b0745af8d8aec12749207c
+essai 01 code=1 16:34:57
+arrêt au premier échec

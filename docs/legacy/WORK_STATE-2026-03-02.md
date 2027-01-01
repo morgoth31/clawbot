@@ -1,3 +1,9 @@
+> **PÉRIMÉ — document conservé pour l'historique, ne pas utiliser comme référence.**
+> Déplacé dans `docs/legacy/` le 2027-01-01 (commit `11afc64`). Il décrit l'état du projet au
+> 2026-03-02 et contredit la documentation actuelle : il cite `yolo-detector.service`, un bras
+> à trois axes et une configuration MoveIt2 « non intégrée », qui ne sont plus l'état du dépôt.
+> Voir [`../ETAT-PROJET.md`](../ETAT-PROJET.md) et [`../PLAN.md`](../PLAN.md).
+
 # WORK_STATE.md — État d'avancement du projet Clawbot
 <!-- Auto-maintenu par Clawbot. Ne pas éditer manuellement. -->
 

@@ -1,0 +1,8 @@
+horodatage: 2027-01-01T17:33:36+01:00
+commit: 17b9a9f1a926955099f64c0781b3217e31dbb031
+commit_sale: 0 fichier(s)
+image: clawbot/lab-desktop:humble-urdf sha256:65722aa9e340
+reseau: host, ROS_DOMAIN_ID=30, ROS_LOCALHOST_ONLY=1, GZ_PARTITION par essai
+charge: 2.19 2.91 2.82
+robot: joignable
+N=30 monde=piece.sdf backend=sim sondes=lourdes

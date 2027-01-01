@@ -1,0 +1,39 @@
+{
+  "demande": {
+    "dx_m": 0.0,
+    "dy_m": -0.3,
+    "dyaw_rad": 0.0
+  },
+  "goal": {
+    "accepte": true,
+    "outcome": 0,
+    "code": "",
+    "message": "arrivé à 0.280 m",
+    "result_json": "{\"avance_m\": 0.28, \"ecart_lateral_m\": -0.0, \"ecart_lacet_rad\": 0.001}"
+  },
+  "odom_depart": {
+    "x": 0.0,
+    "y": 0.0,
+    "lacet_rad": 0.0
+  },
+  "odom_arrivee": {
+    "x": -0.0001,
+    "y": -0.28,
+    "lacet_rad": 0.0011
+  },
+  "mesure": {
+    "net_m": 0.28,
+    "deplacement_x_m": -0.0001,
+    "deplacement_y_m": -0.28,
+    "rotation_rad": 0.0011,
+    "chemin_m": 0.28,
+    "ecart_m": 0.02,
+    "ecart_relatif_pct": -6.66,
+    "echantillons_odom": 169
+  },
+  "reflexe": {
+    "allowed": 189,
+    "invalid_input": 189,
+    "stationary": 1
+  }
+}

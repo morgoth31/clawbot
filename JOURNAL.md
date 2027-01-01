@@ -943,6 +943,31 @@ contrôleur de pince — le correctif de `mimic_pince` du patch est bien celui q
 Reste      : B.9 (pince, six articulations) et B.10 (MoveIt) en cours ; C.11 attend le jeton
              d'armement de S1 que l'opérateur doit poser.
 
+## 2027-01-01 19:10 — documentation : un seul plan, un état daté, des preuves consultables
+
+Fait       : README refait (but, architecture, tableau « ce qui marche » séparant simulation et
+             robot, commandes réellement disponibles, avertissement sur `clawbot hil` factice) ;
+             `docs/PLAN.md` créé et seul plan (7 étapes, tâches `P<étape>-<n>`, statuts, critères
+             chiffrés, preuves typées, prochaine tâche unique) ; `docs/ETAT-PROJET.md` réécrit en
+             moins de 150 lignes ; ancienne version, `WORK_STATE.md`, `todo.md` et la section
+             « étape 0 » d'`AGENTS.md` déplacés dans `docs/legacy/` avec bandeau daté ;
+             `CLAWBOT_ETAT_TECHNIQUE_V3.md` et `CODEBASE_MAP.md` bannés et corrigés là où ils
+             étaient faux ; `docs/preuves/2027-01-01-sil/` et `2027-01-01-carto/` créés (< 500 ko,
+             commande de production donnée pour chaque fichier).
+Preuve     : `mkdocs build --strict` : 7 avertissements avant, 4 après (les 3 liens cassés
+             corrigés ; les 4 restants sont des annotations manquantes dans
+             `clawbot_monitoring/app.py`, hors périmètre documentation). Liens internes des
+             documents modifiés : 0 cassé (contrôle par script). Secrets : 0 dans les lignes
+             ajoutées (balayage `password|secret|api_key|token|bearer|clé privée|hex long`).
+             Relevé robot refait en lecture seule : 18 unités actives, `/safety/reflex_permit`
+             0 éditeur / 1 abonné, `HEAD` détaché sur `4bed855`.
+Reste      : (a) `AGENTS.md` n'a **pas** pu être modifié : l'écriture d'un fichier d'instructions
+             d'agent exige une approbation interactive indisponible dans cette session ; les
+             trois modifications demandées sont fournies sous forme de patch applicable,
+             `docs/AGENTS-proposition-2027-01-01.patch`. (b) Les 4 avertissements `mkdocs
+             --strict` restants demandent quatre annotations de retour dans un fichier Python.
+             (c) La rotation, le HIL et toute mesure au sol restent non démontrés.
+Ensuite    : P0-01 — publier l'état réel et prouver qu'un clone neuf compile et teste à zéro.
 ### B.9 pince et B.10 MoveIt : verts
 
 B.9 — trois poses du bras (transport, home, ready) × ouverture à −0,8 puis fermeture à 0, six
@@ -971,3 +996,69 @@ sans quoi `move_group` meurt sur `libompl.so.18` et il faut exporter `LD_LIBRARY
 `/etc/ld.so.conf.d` remplace maintenant cet export. Vérifié : `ldconfig -p` connaît ompl, les
 quatre paquets sont présents dans l'image. Le 4/4 ci-dessus a été mesuré avec l'export manuel ;
 la relance de MoveIt sans cet export reste à faire.
+
+## 2027-01-01 20:05 — documentation : corrections de la revue de la PR #1
+
+Fait       : intégration de `feat/carto-prehension` @ `9f6bc79` (conflit `JOURNAL.md` résolu en
+             gardant les deux entrées), puis les six corrections de la revue.
+Preuve     : P5-01 passe à **10/10** et P5-02 à **fait en simulation** (4 buts sur 4, écart max
+             0,00951 rad), dans `docs/PLAN.md`, `docs/ETAT-PROJET.md`, `README.md` et
+             `docs/preuves/2027-01-01-carto/b10-moveit.json` (commit `9f6bc79`).
+             `dir-tourneG-01` est daté : échec **avant** `712d3ff`, non rejoué depuis, cause
+             établie sur banc séparé (châssis 2,8 mm sous les roues, IMU secouée : 99 % des
+             mesures au-delà de 12° à 0,8 rad/s avant, 0 % après). `fix-tourne-01` est marqué
+             ÉCARTÉ partout (essai invalide, matrice IMU inversée) et « 0 rad avec S1 armé »
+             disparaît de tous les fichiers.
+             `s1_reflexes/` est versionné : 16 fichiers sur `main`, 19 sur la branche. Le relevé
+             robot disait le contraire, il est corrigé ; P0-02 devient la comparaison en lecture
+             seule des sommes de contrôle Jetson/dépôt.
+             P0-01 : `main` est `8d50b83`, on ne le déplace jamais en arrière ; le critère devient
+             un clone neuf de `feat/carto-prehension` où `./clawbot test` sort à 0. Le compte est
+             68 commits (`git rev-list --count github/main..feat/carto-prehension`), pas 113.
+             Le plan de l'opérateur est versé tel quel dans
+             `docs/plans/2027-01-01-cartographie-prehension.md` (md5 identique à la source) et
+             lié depuis PLAN et depuis le `nav` de mkdocs ; le §10 de la SPEC renvoie à PLAN.md.
+             Les « 4/5 puis 3/3 » sont attribués à P5-04, pas à P5-05. Le README dit la pince
+             remesurée. L'état précise que `scan3d.launch.py` ne publie aucune TF, l'avertissement
+             ne valant que pour l'ancien `slam3d.launch.py`.
+Reste      : la relance de MoveIt **sans** `LD_LIBRARY_PATH` (l'image fournit ompl par
+             `ld.so.conf.d`, mais la mesure 4/4 a été faite avec l'export manuel) — à faire dès
+             que le banc Gazebo est libre. Prochaine tâche unique : P1-03, rotation avec S1.
+
+## 2027-01-01 21:40 — rotation et translation avec S1 : six essais, six conformes
+
+Fait       : les quatre séries de la partie B, réflexe **actif**, puis B.7 et B.8 refaits dans les
+             deux modes ; verdicts versés dans `docs/preuves/2027-01-01-rotation/`.
+Preuve     : 12 essais sur 12 conformes, commit `9f6bc79`, un seul Gazebo à la fois.
+
+| Série | Consigne | n | Moyenne | Écart max | `invalid_input` |
+|---|---|---|---|---|---|
+| `rotG-02` | +1,57 rad | 3 | +1,55047 rad (88,83°) | −1,14° | 0 |
+| `rotD-02` | −1,57 rad | 3 | −1,55047 rad | +1,14° | 0 |
+| `lin-02` | 1,00 m | 3 | 0,98053 m | −0,0200 m | 0 |
+| `lat-02` | 0,30 m | 3 | 0,28093 m | −0,0197 m | 0 |
+
+Le réflexe n'a **rien refusé** : 64 à 112 décisions `allowed` par essai, zéro `invalid_input`,
+zéro alerte `kInclinaison` (bit 4), inclinaison relue sur `/imu/data_raw` à 0,45° au plus pour un
+seuil de 12°. C'est la démonstration qui manquait : la campagne précédente comptait 494 `allowed`
+contre 512 `invalid_input`, tous porteurs du bit 4. `dir-tourneG-01` avait donc bien échoué
+**avant** le correctif de châssis `712d3ff`.
+
+Biais mesurés, reproductibles et dans les bornes : rotations −1,1° sur 90° (−1,25 %),
+translation et latéral −2,0 cm (−1 à −2 %). Le facteur temps réel vaut 0,89 à 0,95 : les moyennes
+sont calculées sur l'horodatage de l'odométrie, pas sur le temps mural.
+
+B.7 refait : vitesse établie **exactement** la consigne aux trois valeurs (écart 0,0 %), moyenne
+−1,0 à −1,16 % en temps simulation ; B.8 : `fx = fy = 554,383`, `cx = 320`, `cy = 240`,
+`astra_optical_frame`, 640 × 480, identiques sur les deux flux.
+
+Trois exécutions avortées **avant toute mesure**, imputables à mon harnais et non au robot :
+enregistreur planté (`NameError: rclpy`), et deux PBIT demandés avant la première réception du
+scan, qui latchnt `FAULT_LATCHED` (`safety_core.py:106-110`). Correctif : attente réelle de
+`/odom`, `/scan` 360/360, `/voltage` et `/safety/state` avant le PBIT. Aucun seuil touché, aucune
+donnée effacée.
+
+Commit     : à venir.
+Reste      : P1-04 (`rear_m`), P3-03 (exploration avec jeton, en attente de l'accord de
+             l'opérateur), et le redémarrage du réflexe sur le robot pour que le binaire exécuté
+             soit celui de `9f6bc79`.

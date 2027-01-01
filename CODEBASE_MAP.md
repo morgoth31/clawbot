@@ -1,5 +1,15 @@
 # Clawbot Codebase Map
 
+> **BANDEAU — document périmé, validé au commit `8d50b83` pour les points ci-dessous, et daté du
+> 2026-03-06 pour le reste.**
+> Revu le 2027-01-01 depuis `11afc64`. Quatre affirmations étaient fausses et sont corrigées
+> avec la mention **[corrigé 2027-01-01]** : les limites de vitesse, l'intégration MoveIt2, le
+> service de détection et la méthode SLAM recommandée. Le reste du document (arborescence,
+> conflit de port série, carte des paquets Yahboom) décrit l'état de mars 2026 : les paquets
+> `yahboomcar_*` et `pkg_*` ont été déplacés dans la branche `archive`, et la cartographie se
+> fait avec `slam_toolbox`, plus Cartographer.
+> État courant : [`docs/ETAT-PROJET.md`](docs/ETAT-PROJET.md) ; plan : [`docs/PLAN.md`](docs/PLAN.md).
+
 **Last Updated:** 2026-03-06 07:35  
 **Status**: 8/10 core README files completed. 90% of codebase documented.
 
@@ -15,8 +25,8 @@
 | **joy_teleop** | Nintendo Pro Controller input | ✅ [LINK](./joy_teleop/README.md) | Production |
 | **urdf** | Robot model + TF tree | ✅ [LINK](./urdf/README.md) | Validated |
 | **yolo_node** | YOLOv5 object detection | ✅ [LINK](./yolo_node/README.md) | Operational |
-| **yahboomcar_bringup** | ROS2 wheel driver (Mcnamu_driver_X3) | ✅ [LINK](./yahboomcar_bringup/README.md) | Functional (serial conflict known) |
-| **yahboomcar_laser** | LiDAR avoidance + tracking | ✅ [LINK](./yahboomcar_laser/README.md) | Operational |
+| **yahboomcar_bringup** | ROS2 wheel driver (Mcnamu_driver_X3) — paquet déplacé dans la branche `archive` | — | hors dépôt |
+| **yahboomcar_laser** | LiDAR avoidance + tracking — paquet déplacé dans la branche `archive` | — | hors dépôt |
 | **services** | Systemd auto-start units | ✅ [LINK](./services/README.md) | 5/8 auto-enabled |
 | **maps** | Saved SLAM maps (Cartographer) | ✅ [LINK](./maps/README.md) | Operational |
 
@@ -122,13 +132,12 @@ curl -X POST http://localhost:8000/command \
 - **Bluetooth**: ❌ Pending kernel fix (HIDP socket missing in 5.15.148-tegra)
 
 ### 3. MoveIt2 Integration
-- **Status**: Not integrated
-- **Blocker**: ros2_control plugin incomplete; arm planning via MoveIt2 pending
+- **[corrigé 2027-01-01]** **Status**: intégré en simulation — `clawbot_moveit_config` (SRDF, `arm_controller.yaml`, `move_group_sim.launch.py` avec `execution:=true`), service `clawbot-move-group.service`. L'exécution d'une trajectoire planifiée n'est pas encore prouvée (mesure en cours, voir `docs/PLAN.md` P5-02).
 
 ### 4. Real-Time Constraints
-- **Motion**: Hard limits in hardware_service (±0.06 m/s linear, ±0.25 rad/s angular)
+- **Motion**: **[corrigé 2027-01-01]** limites de `hardware_service.py` : `MAX_LINEAR_MS` = **0,5 m/s**, `MAX_ANGULAR_RS` = **1,5 rad/s** (lignes 53-54), surchargeables par variable d'environnement
 - **Vision**: YOLOv5 ~100–200 ms latency per frame
-- **SLAM**: 1 Hz map updates (Cartographer publish rate)
+- **SLAM**: **[corrigé 2027-01-01]** `slam_toolbox` (`config/slam_toolbox_mapping.yaml`, service `clawbot-slam.service`), plus Cartographer
 
 ---
 
@@ -204,7 +213,7 @@ curl -X POST http://localhost:8000/command \
 │   ├── ros2-llm-bridge.service
 │   ├── clawbot-joy-teleop.service
 │   ├── orbbec-camera.service (manual)
-│   ├── yolo-detector.service (manual)
+│   ├── clawbot-yolo.service (détection ; l'ancien yolo-detector.service n'est plus utilisé)
 │   ├── rosbridge.service
 │   ├── deploy_services.sh
 │   └── README.md ✅
@@ -267,11 +276,11 @@ journalctl -u ros2-hardware-service -f
 ```
 
 ### Manual SLAM Mapping
+**[corrigé 2027-01-01]** ne pas utiliser `slam_launch.py` (Cartographer) : ce n'est plus la méthode du dépôt. La cartographie 2D passe par `slam_toolbox` et son unité, la navigation par `clawbot-nav2.service`.
 ```bash
-# Terminal 1: Start SLAM in tmux (separate ROS_DOMAIN_ID)
-cd /home/jetson/clawbot
-tmux new-session -d -s slam_mapping
-tmux send-keys -t slam_mapping "ROS_DOMAIN_ID=28 ros2 launch slam_launch.py" Enter
+# Terminal 1: Start SLAM through the unit (domain 28)
+sudo systemctl start clawbot-slam.service
+journalctl -u clawbot-slam -f
 
 # Terminal 2: Drive robot (joy_teleop or manual vel commands)
 ROS_DOMAIN_ID=28 ros2 topic pub /cmd_vel_input geometry_msgs/Twist ...

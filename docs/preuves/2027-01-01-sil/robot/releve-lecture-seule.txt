@@ -1,0 +1,96 @@
+# Relevé robot — 2027-01-01 18:59–19:01 (Europe/Paris), lecture seule
+
+Aucune publication, aucun redémarrage, aucun mouvement. Deux commandes `ssh`, exécutées
+depuis castel-server. Le robot est sur `jetson@192.168.1.47`, domaine ROS 28.
+
+## 1. Services actifs (18)
+
+Commande :
+
+    ssh jetson@192.168.1.47 'systemctl list-units --type=service --state=running --no-legend | grep -E "clawbot|ros2|yahboom|orbbec|yolo"'
+
+Sortie (une unité par ligne) :
+
+    clawbot-capability-manager.service
+    clawbot-description.service
+    clawbot-director.service
+    clawbot-docs.service
+    clawbot-ekf.service
+    clawbot-health-monitor.service
+    clawbot-joy-teleop.service
+    clawbot-lidar.service
+    clawbot-mission-executive.service
+    clawbot-reflexes.service
+    clawbot-sentinel.service
+    clawbot-skill-server.service
+    clawbot-slam.service
+    clawbot-wrist-camera.service
+    ros2-driver-node.service
+    ros2-hardware-service.service
+    ros2-llm-bridge-cpp.service
+    yahboom_oled.service
+
+`clawbot-safety-arbitrator.service` **n'apparaît pas** : il est inactif.
+
+## 2. Qui publie les topics de sûreté
+
+Commande :
+
+    ssh jetson@192.168.1.47 'source /opt/ros/humble/setup.bash; export ROS_DOMAIN_ID=28;
+      for t in /safety/reflex_permit /safety/state /cmd_vel_safe /joint_states; do
+        ros2 topic info $t | grep -i count; done'
+
+Sortie :
+
+    == /safety/reflex_permit
+    Publisher count: 0
+    Subscription count: 1
+    == /safety/state
+    Publisher count: 0
+    Subscription count: 3
+    == /cmd_vel_safe
+    Publisher count: 1
+    Subscription count: 3
+    == /joint_states
+    Publisher count: 1
+    Subscription count: 1
+
+Troisième commande :
+
+    ssh jetson@192.168.1.47 'systemctl is-active clawbot-reflexes.service clawbot-safety-arbitrator.service'
+
+Sortie :
+
+    active
+    inactive
+
+**Conséquence** : `/safety/reflex_permit` n'a **aucun éditeur**, `/safety/state` non plus.
+Le seul chemin de mouvement accepté par le réflexe sans permis frais est la dérogation
+(`s1_reflexes/src/reflex_translation_node.cpp:289`). Le réflexe est en revanche seul
+éditeur de `/cmd_vel_safe`, ce qui est l'invariant attendu.
+
+## 3. Version déployée
+
+Commande :
+
+    ssh jetson@192.168.1.47 'cd /home/jetson/clawbot && git rev-parse --abbrev-ref HEAD &&
+      git log --oneline -1 && git status --short | head -5'
+
+Sortie :
+
+    HEAD
+    4bed855 docs: add issue analysis for SLAM map reload behavior and initial pose divergence
+     M clawbot_capabilities/config/capabilities.yaml
+    ?? clawbot_sim/clawbot_sim/geometrie_base.py
+    ?? config/reflexe_reel.yaml
+    ?? s1_reflexes/
+    ?? scripts/reflexe_parametres_reel.py
+
+**Conséquence** : l'arbre du robot est en `HEAD` détaché sur `4bed855`, avec une
+modification non commitée et quatre entrées non suivies, dont `s1_reflexes/`.
+
+**Correction du 2027-01-01** : `s1_reflexes/` **est** versionné dans le dépôt — 16 fichiers sur
+`main`, 19 sur `feat/carto-prehension`. Ce que le relevé montre est autre chose : sur le Jetson,
+ce répertoire est une copie **non suivie**, posée là et jamais rattachée au dépôt. On ne peut donc
+pas dire que le binaire exécuté par `clawbot-reflexes` provient du code publié. La comparaison
+des sommes de contrôle des deux copies, en lecture seule, est la tâche P0-02.

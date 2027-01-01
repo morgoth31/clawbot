@@ -1,0 +1,180 @@
+{
+ "criterion": "écart final < 0.02 rad par articulation, 4 buts",
+ "refus_planifier": {},
+ "plans": {
+  "balle_sol": {
+   "objet": [
+    0.3,
+    0.0,
+    -0.056
+   ],
+   "largeur_m": 0.04,
+   "sol_z": -0.076,
+   "motif_planifier": "",
+   "tangage_deg": 68.0,
+   "approche": [
+    0.0,
+    -0.878684,
+    -1.488454,
+    -0.390482,
+    0.0
+   ],
+   "saisie": [
+    0.0,
+    -1.353849,
+    -1.048921,
+    -0.35485,
+    0.0
+   ],
+   "levee": [
+    0.0,
+    -0.860448,
+    -1.179743,
+    -0.717429,
+    0.0
+   ],
+   "pince_ouverte": -1.160784,
+   "pince_serree": -0.608889
+  },
+  "support_bas": {
+   "objet": [
+    0.3,
+    0.0,
+    0.044
+   ],
+   "largeur_m": 0.04,
+   "sol_z": 0.024,
+   "motif_planifier": "",
+   "tangage_deg": 60.0,
+   "approche": [
+    0.0,
+    -0.052348,
+    -1.334251,
+    -1.231395,
+    0.0
+   ],
+   "saisie": [
+    0.0,
+    -0.472609,
+    -1.44021,
+    -0.705175,
+    0.0
+   ],
+   "levee": [
+    0.0,
+    -0.502794,
+    -0.653741,
+    -1.461459,
+    0.0
+   ],
+   "pince_ouverte": -1.160784,
+   "pince_serree": -0.608889
+  }
+ },
+ "essais": [
+  {
+   "but": "balle_sol.approche",
+   "cible_rad": [
+    0.0,
+    -0.878684,
+    -1.488454,
+    -0.390482,
+    0.0
+   ],
+   "ecarts_rad": {
+    "arm_joint1": 0.0029,
+    "arm_joint2": 0.0006,
+    "arm_joint3": 0.00656,
+    "arm_joint4": 0.00312,
+    "arm_joint5": 0.00727
+   },
+   "ecart_max_rad": 0.00727,
+   "ok": true,
+   "accepte": true,
+   "error_code": 1,
+   "error_nom": "CODE_1",
+   "duree_s": 9.5,
+   "statut_action": 4
+  },
+  {
+   "but": "balle_sol.saisie",
+   "cible_rad": [
+    0.0,
+    -1.353849,
+    -1.048921,
+    -0.35485,
+    0.0
+   ],
+   "ecarts_rad": {
+    "arm_joint1": 0.00758,
+    "arm_joint2": 0.00684,
+    "arm_joint3": 0.00332,
+    "arm_joint4": 0.00374,
+    "arm_joint5": 0.00927
+   },
+   "ecart_max_rad": 0.00927,
+   "ok": true,
+   "accepte": true,
+   "error_code": 1,
+   "error_nom": "CODE_1",
+   "duree_s": 4.1,
+   "statut_action": 4
+  },
+  {
+   "but": "balle_sol.levee",
+   "cible_rad": [
+    0.0,
+    -0.860448,
+    -1.179743,
+    -0.717429,
+    0.0
+   ],
+   "ecarts_rad": {
+    "arm_joint1": 0.00434,
+    "arm_joint2": 0.00668,
+    "arm_joint3": 0.00951,
+    "arm_joint4": 0.00748,
+    "arm_joint5": 0.00062
+   },
+   "ecart_max_rad": 0.00951,
+   "ok": true,
+   "accepte": true,
+   "error_code": 1,
+   "error_nom": "CODE_1",
+   "duree_s": 4.2,
+   "statut_action": 4
+  },
+  {
+   "but": "support_bas.saisie",
+   "cible_rad": [
+    0.0,
+    -0.472609,
+    -1.44021,
+    -0.705175,
+    0.0
+   ],
+   "ecarts_rad": {
+    "arm_joint1": 0.00756,
+    "arm_joint2": 0.00797,
+    "arm_joint3": 0.00813,
+    "arm_joint4": 0.00212,
+    "arm_joint5": 0.00136
+   },
+   "ecart_max_rad": 0.00813,
+   "ok": true,
+   "accepte": true,
+   "error_code": 1,
+   "error_nom": "CODE_1",
+   "duree_s": 4.0,
+   "statut_action": 4
+  }
+ ],
+ "verdict": "4/4",
+ "_provenance": {
+  "commande": "sous-agent, puis verifie par relecture du JSON",
+  "commit": "9f6bc79",
+  "image": "clawbot/lab-desktop:humble-carto (puis -moveit pour cette mesure)",
+  "lancement": "ros2 launch clawbot_moveit_config move_group_sim.launch.py execution:=true",
+  "note": "ecart max 0.00951 rad sur 4 buts ; LD_LIBRARY_PATH exporte a la main pour libompl.so.18"
+ }
+}

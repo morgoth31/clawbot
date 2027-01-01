@@ -1,5 +1,13 @@
 # CLAWBOT — État technique V3 (planification de la suite)
 
+> **BANDEAU — document partiellement périmé, validé au commit `5c1e9b8` du 2026-12-31.**
+> Revu le 2027-01-01 depuis `11afc64` : les sections **1, 4, 6, 8 et 9** ont été confrontées au
+> code et corrigées ci-dessous, les corrections portent la mention **[corrigé 2027-01-01]**.
+> Les sections **2, 3, 5, 7 et 10** n'ont pas été revérifiées : leurs mesures datent du
+> 2026-12-31 sur `5c1e9b8` et n'ont pas été rejouées. Ne pas s'en servir comme état courant.
+> L'état du jour est dans [`docs/ETAT-PROJET.md`](docs/ETAT-PROJET.md) ; le plan et la prochaine
+> tâche dans [`docs/PLAN.md`](docs/PLAN.md).
+
 **Date** : 2026-12-31, Europe/Paris
 **Dépôt** : `git@github.com:morgoth31/clawbot.git`, branche `main`
 **Périmètre** : état des lieux ciblé, pas un nouvel audit. Toute affirmation est rattachée
@@ -18,7 +26,7 @@ mouvement physique, aucun nouvel outil de supervision, aucune réécriture de ma
 
 | Élément | Valeur | Preuve |
 |---|---|---|
-| Dernier commit `main` | `5c1e9b8` — *fix(navigation): cause de l'abandon mesurée, progression et approche recalculées* | `[M]` `git log --oneline -1` |
+| Dernier commit `main` | `5c1e9b8` — *fix(navigation): cause de l'abandon mesurée, progression et approche recalculées* **[corrigé 2027-01-01]** : `main` publié = `8d50b83`, `main` local = `89addf8` (3 commits non poussés) | `[M]` `git ls-remote github main` |
 | État | propre, sauf `docs/captures/` (nouveau, ce dossier) | `[M]` `git status --short` |
 | Publication | **non poussé** sur GitHub (demande de publication non formulée) | `[M]` |
 | Point de départ demandé | `5167b1a` | — |
@@ -226,6 +234,14 @@ Aucune de ces six actions n'est faite. Elles ne demandent aucune pièce mécaniq
 | `robot_description` publié | 25 909 octets, 34 `mesh`, `arm_joint1..5`, `grip_joint`, bloc `ros2_control` + plugin `gz_ros2_control`, **0** occurrence de `bras_colonne`/`pince_mobile` | `[M]` |
 
 ### Comparaison point par point
+
+**[corrigé 2027-01-01]** Ce tableau décrit l'état au 2026-12-31. Depuis les commits `fdeeee6`
+et `8d50b83`, Gazebo ne charge plus `clawbot_sim/models/clawbot/model.sdf` : `sim.launch.py`
+appelle `clawbot_sim/scripts/generer_modele.py`, qui produit l'URDF **et** le SDF depuis
+`urdf/clawbot.urdf.xacro` par conversion officielle `ign sdf -p`. Le bras simulé a donc
+**cinq axes et une pince articulée**, comme l'URDF, et `<mimic>` est recopié à l'exécution par
+`clawbot_sim.mimic_pince`. Les lignes ci-dessous sont conservées pour mémoire : elles ne
+décrivent plus le dépôt.
 
 | Élément | URDF (RViz, MoveIt) | SDF (Gazebo) | Écart |
 |---|---|---|---|
@@ -455,7 +471,7 @@ Avec un rendu GPU, ces cadences devraient revenir vers les valeurs configurées 
   holonome (une fois le backend cinématique assumé), absence de dérive d'odométrie assumée.
 - **Simplifié** : inerties primitives, pas de dynamique de roues, pas de bruit LiDAR/caméra,
   fréquences réelles inférieures aux configurations.
-- **Fictif** : le bras (3 axes + pince prismatique) et la caméra de poignet (inexistante),
+- **Fictif** : **[corrigé 2027-01-01]** le bras à 3 axes et la pince prismatique ont disparu du modèle généré (cinq axes + pince articulée depuis `fdeeee6`) ; reste la caméra de poignet, absente de la simulation,
   c'est-à-dire précisément ce qui fait un jumeau numérique de manipulation.
 
 ---
@@ -469,13 +485,13 @@ Avec un rendu GPU, ces cadences devraient revenir vers les valeurs configurées 
 | Réflexes / obstacles | oui (C++) | oui | non | oui (service actif) | oui | arrête la base à 0,51 m d'un objet bas | `[M]` `status: obstacle` |
 | SLAM | oui | **oui** | non | oui (service actif) | oui | carte 14 176 octets, retour 0,0924 m | rapport 30/12 |
 | Nav2 | oui | **partiel** | non | non | non | abandon près du but (§10) | `[M]` `Failed to make progress` |
-| Exploration autonome | **non** | non | non | non | non | `explore_lite` non intégré | — |
-| Cartographie 3D | oui (`slam3d/launch/slam3d.launch.py`, RTAB-Map + odométrie ICP, lecture seule) | **non** | non | non | non | `rtabmap_odom`/`rtabmap_ros` **absents de l'image** (`ros2 pkg prefix` : *Package not found*) | `[S]`, `[M]` |
+| Exploration autonome | **[corrigé 2027-01-01]** oui (`launch/exploration.launch.py`, `explore_lite`, commit `d6334ac`) | non | non | non | non | jamais joué avec S1 dans la boucle : la rotation par goal échoue (voir `docs/PLAN.md` P3-01) | `[S]` |
+| Cartographie 3D | **[corrigé 2027-01-01]** oui, `slam3d/launch/scan3d.launch.py` (RTAB-Map, recalage LiDAR, aucune TF publiée). `slam3d.launch.py` est l'ancien lancement, à ne plus utiliser : `icp_odometry` y publie `odom → base` en concurrence avec l'EKF | **oui** (commit `488e365`) | non | non | non | `rtabmap_ros` **présent** dans l'image `clawbot/lab-desktop:humble-carto` (0.23.13) ; absent de `humble-urdf` | `[S]`, `[J]` |
 | Détection YOLO | oui (`yolo_node`) | **non lancée** | non | non | non | poids/modèle non fournis dans la sim | `[S]` |
 | Localisation d'objets | oui (`perception_balle`) | **oui** | non | non | non | écart 0,038 m mesuré | rapport 30/12 |
-| MoveIt | oui (`clawbot_moveit_config`) | **non** | non | non | non | jamais lancé ; géométrie ≠ Gazebo | `[S]` |
-| Mouvement du bras | oui | **oui** | non | oui (`arm_controller`) | oui (2026-11-11) | servo 4 muet ; zéros non calibrés | `[S]`/`[M]` |
-| Préhension | oui | **6/10** | non | non | non | mors prismatiques, pas d'effort | rapport 30/12 |
+| MoveIt | oui (`clawbot_moveit_config`, `launch/move_group_sim.launch.py` avec `execution:=true`) | **[corrigé 2027-01-01]** partiel : mesure B.10 lancée le 2027-01-01, non terminée | non | non | non | exécution jamais prouvée ; géométrie désormais issue du même XACRO que Gazebo | `[S]` |
+| Mouvement du bras | oui | **oui** | non | oui (`arm_controller`) | oui (2026-11-11) | **[corrigé 2027-01-01]** `arm_joint4` bouge ; zéros non calibrés | `[S]`/`[P]` `b9-pince.json` |
+| Préhension | oui | **[corrigé 2027-01-01]** six articulations vérifiées à trois poses, 9 vérifications sur 9, écart 0,0 rad ; la saisie complète n'est pas remesurée | non | non | non | mors prismatiques en simulation, pas d'effort mesurable | `[P]` `docs/preuves/2027-01-01-carto/b9-pince.json` |
 | Transport d'objets | partiel | **non** | non | non | non | jamais démontré | — |
 | Mission complète | oui | **non** | non | non | non | approche abandonnée | `[M]` |
 | Hermes + MCP | oui | **non** | non | non (service MCP inactif) | non | capacités muettes en sim ; :8090 refusé | `[M]` |
@@ -528,12 +544,12 @@ Informations disponibles aujourd'hui, sans mouvement déclenché.
 
 | # | Problème | Cause | Fichiers | Dépendances | Correctif minimal | Démonstration attendue | Opérateur ? |
 |---|---|---|---|---|---|---|---|
-| 1 | Jumeau numérique infidèle | Deux descriptions maintenues : URDF maillé (RViz/MoveIt) ≠ SDF primitif 3 axes (Gazebo) | `urdf/clawbot_x3plus.urdf`, `clawbot_sim/models/clawbot/model.sdf`, `clawbot_sim/launch/sim.launch.py` | géométrie réelle, masses | Décider la source unique (XACRO → URDF + SDF dérivé) ; à défaut, **aligner le SDF sur l'URDF** pour le bras et la pince, et documenter l'écart | Même pose articulaire, même silhouette dans Gazebo et RViz ; captures comparatives | oui pour les dimensions et masses |
+| 1 | **[fait en simulation le 2027-01-01]** Jumeau numérique infidèle | Deux descriptions maintenues : URDF maillé (RViz/MoveIt) ≠ SDF primitif 3 axes (Gazebo). **Corrigé** : `generer_modele.py` produit les deux depuis `urdf/clawbot.urdf.xacro` ; il reste deux fichiers URDF en parallèle (`clawbot.urdf.xacro` et `clawbot_x3plus.urdf`), voir `docs/PLAN.md`, défauts ouverts | `urdf/clawbot_x3plus.urdf`, `clawbot_sim/models/clawbot/model.sdf`, `clawbot_sim/launch/sim.launch.py` | géométrie réelle, masses | Décider la source unique (XACRO → URDF + SDF dérivé) ; à défaut, **aligner le SDF sur l'URDF** pour le bras et la pince, et documenter l'écart | Même pose articulaire, même silhouette dans Gazebo et RViz ; captures comparatives | oui pour les dimensions et masses |
 | 2 | Jetson absent de Gazebo | Mode `hil` = backend factice ; aucun mode « Jetson rejoint Gazebo » ; domaines 28/30 sans pont | `clawbot`, `clawbot_sim/launch/sim.launch.py`, `systemd/*` | arrêt des pilotes réels, inhibition moteurs | Ajouter `hil-jetson` : arrêt des pilotes, `ROS_DOMAIN_ID=30`, nœuds cognitifs seuls, `use_sim_time` | Le Jetson publie `/scan`/`/odom` consommés par Nav2 lancé sur la station ; aucun périphérique ouvert | **oui** (inhibition + câble Ethernet) |
 | 3 | Hermes ne pilote pas Gazebo | Gestionnaire de capacités et exécutif de mission absents du lancement sim ; manifeste par défaut `/home/jetson/...` ; `mcp` absent de l'image de simulation ; MCP robot désactivé | `clawbot_sim/launch/sim.launch.py`, `clawbot_capabilities/config/capabilities.yaml`, `clawbot_capabilities/clawbot_capabilities/gestionnaire.py`, `~/.hermes/config.yaml` | n°1 et n°2 | Manifeste de profil SIM (unités non systemd) + lancer les deux nœuds + `mcp` dans l'image sim + MCP sur le domaine de la sim | Mission demandée en langage naturel depuis Hermes, exécutée, effets mesurés | non (sauf validation du manifeste) |
 | 4 | Navigation/exploration incomplètes | Contrôleur de progression corrigé, mais arrêt constant à ~0,5 m d'un objet : écho fixe à 0,308 m dans le cône frontal (ni la cible, ni la carte) | `clawbot_sim/config/nav2.yaml`, `s1_reflexes/src/*`, `clawbot_sim/config/pont.yaml` | n°1 | Identifier l'écho (poses réelles des liens du bras vs plan de balayage à 3,2 cm) ; si c'est le bras, changer la **pose de repos**, pas le seuil ; puis `explore_lite` | Goal `SUCCEEDED` à 0,26 m de la cible ; exploration complète avec retour et carte enregistrée | non |
-| 5 | Cartographie 3D absente | Le lancement existe (`slam3d/launch/slam3d.launch.py`) mais `rtabmap_odom`/`rtabmap_ros` sont **absents de l'image** ; pas de bruit capteur réaliste | `slam3d/launch/slam3d.launch.py`, `clawbot_sim/models/clawbot/model.sdf` | n°1 | Installer `rtabmap_ros` dans l'image, réutiliser RGB-D + TF existants, ajouter bruit aux capteurs | Nuage PLY d'une pièce, trois distances vérifiées dans la reconstruction | non |
-| 6 | Saisie/transport non démontrés | Bras simulé ≠ bras réel ; mors prismatiques ; pas d'effort ; objet au sol hors de portée (0,255 m contre 0,26 m et 0,51 m) | `clawbot_sim/models/clawbot/model.sdf`, `clawbot_sim/scripts/scenario_pince.py`, `clawbot_sim/clawbot_sim/approche.py` | n°1 | Aligner le bras sur l'URDF (5 axes + mors articulés) ; ajouter une interface d'effort ; viser un objet sur support | ≥ 8/10 saisies avec positions variées, transport et dépôt mesurés | oui (dimensions des mors, efforts) |
+| 5 | **[corrigé 2027-01-01]** Cartographie 3D | Le lancement existe (`slam3d/launch/scan3d.launch.py`, commit `488e365`) et `rtabmap_ros` 0.23.13 est **présent** dans l'image `clawbot/lab-desktop:humble-carto` ; `slam3d.launch.py` est l'ancien lancement, à ne plus utiliser. Restent : bruit capteur réaliste, exploration avec S1 | `slam3d/launch/slam3d.launch.py`, `clawbot_sim/models/clawbot/model.sdf` | n°1 | Installer `rtabmap_ros` dans l'image, réutiliser RGB-D + TF existants, ajouter bruit aux capteurs | Nuage PLY d'une pièce, trois distances vérifiées dans la reconstruction | non |
+| 6 | Saisie/transport non démontrés | **[corrigé 2027-01-01]** le bras simulé a désormais cinq axes et une pince articulée issue du même XACRO ; six articulations vérifiées, écart 0,0 rad (`b9-pince.json`) ; pas d'effort ; objet au sol hors de portée (0,255 m contre 0,26 m et 0,51 m) | `clawbot_sim/models/clawbot/model.sdf`, `clawbot_sim/scripts/scenario_pince.py`, `clawbot_sim/clawbot_sim/approche.py` | n°1 | Aligner le bras sur l'URDF (5 axes + mors articulés) ; ajouter une interface d'effort ; viser un objet sur support | ≥ 8/10 saisies avec positions variées, transport et dépôt mesurés | oui (dimensions des mors, efforts) |
 | 7 | Transfert vers le robot | Servo 3 en panne ; zéros non calibrés ; servo 4 muet ; écart de version Jetson inconnu | `clawbot_arm_controller/config/arm_controller.yaml`, `scripts/set_arm_zeros.py`, systemd | n°6 | Réparer servo 3, calibrer les zéros, resynchroniser le dépôt du Jetson | Le même scénario, exécuté sur le robot, avec les mêmes seuils | **oui** |
 
 ### Ordre de développement proposé (court, réutilisation d'abord)
@@ -573,7 +589,7 @@ Dépôt : `git@github.com:morgoth31/clawbot.git`, branche `main`, commit `5c1e9b
 | `clawbot` | harnais : `sim`, `sil`, `hil`, `demo`, `mission`, `pince`, `nav`, `robot` |
 | `clawbot_sim/launch/sim.launch.py` | composition de la pile, injection `ros2_control`, modes |
 | `clawbot_sim/launch/navigation.launch.py` | SLAM + Nav2 |
-| `clawbot_sim/models/clawbot/model.sdf` | **modèle Gazebo** (primitives, bras 3 axes) |
+| `clawbot_sim/models/clawbot/model.sdf` | **[corrigé 2027-01-01]** ancien modèle Gazebo (primitives, bras 3 axes), **plus chargé** : le SDF est généré depuis `urdf/clawbot.urdf.xacro` par `generer_modele.py` |
 | `urdf/clawbot_x3plus.urdf` | **modèle RViz/MoveIt** (maillages, bras 5 axes) |
 | `clawbot_sim/config/{controleurs,nav2, pont, slam}.yaml` | contrôleurs, Nav2, pont GZ↔ROS, SLAM |
 | `clawbot_sim/clawbot_sim/approche.py`, `clawbot_sim/test/test_approche.py` | géométrie d'approche (9 tests) |

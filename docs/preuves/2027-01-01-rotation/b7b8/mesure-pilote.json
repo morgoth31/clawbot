@@ -1,0 +1,65 @@
+{
+ "ok": true,
+ "source": "/cmd_vel/skill",
+ "rotation": [
+  {
+   "consigne": 0.1,
+   "duree_s": 10.0,
+   "duree_sim_s": 9.1,
+   "rtf": 0.91,
+   "lacet_total_rad": 0.9002,
+   "vitesse_moyenne": 0.0989,
+   "vitesse_etablie": 0.1,
+   "vitesse_montee": 0.1,
+   "n_echantillons": 182,
+   "ecart_moyenne_pct": -1.08,
+   "ecart_etablie_pct": 0.0
+  },
+  {
+   "consigne": 0.3,
+   "duree_s": 10.0,
+   "duree_sim_s": 9.15,
+   "rtf": 0.915,
+   "lacet_total_rad": 2.7174,
+   "vitesse_moyenne": 0.297,
+   "vitesse_etablie": 0.3,
+   "vitesse_montee": 0.3,
+   "n_echantillons": 183,
+   "ecart_moyenne_pct": -1.0,
+   "ecart_etablie_pct": 0.0
+  },
+  {
+   "consigne": 1.0,
+   "duree_s": 10.0,
+   "duree_sim_s": 9.1,
+   "rtf": 0.91,
+   "lacet_total_rad": 9.0021,
+   "vitesse_moyenne": 0.9892,
+   "vitesse_etablie": 1.0,
+   "vitesse_montee": 1.0,
+   "n_echantillons": 182,
+   "ecart_moyenne_pct": -1.08,
+   "ecart_etablie_pct": 0.0
+  }
+ ],
+ "cameras": {
+  "/camera/color/camera_info": {
+   "largeur": 640,
+   "hauteur": 480,
+   "fx": 554.383,
+   "fy": 554.383,
+   "cx": 320.0,
+   "cy": 240.0,
+   "frame_id": "astra_optical_frame"
+  },
+  "/camera/depth/camera_info": {
+   "largeur": 640,
+   "hauteur": 480,
+   "fx": 554.383,
+   "fy": 554.383,
+   "cx": 320.0,
+   "cy": 240.0,
+   "frame_id": "astra_optical_frame"
+  }
+ }
+}
