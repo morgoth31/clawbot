@@ -44,14 +44,18 @@ modele_visible() {
     ign model --list 2>/dev/null | grep -q -- "$NOM"
 }
 
-controleurs_visibles() {
-    # Le service nait avec `gz_ros2_control`, *dans* le modèle. Compter les éditeurs de
-    # `/joint_states` était un faux positif de la même famille que celui des topics : c'est le pont
-    # qui l'annonce, à vide. Mesuré le 2027-01-01 à 11:00 : la pose s'est déclarée réussie à +9 s
-    # (« /joint_states publiés ») sur un essai où `ign model --list` ne voyait aucun modèle et où
-    # aucun scan n'est arrivé. Le pont ne crée que des topics, jamais de service : le gestionnaire
-    # de contrôleurs, lui, ne peut exister que si le modèle est là.
-    ros2 service list 2>/dev/null | grep -qx "/controller_manager/list_controllers"
+modele_pose() {
+    # Le nom du modèle apparaît dans la liste du monde. C'est le seul témoin qui vaille.
+    #
+    # Troisième faux positif de la même famille, mesuré le 2027-01-01 à 12:20 sur les essais 26 et 29 :
+    # `/controller_manager/list_controllers` est annoncé dans `ros2 service list` alors que le
+    # `spawner` ne peut pas le joindre et que le monde est déjà cassé (`modeles` tombé de 8 à 1). Ce
+    # témoin-là est donc retiré.
+    #
+    # Le compte `modeles` relevé avant et après la création est la preuve directe : 8 avant dans les
+    # 30 essais, puis 9 dans les 28 verts et **1** dans les 2 échecs. Quand l'insertion casse le monde,
+    # le registre s'effondre pendant la requête, et il ne remonte plus.
+    modele_visible
 }
 
 horodate "début : monde=$MONDE nom=$NOM tentatives=$TENTATIVES délai=${DELAI_TENTATIVE}s échéance=${ECHEANCE}s"
@@ -119,11 +123,11 @@ for essai in $(seq 1 "$TENTATIVES"); do
         horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles)"
         exit 0
     fi
-    if controleurs_visibles; then
-        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, gestionnaire de contrôleurs présent)"
+    if modele_pose; then
+        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles confirmée)"
         exit 0
     fi
-    horodate "essai $essai : modèle absent et pas de gestionnaire de contrôleurs"
+    horodate "essai $essai : modèle absent et liste des modèles inchangée"
 done
 
 horodate "échec : le modèle $NOM n'est pas dans le monde $MONDE après $TENTATIVES essais"
