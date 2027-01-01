@@ -255,16 +255,24 @@ class ArmTrajectoryServer(Node):
             return ''
         if self._surete.get('state') in ('SAFE_IDLE', 'READY_DISARMED', 'MAINTENANCE'):
             return ''                       # desarme et immobile : le garde autorise deja
+        # La base doit etre immobile depuis 0,5 s : un geste demande juste apres un arret serait
+        # toujours refuse. On redemande donc jusqu'a l'echeance ; une base qui roule vraiment
+        # est encore refusee, avec le motif.
         limite = time.monotonic() + self.reservation_timeout_s
-        future = self._reserver.call_async(Trigger.Request())
+        motif = 'aucune reponse du noeud d\'etat'
+        future = None
         while time.monotonic() < limite:
-            if future.done() and not future.result().success:
-                return future.result().message
-            if future.done() and self._surete.get('bras_reserve'):
+            if self._surete.get('bras_reserve'):
                 time.sleep(0.1)             # le garde lit le meme etat : lui laisser un cycle
                 return ''
+            if future is None:
+                future = self._reserver.call_async(Trigger.Request())
+            elif future.done():
+                reponse, future = future.result(), None
+                motif = reponse.message
+                time.sleep(0.1)
             time.sleep(0.01)
-        return 'reservation non obtenue en %.1f s' % self.reservation_timeout_s
+        return '%s (attendu %.1f s)' % (motif, self.reservation_timeout_s)
 
     def _handle_accepted(self, goal_handle, which):
         with self._lock:

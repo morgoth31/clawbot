@@ -209,9 +209,11 @@ def test_le_bras_bouge_vraiment_par_toute_la_chaine(tmp_path):
         assert r.error_code != 0 and "BASE_EN_MOUVEMENT" in r.error_string
         assert q["arm_joint2"] == pytest.approx(depart[1], abs=0.01)
 
-        # Base immobile : le bras atteint la pose MESURÉE, base bloquée tout du long.
+        # La base vient de s'arrêter et le geste part aussitôt, comme dans une mission : le
+        # serveur attend l'immobilité au lieu de refuser. Le bras atteint la pose MESURÉE, base
+        # bloquée tout du long.
         base["v"] = 0.0
-        time.sleep(1.0)
+        time.sleep(0.1)
         historique.clear()
         assert geste([(0, depart), (2, sortie)]).error_code == 0
         assert attendre(lambda: all(abs(q[a] - v) < 0.02 for a, v in zip(AXES, sortie)), 3.0), q
