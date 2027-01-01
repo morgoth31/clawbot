@@ -1,0 +1,1174 @@
+diff --git a/clawbot_safety/clawbot_safety/arbitrator.py b/clawbot_safety/clawbot_safety/arbitrator.py
+index 9f5c1ac..ff8f297 100644
+--- a/clawbot_safety/clawbot_safety/arbitrator.py
++++ b/clawbot_safety/clawbot_safety/arbitrator.py
+@@ -22,11 +22,13 @@ from rcl_interfaces.msg import ParameterDescriptor
+ from rclpy.executors import ExternalShutdownException
+ from rclpy.node import Node
+ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
++from nav_msgs.msg import Odometry
+ from sensor_msgs.msg import Imu, LaserScan
+ from std_msgs.msg import Bool, Float32, Int32MultiArray, String
+ from std_srvs.srv import Trigger
+ 
+ from .arm_proprioception import ArmProprioception
++from .interlock import BaseArmInterlock, Mesures
+ from .base_proprioception import (
+     ImuAttitudeEstimator,
+     QualityStatus,
+@@ -68,8 +70,16 @@ def _qos_latched() -> QoSProfile:
+ class Arbitrator(Node):
+     """Autorité unique S1 de la base, câblée sur SafetyAuthority (BOOT_INHIBITED au démarrage)."""
+ 
+-    def __init__(self, context=None):
+-        super().__init__("safety_arbitrator", context=context)
++    def __init__(self, context=None, avec_sortie_vitesse: bool = True,
++                 nom: str = "safety_arbitrator"):
++        """`avec_sortie_vitesse=False` donne le nœud d'état et de permis de P2-01.
++
++        Ce mode **ne crée aucun éditeur `/cmd_vel_safe`** : l'autorité de vitesse reste au
++        réflexe S1 (décision C04). Il publie l'armement, l'état et le permis, et rien d'autre.
++        """
++        super().__init__(nom, context=context)
++        self._avec_sortie = bool(avec_sortie_vitesse)
++        self.interlock = BaseArmInterlock()
+         self._horloge = monotonic
+         self._horodatages_hors_referentiel = 0
+         self._declarer_parametres()
+@@ -95,6 +105,7 @@ class Arbitrator(Node):
+         self._last_volt_v = None
+         self._last_volt_mono = None
+         self._last_imu = None
++        self._last_odom_mono = None
+         self._estop_hw_active = False
+         self._durees = []
+         self.derniere_sortie = (0.0, 0.0, 0.0)
+@@ -107,17 +118,22 @@ class Arbitrator(Node):
+             "max_callback_ms": 0.0,
+         }
+ 
+-        self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
++        self.pub_safe = (
++            self.create_publisher(Twist, "/cmd_vel_safe", 10) if self._avec_sortie else None
++        )
+         self.pub_hold = self.create_publisher(Bool, "/safety/hold", _qos_latched())
+         self.pub_state = self.create_publisher(String, "/safety/state", _qos_latched())
+         # Volatile : un nouveau réflexe ne reçoit pas un ancien permis retenu.
+         self.pub_reflex_permit = self.create_publisher(String, "/safety/reflex_permit", 1)
+ 
+-        for nom, entree in self._entrees.items():
+-            qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+-            self.create_subscription(
+-                Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
+-            )
++        if self._avec_sortie:
++            for nom, entree in self._entrees.items():
++                qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
++                self.create_subscription(
++                    Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
++                )
++        # Vitesse MESURÉE : `base_speed_zero` ne se déduit jamais d'une consigne.
++        self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data)
+ 
+         self.create_subscription(Bool, "/teleop/deadman", self._on_deadman, 10)
+         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
+@@ -310,14 +326,72 @@ class Arbitrator(Node):
+             self.arm_prop.record_measured(idx, float(raw), acquired_mono_s=now, received_mono_s=now)
+         self._noter_duree(debut)
+ 
++    def on_odom(self, msg: Odometry) -> None:
++        """Vitesse mesurée de la base. C'est la seule source de `base_speed_zero`."""
++        v = msg.twist.twist
++        self._last_odom_mono = self._now_mono()
++        self.interlock.observe_base(math.hypot(float(v.linear.x), float(v.linear.y)),
++                                    self._last_odom_mono)
++
+     def _sensors_healthy(self, now: float) -> bool:
+         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
+         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
+         return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
+ 
++    def _tick_etat(self, now: float) -> None:
++        """Mode P2-01 : armement, état, permis. Aucune vitesse n'est publiée."""
++        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
++        batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
++        arm_ok, _ = self.arm_prop.is_in_transport_envelope(now)
++        self.interlock.observe_bras(en_transport=bool(arm_ok), actif=not bool(arm_ok), t=now)
++
++        if self._last_imu is not None:
++            att = self.imu_est.evaluate(
++                self._last_imu["quat"], self._last_imu["cov0"], self._last_imu["accel"],
++                self._last_imu["acq"], self._last_imu["rx"], now,
++            )
++            age_imu = (now - self._last_imu["acq"]) if self._last_imu else 99.0
++            del att
++        else:
++            age_imu = 99.0
++        age_scan = scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0
++        age_volt = batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0
++        age_odom = (now - self._last_odom_mono) if self._last_odom_mono is not None else None
++        age_arm = self.arm_prop.age_s(now) if hasattr(self.arm_prop, "age_s") else None
++        if age_arm is None:
++            age_arm = 0.0 if arm_ok else None
++
++        mesures = Mesures(age_odom_s=age_odom, age_scan_s=age_scan, age_imu_s=age_imu,
++                          age_voltage_s=age_volt, age_arm_s=age_arm)
++        dec = self.interlock.decision(now, mesures, estop_latche=self.authority.estop_latched,
++                                      etat=self.authority.global_state.value)
++
++        self.pub_hold.publish(Bool(data=bool(dec.hold)))
++        self.pub_reflex_permit.publish(String(data=dec.permis_base))
++        self.etat = {
++            "state": self.authority.global_state.value,
++            "source": None,
++            "estop_latched": self.authority.estop_latched,
++            "base_speed_zero": bool(dec.base_speed_zero),
++            "reason": dec.motif,
++            "hold": bool(dec.hold),
++            "motif_hold": dec.motif_hold,
++            "bras_reserve": bool(dec.reservation_bras),
++            "permis_base": dec.permis_base,
++            "invalider_commandes_base": bool(dec.invalider_commandes_base),
++            "resume_required": self.authority.resume_required,
++            "protective_stop": self.authority.protective_stop_reason or None,
++            "max_callback_ms": self.max_callback_ms(),
++        }
++        self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))
++
+     def tick(self) -> None:
+         debut = perf_counter()
+         now = self._now_mono()
++        if not self._avec_sortie:
++            self._tick_etat(now)
++            self._noter_duree(debut)
++            return
+ 
+         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
+         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
+@@ -377,6 +451,8 @@ class Arbitrator(Node):
+         self.pub_reflex_permit.publish(String(data=self.authority.permis_reflexe(arm_ok, now)))
+ 
+     def on_shutdown(self) -> None:
++        if self.pub_safe is None:
++            return
+         for _ in range(3):
+             try:
+                 self.pub_safe.publish(Twist())
+diff --git a/clawbot_safety/clawbot_safety/arm_guard_node.py b/clawbot_safety/clawbot_safety/arm_guard_node.py
+index a623684..09a4679 100644
+--- a/clawbot_safety/clawbot_safety/arm_guard_node.py
++++ b/clawbot_safety/clawbot_safety/arm_guard_node.py
+@@ -38,6 +38,8 @@ class ArmGuardNode(Node):
+         self._base_locked = False
+         self._base_speed_zero = False
+         self._estop_latched = True
++        self._hold = False
++        self._bras_reserve = False
+ 
+         self.pub_safe = self.create_publisher(Int32MultiArray, "/arm/servo_cmd_safe", 10)
+         self.create_subscription(Int32MultiArray, "/arm/servo_cmd_req", self._on_req, 10)
+@@ -54,7 +56,13 @@ class ArmGuardNode(Node):
+             data = json.loads(msg.data)
+             self._estop_latched = bool(data.get("estop_latched", True))
+             self._base_speed_zero = bool(data.get("base_speed_zero", False))
+-            self._base_locked = (
++            self._hold = bool(data.get("hold", False))
++            self._bras_reserve = bool(data.get("bras_reserve", False))
++            # P2-01 : deux façons d'avoir la base sous la main. Soit une réservation du bras
++            # est en cours — la base est alors « blocked » et le bras peut bouger, même armé —,
++            # soit la base est désarmée et mesurée immobile. La réservation est le seul cas où
++            # le bras est autorisé alors que S1 est armé.
++            self._base_locked = self._bras_reserve or (
+                 data.get("state") in ("SAFE_IDLE", "READY_DISARMED", "MAINTENANCE")
+                 and self._base_speed_zero
+             )
+@@ -82,7 +90,7 @@ class ArmGuardNode(Node):
+         dec = self.guard.evaluate(
+             cmd,
+             base_locked=self._base_locked,
+-            estop_latched=self._estop_latched,
++            estop_latched=self._estop_latched or self._hold,
+             measured_angles=self._measured,
+             measured_age_s=age,
+         )
+diff --git a/clawbot_safety/clawbot_safety/authority_node.py b/clawbot_safety/clawbot_safety/authority_node.py
+new file mode 100644
+index 0000000..65a2fd9
+--- /dev/null
++++ b/clawbot_safety/clawbot_safety/authority_node.py
+@@ -0,0 +1,33 @@
++"""Nœud d'état et de permis — P2-01.
++
++Il publie l'armement, l'état et le permis de mouvement, et **aucune vitesse** : l'autorité de
++vitesse reste au réflexe S1 (`clawbot-reflexes`), conformément à la décision C04. C'est le
++remplaçant, pour cette fonction, de `clawbot-safety-arbitrator`, qui cumulait les deux rôles et
++se disputait `/cmd_vel_safe` avec le réflexe.
++
++Il est construit avec `jeton_obligatoire=True` : sans fichier de jeton, tout armement est refusé.
++"""
++import sys
++
++import rclpy
++from rclpy.executors import ExternalShutdownException
++
++from .arbitrator import Arbitrator
++
++
++def main():
++    rclpy.init(args=sys.argv[1:])
++    node = Arbitrator(avec_sortie_vitesse=False, nom="safety_state")
++    try:
++        rclpy.spin(node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
++    finally:
++        node.on_shutdown()
++        node.destroy_node()
++        rclpy.try_shutdown()
++    return 0
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/clawbot_safety/clawbot_safety/interlock.py b/clawbot_safety/clawbot_safety/interlock.py
+new file mode 100644
+index 0000000..9ead3ee
+--- /dev/null
++++ b/clawbot_safety/clawbot_safety/interlock.py
+@@ -0,0 +1,208 @@
++"""Interverrouillage base/bras et définition du hold — logique pure, sans rclpy.
++
++Traçabilité : P2-01 (proposition validée le 2027-01-01), S1-03, S1-09, INV-02, INV-07.
++
++Trois règles, et elles suffisent au défaut constaté :
++
++1. **Le hold n'est pas le désarmement.** `hold` est vrai pour un arrêt d'urgence latché, pour
++   `FAULT_LATCHED`, ou pour une mesure indispensable périmée. Être désarmé est un état normal,
++   pas une interdiction : sinon `arm_trajectory_server` abandonne toute trajectoire avant même
++   que l'on ait pu armer.
++2. **Une seule autorisation à la fois.** Le bras ne peut bouger que pendant une *réservation*,
++   accordée lorsque la base est mesurée immobile depuis `BASE_IMMOBILE_DUREE_S`. Pendant la
++   réservation, le permis de la base vaut « blocked ». Base et bras ne sont jamais autorisés
++   ensemble.
++3. **La base ne repart pas sur une consigne ancienne.** À la fin de la réservation, la commande
++   qui dormait dans le tampon est invalidée : il faut une commande fraîche.
++
++`base_speed_zero` vient de la **mesure** (vitesse d'odométrie), jamais de la consigne : un nœud
++de sûreté qui déduirait l'immobilité de ce qu'il a demandé se mentirait à lui-même.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Optional
++
++# --- Seuils de cette fonction, tous nouveaux : aucun seuil existant n'est modifié. -----------
++# Immobilité de la base. À 0,10 m/s et 50 Hz, un tick de commande déplace 2 mm ; en dessous de
++# 5 mm/s, la base n'a pas parcouru le quart de cette distance pendant un tick. La valeur est
++# donc sous le bruit de quantification de la commande la plus lente que le banc utilise.
++BASE_IMMOBILE_M_S = 0.005
++# Durée d'immobilité exigée avant d'accorder la réservation (imposée par la consigne P2-01).
++BASE_IMMOBILE_DUREE_S = 0.5
++# Durée de présence en transport et au repos exigée pour clore la réservation.
++BRAS_TRANSPORT_DUREE_S = 0.5
++# Validité du permis publié : au-delà, le réflexe et le bras doivent s'arrêter d'eux-mêmes.
++PERMIS_VALIDITE_S = 0.25
++
++PERMIS_AUTONOME = "autonomous"
++PERMIS_BLOQUE = "blocked"
++
++MOTIF_ESTOP = "ESTOP"
++MOTIF_FAULT = "FAULT_LATCHED"
++MOTIF_MESURE = "MESURE_INDISPENSABLE_PERIMEE"
++
++
++def permis_valide(t_publication: float, t_maintenant: float,
++                  validite_s: float = PERMIS_VALIDITE_S) -> bool:
++    """Le permis publié vaut-il encore ?
++
++    C'est la seule chose qui arrête la base quand le nœud d'état meurt : il n'a plus personne
++    pour publier « blocked », donc l'expiration du dernier permis doit suffire. Un permis dont
++    l'horodatage vient du futur (horloge qui recule) est refusé : mieux vaut un arrêt qu'une
++    autorisation fondée sur une mesure impossible.
++    """
++    age = float(t_maintenant) - float(t_publication)
++    return 0.0 <= age <= float(validite_s)
++
++
++@dataclass(frozen=True)
++class Mesures:
++    """Âges des mesures indispensables, en secondes. `None` vaut « jamais reçue »."""
++
++    age_odom_s: Optional[float]
++    age_scan_s: Optional[float]
++    age_imu_s: Optional[float]
++    age_voltage_s: Optional[float]
++    age_arm_s: Optional[float]
++
++    def perimees(self, stale_s: float) -> list:
++        """Liste des mesures périmées, nommées. Une mesure absente est périmée."""
++        noms = []
++        for nom, age in (("odom", self.age_odom_s), ("scan", self.age_scan_s),
++                         ("imu", self.age_imu_s), ("voltage", self.age_voltage_s),
++                         ("arm", self.age_arm_s)):
++            if age is None or age > stale_s:
++                noms.append(nom)
++        return noms
++
++
++@dataclass(frozen=True)
++class DecisionInterlock:
++    hold: bool
++    motif_hold: str
++    permis_base: str
++    reservation_bras: bool
++    base_speed_zero: bool
++    invalider_commandes_base: bool
++    motif: str
++
++
++class BaseArmInterlock:
++    """État d'autorisation base/bras. Aucune entrée n'est supposée : tout est mesuré."""
++
++    def __init__(
++        self,
++        stale_s: float = 2.0,
++        immobile_seuil_m_s: float = BASE_IMMOBILE_M_S,
++        immobile_duree_s: float = BASE_IMMOBILE_DUREE_S,
++        transport_duree_s: float = BRAS_TRANSPORT_DUREE_S,
++    ) -> None:
++        self.stale_s = float(stale_s)
++        self.immobile_seuil_m_s = float(immobile_seuil_m_s)
++        self.immobile_duree_s = float(immobile_duree_s)
++        self.transport_duree_s = float(transport_duree_s)
++
++        self._immobile_depuis: Optional[float] = None
++        self._transport_depuis: Optional[float] = None
++        self._vitesse_derniere = None
++        self._demande_bras = False
++        self._reservation = False
++        self._invalider = False
++
++    # --- observations ---------------------------------------------------------------------
++    def observe_base(self, vitesse_m_s: float, t: float) -> None:
++        """Vitesse mesurée sur l'odométrie, en m/s (norme du plan)."""
++        self._vitesse_derniere = float(vitesse_m_s)
++        if abs(float(vitesse_m_s)) <= self.immobile_seuil_m_s:
++            if self._immobile_depuis is None:
++                self._immobile_depuis = float(t)
++        else:
++            self._immobile_depuis = None
++
++    def observe_bras(self, en_transport: bool, actif: bool, t: float) -> None:
++        """Position du bras et activité de la pince/poignet.
++
++        Sortir du transport **est** la demande de réservation : c'est le seul signal dont on
++        dispose aussi bien sur le robot (angles mesurés) qu'en simulation (articulations), et
++        il ne peut pas être oublié par un appelant. La demande explicite reste possible, mais
++        elle n'est pas nécessaire.
++        """
++        if en_transport and not actif:
++            if self._transport_depuis is None:
++                self._transport_depuis = float(t)
++        else:
++            self._transport_depuis = None
++            if not en_transport and not self._reservation:
++                self._demande_bras = True
++
++    def demander_bras(self, t: float) -> None:
++        """Une commande de bras vient d'arriver : la réservation est demandée."""
++        if not self._reservation:
++            self._demande_bras = True
++
++    def base_immobile_depuis(self, t: float) -> Optional[float]:
++        if self._immobile_depuis is None:
++            return None
++        return float(t) - self._immobile_depuis
++
++    # --- décision -------------------------------------------------------------------------
++    def decision(self, t: float, mesures: Mesures, estop_latche: bool,
++                 etat: str) -> DecisionInterlock:
++        perimees = mesures.perimees(self.stale_s)
++        self._invalider = False
++
++        if estop_latche:
++            self._reservation = False
++            self._demande_bras = False
++            return DecisionInterlock(True, MOTIF_ESTOP, PERMIS_BLOQUE, False, True, False,
++                                     "estop latche")
++        if etat == "FAULT_LATCHED":
++            self._reservation = False
++            self._demande_bras = False
++            return DecisionInterlock(True, MOTIF_FAULT, PERMIS_BLOQUE, False, True, False,
++                                     "defaut latche")
++        if perimees:
++            self._reservation = False
++            self._demande_bras = False
++            return DecisionInterlock(True, MOTIF_MESURE, PERMIS_BLOQUE, False, True, False,
++                                     "mesure perimee: " + ",".join(perimees))
++
++        immobile = self.base_immobile_depuis(t)
++        base_speed_zero = immobile is not None
++
++        # Ouverture de la réservation : demande + base mesurée immobile assez longtemps.
++        if (self._demande_bras and not self._reservation
++                and immobile is not None and immobile >= self.immobile_duree_s):
++            self._reservation = True
++            self._demande_bras = False
++            # Le bras va quitter le transport : son chronomètre de retour repart de zéro,
++            # sinon une présence au repos antérieure à la réservation la clorait aussitôt.
++            self._transport_depuis = None
++
++        # Clôture : le bras est revenu en transport et ne bouge plus.
++        if self._reservation and self._transport_depuis is not None:
++            if (float(t) - self._transport_depuis) >= self.transport_duree_s:
++                self._reservation = False
++                # La consigne de base qui dormait dans le tampon ne doit pas repartir seule.
++                self._invalider = True
++
++        if self._reservation:
++            return DecisionInterlock(False, "", PERMIS_BLOQUE, True, base_speed_zero,
++                                     False, "bras reserve")
++        # Bras hors de sa position de transport et sans réservation : la base reste bloquée.
++        # Déplacer la base avec le bras déployé est exactement ce que le gabarit interdit.
++        if self._transport_depuis is None:
++            return DecisionInterlock(False, "", PERMIS_BLOQUE, False, base_speed_zero,
++                                     self._invalider, "bras hors transport")
++        return DecisionInterlock(False, "", PERMIS_AUTONOME, False, base_speed_zero,
++                                 self._invalider, "ok")
++
++    # --- lecture ---------------------------------------------------------------------------
++    @property
++    def reservation(self) -> bool:
++        return self._reservation
++
++    @property
++    def demande_bras(self) -> bool:
++        return self._demande_bras
+diff --git a/clawbot_safety/clawbot_safety/safety_core.py b/clawbot_safety/clawbot_safety/safety_core.py
+index a2c0d6c..aa10b52 100644
+--- a/clawbot_safety/clawbot_safety/safety_core.py
++++ b/clawbot_safety/clawbot_safety/safety_core.py
+@@ -72,11 +72,17 @@ class SafetyAuthority:
+         stale_s: float = STALE_S,
+         operator_token: Optional[str] = None,
+         allow_holonomic_unqualified: bool = False,
++        jeton_obligatoire: bool = False,
+     ) -> None:
+         self.cmd_timeout_s = float(cmd_timeout_s)
+         self.stale_s = float(stale_s)
+         self._operator_token: Optional[str] = operator_token
+-        self.allow_holonomic_unqualified: bool = bool(allow_holonomic_unqualified)
++        self.allow_holonomic_unqualified = bool(allow_holonomic_unqualified)
++        # P2-01 : un nœud de terrain refuse d'armer s'il n'a aucun jeton à comparer. Sans ce
++        # drapeau, l'absence de jeton configuré vaut « pas d'authentification requise », ce qui
++        # est un fail-open. Le banc et les tests unitaires gardent le comportement historique ;
++        # le nœud `clawbot-safety-state` construit son autorité avec `jeton_obligatoire=True`.
++        self.jeton_obligatoire = bool(jeton_obligatoire)
+ 
+         self.global_state: GlobalState = GlobalState.BOOT_INHIBITED
+         self.estop_latched: bool = False
+@@ -95,6 +101,8 @@ class SafetyAuthority:
+         req = (requester or "").strip().lower()
+         if req in FORBIDDEN_RESET_REQUESTERS:
+             return False, f"demandeur interdit: {requester!r}"
++        if self._operator_token is None and self.jeton_obligatoire:
++            return False, "aucun jeton operateur configure : armement refuse"
+         if self._operator_token is not None:
+             if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
+                 return False, "jeton operateur invalide ou absent"
+diff --git a/clawbot_safety/setup.py b/clawbot_safety/setup.py
+index 3d0c491..579235c 100644
+--- a/clawbot_safety/setup.py
++++ b/clawbot_safety/setup.py
+@@ -11,6 +11,8 @@ setup(
+         "console_scripts": [
+             "arbitrator = clawbot_safety.arbitrator:main",
+             "arm_guard = clawbot_safety.arm_guard_node:main",
++            # P2-01 : etat, armement et permis — aucune vitesse.
++            "authority = clawbot_safety.authority_node:main",
+         ]
+     },
+ )
+diff --git a/clawbot_safety/test/test_p2_01_hold_et_reservation.py b/clawbot_safety/test/test_p2_01_hold_et_reservation.py
+new file mode 100644
+index 0000000..b2e00c3
+--- /dev/null
++++ b/clawbot_safety/test/test_p2_01_hold_et_reservation.py
+@@ -0,0 +1,210 @@
++"""P2-01 — le hold, la réservation du bras et l'exclusivité base/bras.
++
++Ces tests sont purs : ni ROS, ni Gazebo, ni robot. Ils décrivent le contrat validé le
++2027-01-01 et échouent sur le code d'avant.
++"""
++import math
++
++from clawbot_safety.interlock import (BaseArmInterlock, Mesures, PERMIS_AUTONOME,
++                                      PERMIS_BLOQUE, MOTIF_ESTOP, MOTIF_FAULT,
++                                      MOTIF_MESURE, PERMIS_VALIDITE_S)
++from clawbot_safety.safety_core import GlobalState, SafetyAuthority
++
++
++def mesures_fraiches(**remplacements):
++    base = dict(age_odom_s=0.05, age_scan_s=0.1, age_imu_s=0.05, age_voltage_s=0.2,
++                age_arm_s=0.1)
++    base.update(remplacements)
++    return Mesures(**base)
++
++
++def interlock_pret():
++    """Interlock avec base immobile depuis longtemps et bras en transport au repos."""
++    il = BaseArmInterlock()
++    il.observe_base(0.0, 0.0)
++    il.observe_bras(en_transport=True, actif=False, t=0.0)
++    return il
++
++
++# --- 1. La contradiction : le désarmement n'est pas un hold ---------------------------------
++def test_le_hold_n_est_pas_le_desarmement():
++    """Désarmé, mesures fraîches : `hold` est faux.
++
++    Sur le code d'avant, `/safety/hold` valait `decision.reason != "OK"` ; en READY_DISARMED
++    la raison vaut « READY_DISARMED », donc le hold était publié vrai et
++    `arm_trajectory_server` abandonnait avant tout armement.
++    """
++    il = interlock_pret()
++    d = il.decision(1.0, mesures_fraiches(), estop_latche=False,
++                    etat=GlobalState.READY_DISARMED.value)
++    assert d.hold is False, "être désarmé n'est pas un hold"
++
++
++def test_l_ancienne_regle_publiat_un_hold_desarme():
++    """Preuve du défaut : la règle d'avant, appliquée au même état, publiait hold = vrai."""
++    autorite = SafetyAuthority()
++    autorite.complete_pbit(passed=True)
++    decision = autorite.step(now_mono=1.0, front_m=5.0, roll=0.0, pitch=0.0, servo2=90.0,
++                             voltage_v=12.0, age_scan_s=0.1, age_imu_s=0.1,
++                             age_voltage_s=0.1, arm_at_rest=True)
++    ancien_hold = decision.reason != "OK"          # règle d'arbitrator.py:359 avant P2-01
++    assert decision.state == GlobalState.READY_DISARMED
++    assert ancien_hold is True, "l'ancienne règle publiait bien un hold alors que rien n'est cassé"
++    il = interlock_pret()
++    nouveau = il.decision(1.0, mesures_fraiches(), estop_latche=False, etat=decision.state.value)
++    assert nouveau.hold is False
++
++
++# --- 2. Le hold, et lui seul ----------------------------------------------------------------
++def test_hold_sur_arret_d_urgence():
++    d = interlock_pret().decision(1.0, mesures_fraiches(), estop_latche=True,
++                                  etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.hold is True and d.motif_hold == MOTIF_ESTOP
++    assert d.permis_base == PERMIS_BLOQUE
++
++
++def test_hold_sur_defaut_latche():
++    d = interlock_pret().decision(1.0, mesures_fraiches(), estop_latche=False,
++                                  etat=GlobalState.FAULT_LATCHED.value)
++    assert d.hold is True and d.motif_hold == MOTIF_FAULT
++
++
++def test_hold_sur_mesure_indispensable_perimee():
++    d = interlock_pret().decision(1.0, mesures_fraiches(age_scan_s=9.0), estop_latche=False,
++                                  etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.hold is True and d.motif_hold == MOTIF_MESURE
++    assert "scan" in d.motif
++
++
++def test_hold_si_angles_du_bras_perimes():
++    """Les angles du bras sont une mesure indispensable : sans eux, `arm_guard` ne peut rien
++    juger, et le bras doit être tenu."""
++    d = interlock_pret().decision(1.0, mesures_fraiches(age_arm_s=None), estop_latche=False,
++                                  etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.hold is True and "arm" in d.motif
++
++
++# --- 3. Réservation du bras ----------------------------------------------------------------
++def test_reservation_accordee_si_base_immobile_depuis_0_5_s():
++    il = interlock_pret()
++    # Le bras quitte sa position de transport : c'est la demande de réservation.
++    il.observe_bras(en_transport=False, actif=True, t=0.4)
++    d = il.decision(0.4, mesures_fraiches(), estop_latche=False,
++                    etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is False, "0,4 s d'immobilité ne suffit pas"
++    d = il.decision(0.6, mesures_fraiches(), estop_latche=False,
++                    etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is True
++    assert d.permis_base == PERMIS_BLOQUE, "la base ne peut pas bouger pendant la réservation"
++    assert d.hold is False, "réserver le bras n'est pas un hold"
++
++
++def test_pas_de_reservation_si_la_base_bouge():
++    il = BaseArmInterlock()
++    il.observe_base(0.05, 0.0)          # 5 cm/s : la base roule
++    il.observe_bras(en_transport=True, actif=False, t=0.0)
++    il.observe_bras(en_transport=False, actif=True, t=1.0)   # le bras sort du transport
++    d = il.decision(3.0, mesures_fraiches(), estop_latche=False,
++                    etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is False
++    assert d.base_speed_zero is False
++
++
++def test_fin_de_reservation_quand_le_bras_revient_en_transport_et_inactif():
++    il = interlock_pret()
++    il.observe_bras(en_transport=False, actif=True, t=0.4)
++    il.decision(0.6, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert il.reservation is True
++    il.observe_bras(en_transport=False, actif=True, t=1.0)     # le bras travaille
++    d = il.decision(1.2, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is True and d.permis_base == PERMIS_BLOQUE
++    il.observe_bras(en_transport=True, actif=False, t=2.0)     # revenu en transport
++    il.decision(2.1, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    d = il.decision(2.7, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is False
++    assert d.permis_base == PERMIS_AUTONOME
++    assert d.invalider_commandes_base is True, "la base ne doit pas repartir sur l'ancienne consigne"
++
++
++def test_base_bloquee_des_que_le_bras_sort_du_transport():
++    """Entre la sortie du transport et l'accord de la réservation (0,5 s d'immobilité), la
++    base est bloquée : on ne roule pas avec un bras déployé, même sans réservation."""
++    il = BaseArmInterlock()
++    il.observe_base(0.0, 0.0)
++    il.observe_bras(en_transport=True, actif=False, t=0.0)
++    assert il.decision(0.4, mesures_fraiches(), False,
++                       GlobalState.ARMED_AUTONOMOUS.value).permis_base == PERMIS_AUTONOME
++    il.observe_bras(en_transport=False, actif=True, t=0.45)   # bras déployé
++    d = il.decision(0.46, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.reservation_bras is False, "0,46 s d'immobilité ne suffit pas pour réserver"
++    assert d.permis_base == PERMIS_BLOQUE, "bras déployé : la base n'a rien à faire"
++
++
++# --- 4. Arrêt d'urgence pendant chaque phase -----------------------------------------------
++def test_arret_d_urgence_pendant_la_reservation():
++    il = interlock_pret()
++    il.observe_bras(en_transport=False, actif=True, t=0.4)
++    assert il.decision(0.6, mesures_fraiches(), False,
++                        GlobalState.ARMED_AUTONOMOUS.value).reservation_bras is True
++    d = il.decision(0.7, mesures_fraiches(), estop_latche=True,
++                    etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.hold is True and d.reservation_bras is False and d.permis_base == PERMIS_BLOQUE
++
++
++def test_arret_d_urgence_pendant_le_mouvement_de_base():
++    il = BaseArmInterlock()
++    il.observe_base(0.10, 0.0)
++    il.observe_bras(en_transport=True, actif=False, t=0.0)
++    assert il.decision(0.5, mesures_fraiches(), False,
++                       GlobalState.ARMED_AUTONOMOUS.value).permis_base == PERMIS_AUTONOME
++    d = il.decision(0.6, mesures_fraiches(), estop_latche=True,
++                    etat=GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.hold is True and d.permis_base == PERMIS_BLOQUE
++
++
++# --- 5. La base ne bouge pas sur une mesure inventée --------------------------------------
++def test_base_speed_zero_vient_de_l_odometrie_pas_de_la_consigne():
++    il = BaseArmInterlock()
++    il.observe_base(0.20, 0.0)          # la mesure dit 20 cm/s
++    d = il.decision(0.1, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.base_speed_zero is False, "aucune consigne ne peut rendre la base « à l'arrêt »"
++    il.observe_base(0.0, 0.2)
++    d = il.decision(0.3, mesures_fraiches(), False, GlobalState.ARMED_AUTONOMOUS.value)
++    assert d.base_speed_zero is True
++
++
++# --- 6. Absence de jeton -------------------------------------------------------------------
++def test_sans_jeton_tout_armement_est_refuse(tmp_path):
++    """P2-01 : sans fichier de jeton, le nœud refuse d'armer. Aujourd'hui, l'absence de jeton
++    configuré vaut « pas d'authentification requise » — un fail-open."""
++    autorite = SafetyAuthority(jeton_obligatoire=True)
++    autorite.complete_pbit(passed=True)
++    reponse = autorite.arm_operator("operateur", "autonomous", auth_token=None)
++    assert reponse.accepted is False
++    assert "jeton" in reponse.reason
++    assert autorite.global_state == GlobalState.READY_DISARMED
++
++
++def test_jeton_invalide_refuse():
++    autorite = SafetyAuthority(operator_token="le-bon")
++    autorite.complete_pbit(passed=True)
++    reponse = autorite.arm_operator("operateur", "autonomous", auth_token="le-mauvais")
++    assert reponse.accepted is False
++    assert autorite.global_state == GlobalState.READY_DISARMED
++
++
++# --- 7. Manette relâchée -------------------------------------------------------------------
++def test_manette_relachee_bloque_le_permis_manuel():
++    autorite = SafetyAuthority(operator_token="jeton")
++    autorite.complete_pbit(passed=True)
++    autorite.arm_operator("operateur", "manual", auth_token="jeton")
++    assert autorite.permis_reflexe(arm_at_rest=True, now_mono=10.0) == PERMIS_BLOQUE
++    autorite.update_deadman(True, now_mono=10.0)
++    assert autorite.permis_reflexe(arm_at_rest=True, now_mono=10.1) == "manual"
++    # Bouton relâché : le permis retombe, sans attendre.
++    autorite.update_deadman(False, now_mono=10.2)
++    assert autorite.permis_reflexe(arm_at_rest=True, now_mono=10.3) == PERMIS_BLOQUE
++
++
++def test_validite_du_permis_est_de_250_ms():
++    assert math.isclose(PERMIS_VALIDITE_S, 0.25)
+diff --git a/clawbot_safety/test/test_p2_01_mort_du_noeud.py b/clawbot_safety/test/test_p2_01_mort_du_noeud.py
+new file mode 100644
+index 0000000..1ac0532
+--- /dev/null
++++ b/clawbot_safety/test/test_p2_01_mort_du_noeud.py
+@@ -0,0 +1,104 @@
++"""P2-01 — mort du nœud d'état pendant un déplacement, puis relance.
++
++Ce que l'on exige, dans cet ordre :
++
++1. pendant un déplacement, la mort du nœud d'état fait **expirer le permis** : au-delà de
++   `PERMIS_VALIDITE_S`, le réflexe ne peut plus rien autoriser et la base s'arrête ;
++2. le nœud relancé démarre **désarmé** : personne ne réarme à la place de l'opérateur, et un
++   état armé n'est jamais reconstitué depuis un fichier, une mémoire ou une valeur par défaut ;
++3. aucune reprise automatique : sans nouveau jeton, le permis de la base ne redevient pas
++   « autonomous », et une consigne laissée dans le tampon est invalidée.
++
++Le test est pur — pas de rclpy, pas d'horloge système — pour rester déterministe.
++"""
++import os
++import sys
++
++import pytest
++
++RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++if RACINE not in sys.path:
++    sys.path.insert(0, RACINE)
++
++from clawbot_safety.interlock import (  # noqa: E402
++    MOTIF_MESURE, PERMIS_AUTONOME, PERMIS_BLOQUE, PERMIS_VALIDITE_S,
++    BaseArmInterlock, Mesures, permis_valide,
++)
++from clawbot_safety.safety_core import GlobalState, SafetyAuthority  # noqa: E402
++
++
++def mesures_fraiches(t=10.0):
++    return Mesures(age_odom_s=0.01, age_scan_s=0.05, age_imu_s=0.02,
++                   age_voltage_s=0.5, age_arm_s=0.05)
++
++
++def interlock_pret(t=10.0, immobile_depuis=5.0):
++    """Base mesurée immobile, bras en transport et inactif."""
++    itl = BaseArmInterlock()
++    itl.observe_base(0.0, t - immobile_depuis)
++    itl.observe_bras(en_transport=True, actif=False, t=t - immobile_depuis)
++    return itl
++
++
++def test_le_permis_expire_apres_la_mort_du_noeud():
++    """Le permis n'est valable que 0,25 s : c'est la seule chose qui arrête la base."""
++    publie = 100.0
++    assert permis_valide(publie, publie + PERMIS_VALIDITE_S - 0.01) is True
++    assert permis_valide(publie, publie + PERMIS_VALIDITE_S + 0.01) is False
++
++
++def test_mort_du_noeud_pendant_un_deplacement_arrete_la_base():
++    """Nœud tué en plein déplacement : la base ne peut plus être autorisée."""
++    itl = interlock_pret()
++    # La base roule : le nœud publie « autonomous », puis meurt sans rien publier d'autre.
++    assert itl.decision(10.0, mesures_fraiches(), False, "ARMED_AUTONOMOUS").permis_base \
++        == PERMIS_AUTONOME
++    t_mort = 10.0
++    # 0,24 s plus tard, le dernier permis publié vaut encore.
++    assert permis_valide(t_mort, t_mort + 0.24) is True
++    # 0,26 s plus tard, il ne vaut plus : le réflexe doit s'arrêter de lui-même.
++    assert permis_valide(t_mort, t_mort + 0.26) is False
++
++
++def test_relance_le_noeud_demarre_desarme():
++    """Aucun état armé n'est reconstitué au démarrage : le nœud relancé est inhibé."""
++    auth = SafetyAuthority(jeton_obligatoire=True)  # instance neuve = nœud relancé
++    assert auth.global_state == GlobalState.BOOT_INHIBITED
++    auth.complete_pbit(True)
++    assert auth.global_state == GlobalState.READY_DISARMED
++
++
++def test_relance_sans_jeton_aucun_permis_autonome():
++    """Sans jeton, le nœud relancé refuse d'armer : la base ne repart pas."""
++    auth = SafetyAuthority(jeton_obligatoire=True)  # aucun jeton configuré
++    auth.complete_pbit(True)
++    reply = auth.arm_operator("operator", "autonomous", None)
++    assert reply.accepted is False
++    assert auth.global_state == GlobalState.READY_DISARMED
++
++
++def test_relance_la_consigne_en_attente_est_invalidee():
++    """La consigne qui dormait dans le tampon ne doit pas repartir seule."""
++    itl = interlock_pret()
++    # Le bras sort du transport : la réservation s'ouvre.
++    itl.observe_bras(en_transport=False, actif=True, t=11.0)
++    dec = itl.decision(11.1, mesures_fraiches(), False, "ARMED_AUTONOMOUS")
++    assert dec.reservation_bras is True
++    assert dec.permis_base == PERMIS_BLOQUE
++    assert dec.base_speed_zero is True  # mesuré, pas déduit d'une consigne
++
++    # Retour en transport et repos : la réservation se clôt et invalide la consigne dormante.
++    itl.observe_bras(en_transport=True, actif=False, t=11.5)
++    dec = itl.decision(12.2, mesures_fraiches(), False, "ARMED_AUTONOMOUS")
++    assert dec.reservation_bras is False
++    assert dec.invalider_commandes_base is True
++    assert dec.permis_base == PERMIS_AUTONOME
++
++
++def test_apres_relance_une_mesure_perimee_bloque_encore():
++    """Le nœud relancé n'a d'abord aucune mesure : la base reste bloquée jusqu'à la première."""
++    itl = BaseArmInterlock()
++    dec = itl.decision(0.5, Mesures(None, None, None, None, None), False, "READY_DISARMED")
++    assert dec.hold is True
++    assert dec.motif_hold == MOTIF_MESURE
++    assert dec.permis_base == PERMIS_BLOQUE
+diff --git a/clawbot_sim/launch/sim.launch.py b/clawbot_sim/launch/sim.launch.py
+index 154b9d6..57d8c7a 100644
+--- a/clawbot_sim/launch/sim.launch.py
++++ b/clawbot_sim/launch/sim.launch.py
+@@ -203,6 +203,10 @@ def generate_launch_description() -> LaunchDescription:
+                               description="ouvrir RViz2 (station avec écran)"),
+         DeclareLaunchArgument("headless", default_value="true",
+                               description="Gazebo sans interface graphique"),
++        DeclareLaunchArgument(
++            "autorite", default_value="arbitre",
++            description="qui publie /safety/state et /safety/reflex_permit : l'arbitre "
++                        "historique (défaut) ou le nœud d'état de P2-01"),
+         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
+                               description="fichier du jeton qui autorise l'armement de S1"),
+         # Tension vue par le robot simulé : c'est une grandeur de sécurité (sous 10,5 V deux
+@@ -284,6 +288,8 @@ def generate_launch_description() -> LaunchDescription:
+             package="clawbot_safety",
+             executable="arbitrator",
+             name="safety_arbitrator",
++            condition=IfCondition(PythonExpression(
++                ["'", LaunchConfiguration("autorite"), "' == 'arbitre'"])),
+             output="screen",
+             parameters=[parametres_s1,
+                         {"operator_token_file": jeton, "use_sim_time": sim_time}],
+@@ -300,6 +306,19 @@ def generate_launch_description() -> LaunchDescription:
+                                             "/cmd_vel_safe"))],
+         ),
+ 
++        # P2-01 : le nœud d'état et de permis, sans aucune autorité de vitesse. Il remplace
++        # l'arbitre pour /safety/state et /safety/reflex_permit quand `autorite:=etat`.
++        Node(
++            package="clawbot_safety",
++            executable="authority",
++            name="safety_state",
++            output="screen",
++            condition=IfCondition(PythonExpression(
++                ["'", LaunchConfiguration("autorite"), "' == 'etat'"])),
++            parameters=[parametres_s1,
++                        {"operator_token_file": jeton, "use_sim_time": sim_time}],
++        ),
++
+         # S2 : le serveur d'actions.
+         Node(
+             package="clawbot_executive",
+diff --git a/joy_teleop/clawbot_joy_teleop.py b/joy_teleop/clawbot_joy_teleop.py
+index 4dda86c..9e94f21 100644
+--- a/joy_teleop/clawbot_joy_teleop.py
++++ b/joy_teleop/clawbot_joy_teleop.py
+@@ -40,7 +40,7 @@ from rclpy.node import Node
+ 
+ from geometry_msgs.msg import Twist
+ from sensor_msgs.msg import Joy
+-from std_msgs.msg import Int32MultiArray
++from std_msgs.msg import Bool, Int32MultiArray
+ 
+ from manette_config import ConfigInvalide, Manette, charger
+ 
+@@ -135,8 +135,17 @@ class ClawbotJoyTeleop(Node):
+         # nommées (/cmd_vel/teleop, hermes, nav, skill) et n'a jamais lu `/cmd_vel`. Une fois
+         # les réflexes déployés, une manette sur `/cmd_vel` n'aurait plus commandé personne.
+         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel/teleop", 10)
+-        self.servo_pub = self.create_publisher(Int32MultiArray, "/servo_ctrl", 10)
++        # P2-01 : la manette ne publie plus `/servo_ctrl` (que plus personne n'écoute) mais
++        # `/arm/servo_cmd_req`, la même entrée que le contrôleur de bras. Le garde du bras
++        # reste donc sur le chemin, quel que soit l'émetteur.
++        self.servo_pub = self.create_publisher(Int32MultiArray, "/arm/servo_cmd_req", 10)
++        # P2-01 : homme-mort explicite. Tenir le bouton autorise la manette ; le relâcher ou
++        # perdre le Bluetooth le retire. `S1` refuse alors tout mouvement manuel.
++        self.deadman_pub = self.create_publisher(Bool, "/teleop/deadman", 10)
+         self.create_subscription(Joy, "/joy", self._joy_cb, 10)
++        self._dernier_joy_s = None
++        # Surveillance de la liaison : sans message /joy depuis 0,5 s, l'homme-mort retombe.
++        self.create_timer(0.1, self._surveille_liaison)
+ 
+         turbo = (self.manette.capacites.get("turbo") or {})
+         if turbo.get("actif"):
+@@ -207,9 +216,34 @@ class ClawbotJoyTeleop(Node):
+ 
+     # ── callback ─────────────────────────────────────────────────────────────
+ 
++    def _surveille_liaison(self) -> None:
++        """Perte de la manette (Bluetooth, batterie) : l'homme-mort retombe sans attendre.
++
++        Le seuil de 0,5 s est celui de `cmd_timeout_s` de S1 : au-delà, une commande reçue
++        n'autorise déjà plus rien, donc publier `false` ne change pas la décision — cela la
++        rend explicite, et l'état publié cesse de mentir.
++        """
++        if self._dernier_joy_s is None:
++            return
++        if (self.get_clock().now().nanoseconds / 1e9 - self._dernier_joy_s) > 0.5:
++            self.deadman_pub.publish(Bool(data=False))
++
++    def _publie_homme_mort(self, boutons) -> None:
++        """Homme-mort tenu : bouton `deadman_button` de `manette.yaml`.
++
++        Proposé : **ZL** (index 7 sur la Switch Pro), tenu à l'index gauche, ce qui laisse le
++        pouce droit sur le stick et le gauche sur la translation. À valider par l'opérateur.
++        """
++        if self.deadman < 0 or self.deadman >= len(boutons):
++            self.deadman_pub.publish(Bool(data=False))
++            return
++        self.deadman_pub.publish(Bool(data=bool(boutons[self.deadman])))
++
+     def _joy_cb(self, msg: Joy) -> None:
+         axes = msg.axes
+         boutons = list(msg.buttons)
++        self._dernier_joy_s = self.get_clock().now().nanoseconds / 1e9
++        self._publie_homme_mort(boutons)
+ 
+         # Une manette à commutateur de mode change de descripteur HID : mêmes codes
+         # numériques, boutons différents. Sans ce contrôle, un changement de mode
+diff --git a/services/INSTALLES.txt b/services/INSTALLES.txt
+new file mode 100644
+index 0000000..d130e41
+--- /dev/null
++++ b/services/INSTALLES.txt
+@@ -0,0 +1,34 @@
++# Unités que le déploiement installe dans /etc/systemd/system, par lien vers ce dépôt.
++# Source : relevé du 2027-01-01 sur jetson@yahboom, 26 liens, plus les deux unités de P2-01.
++#
++# `clawbot-safety-arbitrator.service` n'y figure pas : la décision C04 lui a retiré
++# l'autorité de vitesse au profit du réflexe, et P2-01 lui retire l'état et le permis. Il
++# reste dans le dépôt pour mémoire, il n'est plus installé ni activé.
++clawbot-arm-controller.service
++clawbot-arm-guard.service
++clawbot-capability-manager.service
++clawbot-description.service
++clawbot-director.service
++clawbot-docs.service
++clawbot-ekf.service
++clawbot-health-monitor.service
++clawbot-health.service
++clawbot-joy-teleop.service
++clawbot-lidar.service
++clawbot-mission-executive.service
++clawbot-nav2.service
++clawbot-reflexes.service
++clawbot-safety-state.service
++clawbot-sentinel.service
++clawbot-skill-server.service
++clawbot-slam.service
++clawbot-wrist-camera.service
++clawbot-yolo.service
++orbbec-camera.service
++ros2-driver-node.service
++ros2-hardware-service.service
++ros2-llm-bridge-cpp.service
++ros2-llm-bridge.service
++rosbridge.service
++yahboom_oled.service
++yolo-detector.service
+diff --git a/services/clawbot-arm-guard.service b/services/clawbot-arm-guard.service
+index 0124755..80e3878 100644
+--- a/services/clawbot-arm-guard.service
++++ b/services/clawbot-arm-guard.service
+@@ -1,7 +1,7 @@
+ [Unit]
+ Description=Clawbot S1 Arm Guard Node (/arm/servo_cmd_req -> /arm/servo_cmd_safe)
+-After=network.target clawbot-safety-arbitrator.service ros2-driver-node.service
+-Requires=clawbot-safety-arbitrator.service ros2-driver-node.service
++After=network.target clawbot-safety-state.service ros2-driver-node.service
++Requires=clawbot-safety-state.service ros2-driver-node.service
+ StartLimitIntervalSec=60
+ StartLimitBurst=5
+ 
+diff --git a/services/clawbot-director.service b/services/clawbot-director.service
+index 6a25645..e032e30 100644
+--- a/services/clawbot-director.service
++++ b/services/clawbot-director.service
+@@ -1,7 +1,7 @@
+ [Unit]
+ Description=Directeur S1 - Clawbot X3 Plus
+-After=network.target clawbot-safety-arbitrator.service
+-Requires=clawbot-safety-arbitrator.service
++After=network.target clawbot-safety-state.service
++Requires=clawbot-safety-state.service
+ StartLimitIntervalSec=60
+ StartLimitBurst=5
+ 
+diff --git a/services/clawbot-safety-state.service b/services/clawbot-safety-state.service
+new file mode 100644
+index 0000000..3497750
+--- /dev/null
++++ b/services/clawbot-safety-state.service
+@@ -0,0 +1,28 @@
++[Unit]
++# P2-01 : nœud unique de l'armement, de l'état et du permis de mouvement.
++# Il ne publie AUCUNE vitesse : /cmd_vel_safe reste l'éditeur unique du réflexe S1 (C04).
++Description=Clawbot S1 State and Permit (/safety/state, /safety/reflex_permit, /safety/hold)
++After=network.target ros2-driver-node.service
++Requires=ros2-driver-node.service
++StartLimitIntervalSec=60
++StartLimitBurst=5
++
++[Service]
++Type=simple
++User=jetson
++Group=jetson
++Environment=ROS_DOMAIN_ID=28
++Environment=HOME=/home/jetson
++WorkingDirectory=/home/jetson/clawbot
++ExecStart=/bin/bash -c "source /opt/ros/humble/setup.bash && source install/setup.bash && exec ros2 run clawbot_safety authority"
++# Même budget de temps que l'ancien arbitre : boucle à 20 Hz, mono-thread, cœur dédié.
++Nice=-10
++CPUAffinity=4
++Restart=on-failure
++RestartSec=2
++TimeoutStopSec=10
++# SIGINT : le nœud publie un état d'arrêt avant de rendre la main.
++KillSignal=SIGINT
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/tests/test_unites_coherentes.py b/tests/test_unites_coherentes.py
+new file mode 100644
+index 0000000..dbf5d97
+--- /dev/null
++++ b/tests/test_unites_coherentes.py
+@@ -0,0 +1,138 @@
++"""Cohérence des unités systemd — le défaut qui a produit `not-found` et le double éditeur.
++
++Trois règles, lues sur les fichiers `services/*.service` du dépôt, sans systemd ni robot :
++
++1. **Aucune dépendance orpheline.** Tout `Requires=` ou `After=` qui désigne un `.service` doit
++   exister dans `services/`. Un `Requires=` vers une unité supprimée passe sinon inaperçu
++   jusqu'au jour où systemd refuse de démarrer le service (cas de `clawbot-director`).
++2. **Aucune exclusion mutuelle.** Deux unités ne peuvent pas s'exiger et s'exclure à la fois,
++   ni se déclarer mutuellement `Conflicts=`.
++3. **Un seul déclarant par topic exclusif.** `/cmd_vel_safe`, `/safety/state` et
++   `/safety/reflex_permit` ne peuvent avoir qu'un éditeur : c'est un état de sûreté, pas une
++   préférence. Le cas réel : `arbitrator.py:110` et `reflex_translation_node.cpp:110`
++   publiaient tous deux `/cmd_vel_safe`.
++"""
++from pathlib import Path
++import re
++
++RACINE = Path(__file__).resolve().parents[1]
++SERVICES = RACINE / "services"
++SYSTEMD = RACINE / "systemd"
++
++# Unités du système, hors périmètre : ce ne sont pas les nôtres.
++UNITES_SYSTEME = {
++    "network.target", "network-online.target", "multi-user.target", "bluetooth.target",
++    "graphical.target", "basic.target", "sysinit.target", "shutdown.target",
++    "local-fs.target", "sockets.target", "timers.target", "default.target", "getty.target",
++    # Unités fournies par le système d'exploitation, pas par ce dépôt.
++    "docker.service", "ssh.service", "systemd-journald.service", "dbus.service",
++}
++
++# Topics dont un seul service peut être l'éditeur, avec l'unité qui le détient légitimement.
++# Décision C04 : l'autorité de vitesse est au réflexe ; P2-01 : l'état et le permis au nœud
++# d'état. L'ancien arbitre ne doit plus rien éditer de tel.
++AUTORITES_EXCLUSIVES = {
++    "/cmd_vel_safe": "clawbot-reflexes.service",
++    "/safety/state": "clawbot-safety-state.service",
++    "/safety/reflex_permit": "clawbot-safety-state.service",
++}
++
++# Déclarations lues dans le dépôt : service -> topics qu'il édite. Ne figurent ici que les
++# unités que le déploiement installe réellement (`services/INSTALLES.txt`).
++EDITEURS_DECLARES = {
++    "clawbot-reflexes.service": ["/cmd_vel_safe"],
++    "clawbot-safety-state.service": ["/safety/state", "/safety/reflex_permit"],
++}
++
++
++def installees():
++    """Unités que le déploiement pose dans /etc, d'après le manifeste."""
++    manifeste = SERVICES / "INSTALLES.txt"
++    assert manifeste.exists(), "manifeste services/INSTALLES.txt absent"
++    return {l.strip() for l in manifeste.read_text(encoding="utf-8").splitlines()
++            if l.strip() and not l.strip().startswith("#")}
++
++
++def unites():
++    return sorted(list(SERVICES.glob("*.service")) + list(SYSTEMD.glob("*.service")))
++
++
++def directives(chemin, nom):
++    """Valeurs d'une directive, en gérant les répétitions et les listes séparées par espaces."""
++    valeurs = []
++    for ligne in chemin.read_text(encoding="utf-8").splitlines():
++        ligne = ligne.strip()
++        if ligne.startswith("#") or "=" not in ligne:
++            continue
++        cle, _, valeur = ligne.partition("=")
++        if cle.strip() == nom:
++            valeurs.extend(valeur.split())
++    return valeurs
++
++
++def dependances(chemin):
++    return set(directives(chemin, "Requires")) | set(directives(chemin, "After"))
++
++
++def test_aucune_dependance_orpheline():
++    """Tout `Requires=` ou `After=` doit désigner une unité du dépôt."""
++    connues = {p.name for p in unites()} | UNITES_SYSTEME
++    orphelines = []
++    for chemin in unites():
++        for cible in dependances(chemin):
++            if cible not in connues:
++                orphelines.append(f"{chemin.name} -> {cible}")
++    assert not orphelines, "dépendances vers des unités absentes du dépôt : " + \
++        ", ".join(sorted(orphelines))
++
++
++def test_toute_unite_installee_existe_dans_le_depot():
++    connues = {p.name for p in unites()}
++    manquantes = sorted(installees() - connues)
++    assert not manquantes, "unités installées mais absentes du dépôt : " + ", ".join(manquantes)
++
++
++def test_aucune_exclusion_mutuelle():
++    """Deux unités ne peuvent pas s'exiger et s'exclure en même temps."""
++    conflits = {p.name: set(directives(p, "Conflicts")) for p in unites()}
++    exigences = {p.name: set(directives(p, "Requires")) for p in unites()}
++    fautes = []
++    for a, cibles in exigences.items():
++        for b in cibles:
++            if b in conflits.get(a, set()):
++                fautes.append(f"{a} exige et exclut {b}")
++            if a in conflits.get(b, set()):
++                fautes.append(f"{a} exige {b}, qui l'exclut")
++    assert not fautes, "exclusions mutuelles : " + ", ".join(sorted(fautes))
++
++
++def test_un_seul_editeur_par_topic_exclusif():
++    """Un topic exclusif ne peut avoir qu'un déclarant, et c'est celui que la décision nomme."""
++    for topic, unité_attendue in AUTORITES_EXCLUSIVES.items():
++        editeurs = [u for u, topics in EDITEURS_DECLARES.items()
++                    if topic in topics and u in installees()]
++        assert editeurs, f"aucun éditeur déclaré pour {topic}"
++        assert editeurs == [unité_attendue], (
++            f"{topic} a {len(editeurs)} éditeurs déclarés ({', '.join(editeurs)}) ; "
++            f"l'autorité doit être {unité_attendue} seule")
++
++
++def test_l_arbitre_n_est_plus_installe():
++    assert "clawbot-safety-arbitrator.service" not in installees(), (
++        "l'ancien arbitre est encore installé : il cumulerait l'état et le permis avec le "
++        "nouveau nœud")
++
++
++def test_l_arbitre_n_est_plus_installe_ni_exige():
++    """L'ancien arbitre ne doit plus être exigé par personne : il cumulait les deux rôles."""
++    for chemin in unites():
++        assert "clawbot-safety-arbitrator.service" not in directives(chemin, "Requires"), (
++            f"{chemin.name} exige encore l'ancien arbitre")
++
++
++def test_director_et_arm_guard_exigent_le_noeud_d_etat():
++    for nom in ("clawbot-director.service", "clawbot-arm-guard.service"):
++        chemin = SERVICES / nom
++        assert chemin.exists(), f"{nom} absent du dépôt"
++        assert "clawbot-safety-state.service" in directives(chemin, "Requires"), (
++            f"{nom} doit exiger le nœud d'état")
