@@ -92,15 +92,32 @@ etat_transport() {
     # Nombre de modèles visibles par le monde. Relevé avant et après chaque création : c'est lui qui
     # dit de quel côté tombe la panne.
     #
-    # Mesure du 2027-01-01 (30 essais, campagne 11:40) : dans tous les cas `modeles` vaut 8 avant la
-    # création. Après, il vaut **9** quand tout va bien (le modèle est bien entré) et **1** dans les
-    # quatre échecs « transport muet ». La chute est donc contemporaine de la création, pas
-    # antérieure.
+    # Mesure du 2027-01-01 : la sortie brute de `ign model --list` sur un monde sain est
     #
-    # Le relevé ne porte plus que sur les modèles : `ign service -l` ajoutait un second appel sur le
-    # même transport au pire moment, et cette campagne a rendu 24/30 là où les deux précédentes
-    # rendaient 28/30 et 29/30 — la sonde pesait plus lourd que ce qu'elle mesurait.
-    ign model --list 2>/dev/null | grep -c . || true
+    #     (ligne vide)
+    #     Requesting state for world [piece]...
+    #     (ligne vide)
+    #     Available models:
+    #         - sol
+    #         - mur_nord
+    #         ...
+    #
+    # donc 8 lignes non vides = **2 lignes d'en-tête + 6 modèles**. Un compte de **1** ne signifie
+    # donc pas « il ne reste qu'un modèle » : cela signifie que seule la ligne « Requesting state »
+    # a été écrite et que le monde n'a pas répondu. Le registre n'est pas détruit — c'est le service
+    # d'état qui ne répond plus, ce que confirment les `SceneBroadcaster ... Timed out waiting for
+    # state` du journal.
+    #
+    # POSE_SONDE_LOURDE=1 rétablit la sonde à deux appels (`ign service -l` en plus), celle qui a
+    # porté le taux d'échec de ~3 % à ~20 % : elle sert de levier de reproduction pour valider un
+    # correctif, pas à mesurer le banc.
+    if [ "${POSE_SONDE_LOURDE:-0}" = 1 ]; then
+        printf 'services=%s modeles=%s' \
+            "$(ign service -l 2>/dev/null | grep -c '/world/')" \
+            "$(ign model --list 2>/dev/null | grep -c . || true)"
+    else
+        ign model --list 2>/dev/null | grep -c . || true
+    fi
 }
 
 for essai in $(seq 1 "$TENTATIVES"); do

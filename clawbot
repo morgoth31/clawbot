@@ -595,7 +595,10 @@ commande_rviz() {
                    -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
                    -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
                    'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;
-        robot) docker run --rm --network host -e ROS_DOMAIN_ID=28 -e ROS_LOCALHOST_ONLY=1 \
+        robot) # ROS_LOCALHOST_ONLY=0 : RViz doit joindre le robot, qui est sur une autre machine.
+               # La simulation, elle, reste en local (domaine 30, boucle locale) : les deux domaines
+               # sont distincts, mais un RViz muré sur la boucle locale ne verrait jamais le Jetson.
+               docker run --rm --network host -e ROS_DOMAIN_ID=28 -e ROS_LOCALHOST_ONLY=0 \
                    -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
                    -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
                    'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;

@@ -1,0 +1,20 @@
+diff --git a/gz_ros2_control/src/gz_ros2_control_plugin.cpp b/gz_ros2_control/src/gz_ros2_control_plugin.cpp
+index 4bc5d44..45be75b 100644
+--- a/gz_ros2_control/src/gz_ros2_control_plugin.cpp
++++ b/gz_ros2_control/src/gz_ros2_control_plugin.cpp
+@@ -216,7 +216,14 @@ std::string GazeboSimROS2ControlPluginPrivate::getURDF() const
+ 
+     try {
+       auto f = parameters_client->get_parameters({this->robot_description_});
+-      f.wait();
++      // Attente bornee : sans limite, une reponse perdue bloque le thread de Gazebo qui insere le
++      // modele, et le monde cesse de servir /world/<monde>/state (mesure du 2027-01-01).
++      if (f.wait_for(2s) != std::future_status::ready) {
++        RCLCPP_WARN(
++          node_->get_logger(), "Pas de reponse pour l'URDF, nouvelle demande (%s)",
++          this->robot_description_.c_str());
++        continue;
++      }
+       std::vector<rclcpp::Parameter> values = f.get();
+       urdf_string = values[0].as_string();
+     } catch (const std::exception & e) {

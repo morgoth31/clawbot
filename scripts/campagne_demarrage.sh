@@ -52,7 +52,13 @@ for i in $(seq 1 "$N"); do
     nom="campagne-$$-$i"
     args=(--rm --name "$nom" --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
           -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+          # Fortress lit IGN_PARTITION et IGN_IP (`libignition-transport11.so` ne contient que ces
+          # deux noms, vérifié le 2027-01-01) ; GZ_PARTITION est inerte ici et n'est gardé que pour
+          # une image Garden+. IGN_IP=127.0.0.1 borne la découverte à la boucle locale, ce qui rend
+          # l'isolation par essai réelle au lieu de décorative.
           -e "GZ_PARTITION=campagne-$HORO-$i" -e "IGN_PARTITION=campagne-$HORO-$i"
+          -e IGN_IP=127.0.0.1
+          -e "POSE_SONDE_LOURDE=${POSE_SONDE_LOURDE:-0}"
           -v "$RACINE":/ws -w /ws -v "$JETON:$JETON:ro")
     if [ "$BACKEND" = sim ] && docker info 2>/dev/null | grep -qi nvidia; then
         args+=(--gpus all)
