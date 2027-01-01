@@ -78,6 +78,7 @@ for i in $(seq 1 "$N"); do
     echo "gazebo_avant: $(pgrep -cf '[i]gn gazebo')" >> "$essai/meta.txt"
     echo "rendu_demande: $RENDU" >> "$essai/meta.txt"
     echo "gpu_avant: $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader 2>/dev/null | head -1)" >> "$essai/meta.txt"
+    echo "lancement_debut: $(date '+%H:%M:%S')" >> "$essai/meta.txt"
     # Capture d'échec : le serveur bloqué n'existe que tant que le conteneur vit. Un observateur
     # attend le drapeau posé par capture_echec.sh, puis attache gdb depuis un conteneur d'appoint
     # (l'image de simulation n'a pas gdb), avant que le conteneur de l'essai ne meure.

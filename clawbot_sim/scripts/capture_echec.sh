@@ -46,8 +46,12 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
 
 # 2. Threads du serveur : état noyau, wchan et pile noyau quand elle est lisible.
 pid=$(pgrep -f "ign gazebo -s" | head -1)
+age=$(ps -o etimes= -p "${pid:-1}" 2>/dev/null | tr -d ' ')
 {
-    echo "=== pid serveur : ${pid:-absent} ==="
+    echo "=== capture débutée à $(date '+%H:%M:%S') ==="
+    # L'âge du serveur dit si la capture regarde un serveur vivant ou le cadavre laissé par le
+    # délai du lancement (200 s) : sans ce nombre, « aucun service annoncé » ne veut rien dire.
+    echo "=== pid serveur : ${pid:-absent} (âge ${age:-inconnu} s) ==="
     if [ -n "${pid:-}" ]; then
         echo "--- threads ---"
         for t in /proc/"$pid"/task/*; do

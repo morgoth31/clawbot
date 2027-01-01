@@ -11,6 +11,9 @@
 #    client `ign` : sur 60 démarrages, 6 ont échoué avec « services annoncés mais client muet » —
 #    la boucle ne tentait alors *jamais* la création. On tente donc la création sans condition, et
 #    on juge sur deux témoins dont un purement ROS.
+# 4. Ce budget doit être **borné**. Avec 10 tentatives de 25 s, une pose qui n'aboutit pas consomme
+#    250 s alors que le lancement est coupé à 200 s : la capture d'échec instrumentait alors un
+#    serveur déjà tué, et lisait « aucun service annoncé » sur un cadavre.
 #
 # Témoin ROS : `/joint_states`. Il n'existe que si le modèle a été créé *et* que `gz_ros2_control`
 # s'y est chargé. Il ne dépend ni du client `ign`, ni du pont qui annonce ses topics à vide.
@@ -26,6 +29,17 @@ NOM=${3:-clawbot}
 # Quatrième argument : le fichier SDF à poser.
 FICHIER=${4:-"$MODELES/$NOM/model.sdf"}
 
+# Budget borné : 3 tentatives de 10 s, échéance globale 60 s. Le lancement est coupé à 200 s ; la
+# pose doit donc rendre la main bien avant, sinon la capture mesure un serveur déjà tué.
+TENTATIVES=${POSE_TENTATIVES:-3}
+DELAI_TENTATIVE=${POSE_DELAI_TENTATIVE:-10}
+ECHEANCE=${POSE_ECHEANCE_S:-60}
+
+debut=$(date +%s)
+horodate() {
+    printf '[pose +%ss] %s\n' "$(( $(date +%s) - debut ))" "$*"
+}
+
 modele_visible() {
     ign model --list 2>/dev/null | grep -q -- "$NOM"
 }
@@ -35,28 +49,35 @@ controleurs_visibles() {
     ros2 topic info /joint_states 2>/dev/null | grep -qE "Publisher count: *[1-9]"
 }
 
-for essai in 1 2 3 4 5 6 7 8 9 10; do
+horodate "début : monde=$MONDE nom=$NOM tentatives=$TENTATIVES délai=${DELAI_TENTATIVE}s échéance=${ECHEANCE}s"
+
+for essai in $(seq 1 "$TENTATIVES"); do
     if modele_visible; then
-        echo "modèle $NOM déjà présent dans le monde $MONDE"
+        horodate "modèle $NOM déjà présent dans le monde $MONDE"
         exit 0
+    fi
+    if [ $(( $(date +%s) - debut )) -ge "$ECHEANCE" ]; then
+        horodate "échéance de ${ECHEANCE}s atteinte avant l'essai $essai"
+        break
     fi
     # Création tentée sans condition : le client attend lui-même le service, et un échec de
     # découverte côté `ign` ne doit plus empêcher la pose.
-    timeout 25 ros2 run ros_gz_sim create -world "$MONDE" -file "$FICHIER" \
-        -name "$NOM" -x 0 -y 0 -z 0.01 >/dev/null 2>&1 || true
-    sleep 2
+    horodate "essai $essai : create (délai ${DELAI_TENTATIVE}s)"
+    timeout "$DELAI_TENTATIVE" ros2 run ros_gz_sim create -world "$MONDE" -file "$FICHIER" \
+        -name "$NOM" -x 0 -y 0 -z 0.01 >/dev/null 2>&1 || horodate "essai $essai : create sans réponse"
+    sleep 1
     if modele_visible; then
-        echo "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles)"
+        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles)"
         exit 0
     fi
     if controleurs_visibles; then
-        echo "modèle $NOM posé dans le monde $MONDE (essai $essai, /joint_states publiés)"
+        horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, /joint_states publiés)"
         exit 0
     fi
-    sleep 1
+    horodate "essai $essai : modèle absent et aucun /joint_states"
 done
 
-echo "échec : le modèle $NOM n'est pas dans le monde $MONDE après 10 essais" >&2
+horodate "échec : le modèle $NOM n'est pas dans le monde $MONDE après $TENTATIVES essais"
 ign model --list 2>&1 | head -5 >&2 || true
 ros2 topic info /joint_states 2>&1 | head -3 >&2 || true
 exit 1
