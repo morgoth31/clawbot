@@ -41,7 +41,7 @@ Répertoire de travail des commandes : `/home/omar/ws-sim/.campagne/` (noté `$C
 | `dir-droite-01` | `--dy -0.30` | 3 | translation latérale droite |
 | `factice-01` | `--dx 1.00`, backend factice | 5 | comparaison SIL / factice |
 | `dir-tourneG-01` | `--dyaw 1.57` | 1 | **échec** de la rotation pilotée par goal |
-| `fix-tourne-01` | `--dyaw 1.57`, **S1 armé** | 1 | **échec** de la rotation, matrice IMU inversée (essai annulé ensuite) |
+| `fix-tourne-01` | `--dyaw 1.57`, S1 armé | 1 | **ÉCARTÉ — ne pas citer comme mesure.** Essai invalide : j'avais inversé la matrice `imu_vers_base`, le réflexe a refusé les 86 cycles. Aucun chiffre de ce dossier ne vaut résultat |
 
 `dir-tourneD-01` (rotation dans l'autre sens) n'a **pas été lancée** : la campagne
 s'arrête au premier échec. Aucun fichier, donc.

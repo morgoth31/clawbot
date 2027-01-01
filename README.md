@@ -62,7 +62,7 @@ Deux colonnes, jamais mélangées : ce qui est **mesuré en simulation** et ce q
 | Intrinsèques caméras (fx) | **mesuré** : 554,383 sur les deux `camera_info` | non mesuré |
 | Carte 2D autonome, scan 3D, YOLO + profondeur, MoveIt, saisie | **rapporté** par le plan (`plan-cartographie-prehension.md`), non rejoué ici | non mesuré |
 | Mouvement autonome | oui, en simulation | **non** : personne ne publie le permis de mouvement, seule une dérogation de 120 s l'autorise |
-| Bras et pince | le correctif de la pince est dans la branche, **non remesuré** | exécute (mesures du 2026-11-11) |
+| Bras et pince | **remesuré** : six articulations, trois poses du bras, 10 vérifications sur 10 ; MoveIt exécute 4 buts sur 4 | exécute (mesures du 2026-11-11) |
 | HIL (Jetson dans la boucle) | — | **inexistant** |
 
 Détail, dates, commits et commandes : [`docs/ETAT-PROJET.md`](docs/ETAT-PROJET.md) et

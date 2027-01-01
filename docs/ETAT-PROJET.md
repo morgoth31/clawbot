@@ -1,11 +1,10 @@
 # État du projet Clawbot — 2027-01-01
 
 **Date** : 2027-01-01, 19 h (Europe/Paris)
-**Commit de référence** : `11afc64`, branche `feat/carto-prehension` (non fusionnée, non publiée)
+**Commit de référence** : `9f6bc79`, branche `feat/carto-prehension` (publiée sur GitHub, non fusionnée dans `main`)
 **Commit publié** : `8d50b83` sur `main` (GitHub)
 **Robot** : Clawbot X3 Plus, Jetson Orin NX, ROS 2 Humble, domaine 28, `jetson@192.168.1.47`
-**Prochaine tâche** : P0-01 — publier l'état réel et prouver qu'un clone neuf compile et teste
-à zéro. Voir [`PLAN.md`](PLAN.md).
+**Prochaine tâche** : P1-03 — la rotation par goal, avec S1 dans la boucle. Voir [`PLAN.md`](PLAN.md).
 
 Ce document dit ce qui est mesuré, où, et avec quelle preuve. Un chiffre de simulation ne vaut
 jamais pour le robot. La version précédente (2026-12-31) est conservée telle quelle dans
@@ -16,8 +15,9 @@ jamais pour le robot. La version précédente (2026-12-31) est conservée telle 
 Le déplacement simulé est **juste et répétable** : 28 translations dans quatre directions, à
 0,30 m comme à 1,00 m, rendent la consigne moins 2,00 cm avec 0,05 mm de dispersion ; les
 30 démarrages de la pile sont verts ; la pince bouge ses six articulations.
-La **rotation pilotée par un objectif angulaire échoue** : 1,1992 rad rendus pour 1,57
-demandés, puis `NO_PROGRESS`, et 0 rad quand S1 est armé.
+La **rotation pilotée par un objectif angulaire** a échoué une fois, 1,1992 rad rendus pour 1,57
+demandés puis `NO_PROGRESS` : cet essai date d'**avant** le correctif du châssis et n'a pas été
+rejoué depuis.
 Sur le **robot**, rien de tout cela n'est démontré : personne ne publie le permis de mouvement,
 et le seul chemin de mouvement réel est une dérogation de 120 s.
 
@@ -30,16 +30,16 @@ et le seul chemin de mouvement réel est une dérogation de 120 s.
 | Translation 1,00 m | **0,98004 m**, n = 10 ; écart constant −2,00 cm (seuil `tolerance_m = 0.02`) | non mesuré | `[P]` `series/prec-01` |
 | Recul / latéral | −0,28003 / +0,28007 / −0,28017 m, n = 3 | non mesuré | `[P]` `series/dir-*` |
 | Backend factice (sans Gazebo) | 0,98046 m, écart 0,045 % avec le SIL | sans objet | `[P]` `series/factice-01` |
-| Rotation à vitesse constante | 0,1 / 0,3 / 1,0 rad/s : 0,00 % sur la vitesse établie, −1,63 % au plus sur la moyenne | non mesuré | `[J]` `JOURNAL.md` @ `11afc64` — **JSON non conservé** |
-| Rotation par goal (`dyaw` 1,57) | **échec** : 1,1992 rad, `NO_PROGRESS` ; 0 rad avec S1 armé (86 cycles `invalid_input`) | non mesuré | `[P]` `series/dir-tourneG-01`, `series/fix-tourne-01` |
-| Intrinsèques caméras | fx = **554,383** sur couleur et profondeur, `astra_optical_frame`, 640 × 480 | non mesuré | `[J]` `JOURNAL.md` @ `11afc64` — **JSON non conservé** |
-| Pince (six articulations, trois poses) | **9 vérifications sur 9**, écart 0,0 rad, six phases à 0,005 rad | exécute (mesures du 2026-11-11) | `[P]` `preuves/2027-01-01-carto/b9-pince.json` |
-| MoveIt planifie et exécute | mesure lancée le 2027-01-01, **non terminée** | non intégré | `preuves/2027-01-01-carto/README.md` |
-| Carte 2D, scan 3D, YOLO + profondeur, saisie | **rapportés** par le banc du plan : 6 × 6 m / 33,6 m², 58 768 points, balle à 6 mm, MoveIt 4/4, saisie 4/5 | non mesuré | `[B]` `plan-cartographie-prehension.md` — non rejoué ici |
+| Rotation à vitesse constante | 0,1 / 0,3 / 1,0 rad/s : 0,00 % sur la vitesse établie, −1,63 % au plus sur la moyenne | non mesuré | `[P]` `preuves/2027-01-01-carto/b7-rotation.json` |
+| Rotation par goal (`dyaw` 1,57) | **échec avant correctif** : 1,1992 rad puis `NO_PROGRESS` ; non rejoué depuis `712d3ff`. `fix-tourne-01` est écarté (essai invalide, matrice IMU inversée) | non mesuré | `[P]` `series/dir-tourneG-01` |
+| Intrinsèques caméras | fx = **554,383** sur couleur et profondeur, `astra_optical_frame`, 640 × 480 | non mesuré | `[P]` `preuves/2027-01-01-carto/b8-cameras.json` |
+| Pince (six articulations, trois poses) | **10 vérifications sur 10**, écart 0,0 rad, six articulations en mouvement à chaque phase | exécute (mesures du 2026-11-11) | `[P]` `preuves/2027-01-01-carto/b9-pince.json` |
+| MoveIt planifie et exécute | **4 buts sur 4**, code 1 (`SUCCESS`), écart max 0,00951 rad | non intégré | `[P]` `preuves/2027-01-01-carto/b10-moveit.json` |
+| Carte 2D, scan 3D, YOLO + profondeur, saisie | **rapportés** par le banc du plan : 6 × 6 m / 33,6 m², 58 768 points, balle à 6 mm, saisie 4/5 puis 3/3 | non mesuré | `[B]` `plans/2027-01-01-cartographie-prehension.md` — non rejoué ici |
 | Permis de mouvement | sans objet | **0 éditeur** de `/safety/reflex_permit`, 1 abonné ; `clawbot-safety-arbitrator` inactif | `[M]` `preuves/2027-01-01-sil/robot/releve-lecture-seule.txt` |
 | Écriture sur `/cmd_vel_safe` | réflexe seul éditeur, en simulation | **1 éditeur** : le réflexe | `[M]` même relevé |
 | Services du robot | — | **18 unités actives** | `[M]` même relevé |
-| Version déployée | — | `4bed855`, **`HEAD` détaché**, 1 fichier modifié, 4 entrées non suivies dont `s1_reflexes/` | `[M]` même relevé |
+| Version déployée | — | `4bed855`, **`HEAD` détaché**, 1 fichier modifié, 4 entrées non suivies ; `s1_reflexes/` est versionné dans le dépôt (16 fichiers sur `main`, 19 sur la branche) mais la copie du Jetson n'est pas la copie suivie | `[M]` même relevé |
 | HIL (Jetson dans la boucle) | **inexistant** : `clawbot hil` est un factice local, sans Jetson | — | `[P]` `README.md`, `clawbot:596-598` |
 | Tests | **851 tests, 0 échec**, 17 ignorés (833 avant la branche) | non exécutés | `[M]` log de banc `.carto/tests-apres3.log` |
 
@@ -50,8 +50,9 @@ recopiée dans `preuves/`.
 ## 3. Ce qui a changé le 2027-01-01
 
 - Campagne SIL complète : séries de translation, 30 démarrages, diagnostic de pince. La
-  rotation échoue et la cause est **partiellement** établie (`alertes = 4` alors que
-  l'inclinaison mesurée est nulle).
+  rotation a échoué **avant** le correctif du châssis `712d3ff` : la cause, établie sur banc
+  séparé, est que le châssis descendait 2,8 mm sous les roues et secouait l'IMU simulée (99 %
+  des mesures au-delà de 12° à 0,8 rad/s avant, 0 % après). Non rejoué ici.
 - Surcouche d'image `clawbot/lab-desktop:humble-carto` : `libignition-sensors6` 6.10.0, donc
   plus besoin du contournement de focale ; `rtabmap-ros` 0.23.13, `depth-image-proc` et
   `explore_lite` présents.
@@ -68,6 +69,9 @@ recopiée dans `preuves/`.
 3. Mesurer avant de conclure : toute série passe par `./clawbot sil`, qui archive chaque essai.
    Verser le verdict dans `docs/preuves/<date>-<campagne>/` avec la commande qui l'a produit.
 4. Ne pas lancer deux SLAM : `slam_toolbox` et `rtabmap` publient tous deux `map → odom`.
+   `slam3d/launch/scan3d.launch.py` ne publie **aucune** TF : il lit l'odométrie dans TF et recalé
+   le LiDAR. Seul l'ancien `slam3d.launch.py`, remplacé, faisait publier `odom → base` par
+   `icp_odometry` en concurrence avec l'EKF.
 5. Sur le robot, lecture seule tant que P2-01 (permis de mouvement) n'est pas fait.
 
 ## 5. Ce qui n'est pas mesuré, et ne doit pas être cru
@@ -75,7 +79,8 @@ recopiée dans `preuves/`.
 - Tout ce qui concerne le **sol réel** : glissement, dérive d'odométrie embarquée, distance
   d'arrêt. Les 0,05 mm de dispersion sont la signature d'un banc déterministe où `/odom`
   recopie la pose Gazebo à 0,1 mm près.
-- La **rotation**, dans quelque sens que ce soit.
+- La **rotation**, dans quelque sens que ce soit : le seul essai disponible précède le correctif
+  du châssis, et le rejeu avec S1 est la prochaine tâche (P1-03).
 - La **saisie d'un objet** : aucune saisie réelle n'a été refaite depuis le 2026-11-11, et la
   hauteur du sol sous `base_link` n'est pas tranchée (7,6 cm au modèle, 6,4 cm mesurés).
 - La **carte 2D et le nuage 3D** de ce dépôt : les chiffres cités viennent d'un autre banc.

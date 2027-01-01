@@ -87,6 +87,10 @@ Sortie :
     ?? scripts/reflexe_parametres_reel.py
 
 **Conséquence** : l'arbre du robot est en `HEAD` détaché sur `4bed855`, avec une
-modification non commitée et quatre entrées non suivies, dont `s1_reflexes/` — le code des
-réflexes que le service `clawbot-reflexes` exécute. Ce code n'existe donc **que** sur le
-Jetson.
+modification non commitée et quatre entrées non suivies, dont `s1_reflexes/`.
+
+**Correction du 2027-01-01** : `s1_reflexes/` **est** versionné dans le dépôt — 16 fichiers sur
+`main`, 19 sur `feat/carto-prehension`. Ce que le relevé montre est autre chose : sur le Jetson,
+ce répertoire est une copie **non suivie**, posée là et jamais rattachée au dépôt. On ne peut donc
+pas dire que le binaire exécuté par `clawbot-reflexes` provient du code publié. La comparaison
+des sommes de contrôle des deux copies, en lecture seule, est la tâche P0-02.

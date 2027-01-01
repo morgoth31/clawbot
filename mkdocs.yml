@@ -93,6 +93,8 @@ nav:
   - Accueil: index.md
   - État du projet: ETAT-PROJET.md
   - Plan: PLAN.md
+  - Plans fournis par l'opérateur:
+      - Cartographie et préhension 2027-01-01: plans/2027-01-01-cartographie-prehension.md
   - Preuves:
       - Campagne SIL 2027-01-01: preuves/2027-01-01-sil/README.md
       - Banc cartographie et préhension 2027-01-01: preuves/2027-01-01-carto/README.md

@@ -996,3 +996,31 @@ sans quoi `move_group` meurt sur `libompl.so.18` et il faut exporter `LD_LIBRARY
 `/etc/ld.so.conf.d` remplace maintenant cet export. Vérifié : `ldconfig -p` connaît ompl, les
 quatre paquets sont présents dans l'image. Le 4/4 ci-dessus a été mesuré avec l'export manuel ;
 la relance de MoveIt sans cet export reste à faire.
+
+## 2027-01-01 20:05 — documentation : corrections de la revue de la PR #1
+
+Fait       : intégration de `feat/carto-prehension` @ `9f6bc79` (conflit `JOURNAL.md` résolu en
+             gardant les deux entrées), puis les six corrections de la revue.
+Preuve     : P5-01 passe à **10/10** et P5-02 à **fait en simulation** (4 buts sur 4, écart max
+             0,00951 rad), dans `docs/PLAN.md`, `docs/ETAT-PROJET.md`, `README.md` et
+             `docs/preuves/2027-01-01-carto/b10-moveit.json` (commit `9f6bc79`).
+             `dir-tourneG-01` est daté : échec **avant** `712d3ff`, non rejoué depuis, cause
+             établie sur banc séparé (châssis 2,8 mm sous les roues, IMU secouée : 99 % des
+             mesures au-delà de 12° à 0,8 rad/s avant, 0 % après). `fix-tourne-01` est marqué
+             ÉCARTÉ partout (essai invalide, matrice IMU inversée) et « 0 rad avec S1 armé »
+             disparaît de tous les fichiers.
+             `s1_reflexes/` est versionné : 16 fichiers sur `main`, 19 sur la branche. Le relevé
+             robot disait le contraire, il est corrigé ; P0-02 devient la comparaison en lecture
+             seule des sommes de contrôle Jetson/dépôt.
+             P0-01 : `main` est `8d50b83`, on ne le déplace jamais en arrière ; le critère devient
+             un clone neuf de `feat/carto-prehension` où `./clawbot test` sort à 0. Le compte est
+             68 commits (`git rev-list --count github/main..feat/carto-prehension`), pas 113.
+             Le plan de l'opérateur est versé tel quel dans
+             `docs/plans/2027-01-01-cartographie-prehension.md` (md5 identique à la source) et
+             lié depuis PLAN et depuis le `nav` de mkdocs ; le §10 de la SPEC renvoie à PLAN.md.
+             Les « 4/5 puis 3/3 » sont attribués à P5-04, pas à P5-05. Le README dit la pince
+             remesurée. L'état précise que `scan3d.launch.py` ne publie aucune TF, l'avertissement
+             ne valant que pour l'ancien `slam3d.launch.py`.
+Reste      : la relance de MoveIt **sans** `LD_LIBRARY_PATH` (l'image fournit ompl par
+             `ld.so.conf.d`, mais la mesure 4/4 a été faite avec l'export manuel) — à faire dès
+             que le banc Gazebo est libre. Prochaine tâche unique : P1-03, rotation avec S1.
