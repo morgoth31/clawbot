@@ -119,3 +119,27 @@ Deux corrections de ma part ont été nécessaires pour y arriver, et elles sont
 2. le retour au transport envoyait zéro rad, ce qui donne `[90,90,90,90,90,149]` et **non** la pose
    de transport : la réservation restait ouverte. La pose de transport se déduit de la mesure
    initiale et du mapping des servos, elle ne s'écrit pas à la main.
+
+## Série « geste » du 2027-01-01, après le correctif : **5/5 conforme**
+
+Sonde corrigée : le critère compare l'angle **mesuré** à l'angle **demandé**, axe par axe,
+tolérance 3°. Geste demandé : `[0.35, -0.30, 0.20, 0, 0]` rad, soit **`[110, 73, 101, 90, 90]`**
+degrés servo. Retour demandé : la pose de transport mesurée, `[90, 180, 0, 0, 90]`.
+
+| Essai | Angle demandé (deg) | Angle mesuré (deg) | `ecart_max_deg` | Retour (deg) | `error_code` |
+|---|---|---|---|---|---|
+| 1 | 110, 73, 101, 90, 90 | 110, 73, 101, 90, 90 | 0,5 | 90, 180, 0, 0, 90 | 0, `""` |
+| 2 | 110, 73, 101, 90, 90 | 110, 73, 101, 90, 90 | 0,5 | 90, 180, 0, 0, 90 | 0, `""` |
+| 3 | 110, 73, 101, 90, 90 | 110, 73, 101, 90, 90 | 0,5 | 90, 180, 0, 0, 90 | 0, `""` |
+| 4 | 110, 73, 101, 90, 90 | 110, 73, 101, 90, 90 | 0,5 | 90, 180, 0, 0, 90 | 0, `""` |
+| 5 | 110, 73, 101, 90, 90 | 110, 73, 101, 90, 90 | 0,5 | 90, 180, 0, 0, 90 | 0, `""` |
+
+L'écart de 0,5° est la quantification du message, qui porte des degrés entiers : il n'y a pas de
+dépassement, c'est l'arrondi. Les dix autres critères de la frontière restent tenus sur les cinq
+essais (permis `blocked` désarmé, base 0,3050-0,3129 m, rotation 0,81-1,41°, refus
+`BASE_EN_MOUVEMENT`, réservation, base immobile pendant la réservation, retour au transport).
+
+**« state tolerance violation » : 0 occurrence** dans les cinq `sim.log` — le comptage est fait,
+plus aucune poursuite de trajectoire ne décroche.
+
+Preuves : `serie-geste/essai-1.json` à `essai-5.json`.
