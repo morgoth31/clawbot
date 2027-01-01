@@ -54,7 +54,7 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
         echo "releve $i à $(date '+%H:%M:%S') (t=$t) : clock.sec=${v:-aucune reponse}"
         if [ "$i" = 1 ]; then sleep 10; fi
     done
-} >> "$dossier/echec-stats.txt" 2>&1
+} >> "$essai/echec-stats.txt" 2>&1
 
 # 2 ter. Sortie BRUTE de la liste des modèles : c'est elle qui distingue « registre vidé » de
 # « pas de réponse ». Sur un monde sain, 8 lignes non vides = 2 d'en-tête + 6 modèles ; quand le monde
@@ -63,7 +63,7 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
     echo "=== ign model --list : sortie brute (cat -A) ==="
     timeout 12 ign model --list 2>/dev/null | cat -A | head -20
     echo "=== fin sortie brute ==="
-} >> "$dossier/echec-stats.txt" 2>&1
+} >> "$essai/echec-stats.txt" 2>&1
 
 # 2. Threads du serveur : état noyau, wchan et pile noyau quand elle est lisible.
 pid=$(pgrep -f "ign gazebo -s" | head -1)
