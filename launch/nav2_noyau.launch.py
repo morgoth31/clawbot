@@ -28,8 +28,7 @@ def _noeuds(context):
     simule = LaunchConfiguration("use_sim_time").perform(context).lower() == "true"
     parametres = [LaunchConfiguration("params_file").perform(context)]
     surcharge = LaunchConfiguration("surcharge").perform(context)
-    if surcharge:
-        parametres.append(surcharge)
+    parametres += [f for f in surcharge.split(",") if f]
     parametres.append({"use_sim_time": simule})
     noeuds = [Node(package=paquet, executable=nom, name=nom, output="screen",
                    parameters=parametres, remappings=liens)
@@ -45,7 +44,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("params_file"),
         DeclareLaunchArgument("surcharge", default_value="",
-                              description="second fichier YAML, prioritaire sur le premier"),
+                              description="fichiers YAML prioritaires, séparés par des virgules"),
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         OpaqueFunction(function=_noeuds),
     ])

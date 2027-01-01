@@ -1,0 +1,55 @@
+# Surcharge : MPPI omnidirectionnel à la place de Regulated Pure Pursuit (`controleur:=mppi`).
+# NON VALIDÉ. Sur un banc RoboStack (2027-01-01), MPPI partait à l'opposé du but sur tous les axes,
+# quels que soient les critères. Passer scripts/comparer_controleur.py avant tout usage.
+# La base mecanum peut glisser de côté ; RPP ne commande jamais linear.y.
+# Les plafonds restent ceux de RPP : 0,09 m/s et 0,30 rad/s. S1 garde le dernier mot.
+controller_server:
+  ros__parameters:
+    controller_frequency: 10.0
+    min_y_velocity_threshold: 0.005      # 0,5 dans la base : toute vitesse latérale comptait pour 0
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      motion_model: "Omni"
+      # À 0,09 m/s, l'horizon doit être long : 40 pas de 0,1 s = 4 s, soit 36 cm.
+      time_steps: 40
+      model_dt: 0.1
+      batch_size: 800
+      iteration_count: 1
+      vx_max: 0.09
+      vx_min: -0.05
+      vy_max: 0.09
+      wz_max: 0.30
+      vx_std: 0.04
+      vy_std: 0.04
+      wz_std: 0.15
+      temperature: 0.3
+      gamma: 0.015
+      prune_distance: 0.8
+      transform_tolerance: 0.3
+      visualize: false
+      critics: ["ConstraintCritic", "ObstaclesCritic", "GoalCritic", "GoalAngleCritic",
+                "PathAlignCritic", "PathFollowCritic"]
+      ConstraintCritic: {enabled: true, cost_power: 1, cost_weight: 4.0}
+      ObstaclesCritic: {enabled: true, cost_power: 1, repulsion_weight: 1.5,
+                        critical_weight: 20.0, consider_footprint: false,
+                        collision_cost: 10000.0, collision_margin_distance: 0.08,
+                        near_goal_distance: 0.4, inflation_radius: 0.35,
+                        cost_scaling_factor: 3.0}
+      GoalCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 0.6}
+      # Orientation surveillée tout le long : on garde le cap du but et on glisse vers lui.
+      GoalAngleCritic: {enabled: true, cost_power: 1, cost_weight: 3.0,
+                        threshold_to_consider: 1.5}
+      PathAlignCritic: {enabled: true, cost_power: 1, cost_weight: 10.0,
+                        threshold_to_consider: 0.5, offset_from_furthest: 6,
+                        trajectory_point_step: 3, max_path_occupancy_ratio: 0.05}
+      PathFollowCritic: {enabled: true, cost_power: 1, cost_weight: 5.0,
+                         offset_from_furthest: 5, threshold_to_consider: 0.5}
+
+# Sans ceci, le lisseur annule linear.y et MPPI ne glisse jamais.
+velocity_smoother:
+  ros__parameters:
+    max_velocity: [0.10, 0.10, 0.30]
+    min_velocity: [-0.10, -0.10, -0.30]
+    max_accel: [0.30, 0.30, 0.80]
+    max_decel: [-0.30, -0.30, -0.80]
+    deadband_velocity: [0.005, 0.005, 0.02]
