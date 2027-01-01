@@ -21,6 +21,21 @@ monde:=piece.sdf pose_initiale:=transport autorite:=etat odometrie:=pont`.
 | le bras bouge par l'action | **angles identiques avant/après** : 90, 180, 0, 0, 90, 149 | **échoué** |
 | base immobile pendant le geste | **0,2352 m** | voir ci-dessous |
 
+## Série du 2027-01-02 (après le correctif) : 0 conforme sur 5, mais deux mesures acquises
+
+| Attendu | Mesuré | Preuve |
+|---|---|---|
+| Désarmé : permis « blocked » | **non mesuré** — la préparation arme la base avant la sonde | `serie/essai-*.json`, `chaine.etat_initial` |
+| base 0,30 m ± 2 cm | **0,3024 à 0,3040 m** (5/5) | `serie/essai-*.json` |
+| rotation 90° ± 2° | **0,42 à 1,09°** d'écart (5/5) | `serie/essai-*.json` |
+| bras refusé si la base roule | **`BASE_EN_MOUVEMENT`** (5/5) | `serie/essai-*.json` |
+| geste par l'action | réservation jamais accordée | `serie/essai-*.json` |
+| **mort du nœud d'état en déplacement** | **arrêt en 0,271 / 0,320 / 0,338 / 0,301 / 0,321 s**, moyenne **0,31 s**, commande de vitesse maintenue pendant la mesure, aucun état publié depuis 0,83-0,87 s | `serie/mort-1..5.json` |
+
+Le délai d'arrêt est cohérent avec la validité du permis (0,25 s) plus un cycle de réflexe
+(20 ms) et la chaîne de mesure : c'est le permis expiré qui arrête la base, pas la disparition
+de la commande — celle-ci continuait d'être publiée.
+
 ## Le bras ne bougeait pas — parce que `servos_simules` parlait un autre langage
 
 Les angles mesurés sont **rigoureusement identiques** avant et après le geste. La chaîne a

@@ -1,0 +1,8 @@
+{
+ "base_en_mouvement": true,
+ "delai_arret_s": 0.271,
+ "arret_observe": true,
+ "age_dernier_etat_s": 0.84,
+ "vitesse_finale_m_s": 0.0001,
+ "etat_dernier": "ARMED_AUTONOMOUS"
+}
