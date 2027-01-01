@@ -84,3 +84,30 @@ la fenêtre de réservation, pas après l'avoir attendue.
 ## Fichiers
 
 `mesure.json` — la mesure brute du rejeu (phases, angles, déplacements).
+
+## Série neuve du 2027-01-03 : **5/5 conforme**
+
+Série refaite avec la sonde versée au dépôt (`scripts/frontiere/`), la préparation **sans**
+armement, et le retour au transport calculé depuis la pose mesurée. Cinq essais, un Gazebo
+neuf par essai, `autorite:=etat`, `odometrie:=ekf`.
+
+| Critère | Attendu | Mesuré (essais 1 à 5) |
+|---|---|---|
+| désarmé, avant armement | permis « blocked », `/cmd_vel/skill` sans effet | `blocked`, **0,000 m** de déplacement, 5/5 |
+| armement | `ARMED_AUTONOMOUS` | 5/5 |
+| base | 0,30 m ± 2 cm | 0,3050 / 0,3050 / 0,3050 / 0,3085 / **0,3129** m |
+| rotation | 90° ± 2° | écart 1,21 / 1,41 / 1,08 / 0,81 / 1,08° |
+| bras demandé en mouvement | refus `BASE_EN_MOUVEMENT` | 5/5 |
+| geste par la chaîne gardée | `error_code: 0`, angles mesurés ≠ angles de départ | `[90,180,0,0,90,149]` → `[105,143,34,37,90,149]`, 5/5 |
+| base commandée **pendant** la réservation | déplacement nul | **0,000 m**, permis `blocked`, 5/5 |
+| retour au transport | réservation refermée, permis `autonomous` | 5/5 |
+
+Preuves : `serie-neuve/essai-1.json` à `essai-5.json`. Le détail des phases (angles avant et
+après, résultat complet de l'action avec `error_code` et `error_string`) est dans chaque fichier.
+
+Deux corrections de ma part ont été nécessaires pour y arriver, et elles sont instructives :
+
+1. la préparation armait la base avant la mesure du « désarmé » — la phase A ne mesurait rien ;
+2. le retour au transport envoyait zéro rad, ce qui donne `[90,90,90,90,90,149]` et **non** la pose
+   de transport : la réservation restait ouverte. La pose de transport se déduit de la mesure
+   initiale et du mapping des servos, elle ne s'écrit pas à la main.

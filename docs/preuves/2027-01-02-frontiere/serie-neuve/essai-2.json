@@ -1,0 +1,97 @@
+{
+ "phases": {
+  "A_desarme": {
+   "etat": "BOOT_INHIBITED",
+   "permis": "blocked",
+   "deplacement_m": 0.0,
+   "motif_hold": ""
+  },
+  "armement": {
+   "arme": true,
+   "etat": "ARMED_AUTONOMOUS",
+   "permis": "autonomous"
+  },
+  "B_mouvement": {
+   "base_m": 0.305,
+   "base_ecart_m": 0.005,
+   "rotation_rad": 1.5953,
+   "rotation_ecart_deg": 1.41,
+   "refus": {
+    "disponible": true,
+    "succes": false,
+    "message": "BASE_EN_MOUVEMENT"
+   }
+  },
+  "C_geste": {
+   "resultat": {
+    "envoye": true,
+    "accepte": true,
+    "error_code": 0,
+    "error_string": ""
+   },
+   "reservation": true,
+   "permis_pendant": "blocked",
+   "angles_avant": [
+    90,
+    180,
+    0,
+    0,
+    90,
+    149
+   ],
+   "angles_apres": [
+    105,
+    143,
+    34,
+    37,
+    90,
+    149
+   ],
+   "angles_demandes_rad": [
+    0.35,
+    -0.3,
+    0.2,
+    0.0,
+    0.0
+   ],
+   "base_pendant_reservation_m": 0.0
+  },
+  "C_retour_transport": {
+   "resultat": {
+    "envoye": true,
+    "accepte": true,
+    "error_code": 0,
+    "error_string": ""
+   },
+   "reservation_fermee": true,
+   "angles": [
+    90,
+    180,
+    0,
+    0,
+    90,
+    149
+   ],
+   "permis": "autonomous"
+  }
+ },
+ "chaine": {
+  "prete": true,
+  "etat": "BOOT_INHIBITED",
+  "permis": "blocked"
+ },
+ "criteres": {
+  "permis_bloque_desarme": true,
+  "skill_sans_effet_desarme": true,
+  "arme": true,
+  "base_dans_2cm": true,
+  "rotation_dans_2deg": true,
+  "refus_base_en_mouvement": true,
+  "geste_reussi": true,
+  "bras_a_bouge": true,
+  "reservation_obtenue": true,
+  "base_immobile_pendant_reservation": true,
+  "retour_transport": true
+ },
+ "statut": "CONFORME"
+}
