@@ -1,0 +1,21 @@
+[Unit]
+Description=Cartographie autonome (SLAM Toolbox + Nav2, sortie /cmd_vel/nav) - Clawbot X3 Plus
+After=network.target ros2-driver-node.service clawbot-ekf.service clawbot-lidar.service
+Requires=ros2-driver-node.service clawbot-ekf.service
+# SLAM Toolbox publie map -> odom : ni AMCL (clawbot-nav2) ni un second SLAM en parallele.
+Conflicts=clawbot-slam.service clawbot-nav2.service
+
+[Service]
+Type=simple
+User=jetson
+Environment=ROS_DOMAIN_ID=28
+Environment=HOME=/home/jetson
+# L explorateur n est pas lance ici : demarrer l unite ne deplace pas le robot.
+ExecStart=/bin/bash -c "source /opt/ros/humble/setup.bash && exec ros2 launch /home/jetson/clawbot/launch/exploration.launch.py"
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

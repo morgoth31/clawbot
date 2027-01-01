@@ -1,0 +1,13 @@
+{
+  "code_sortie": 1,
+  "derniere_etape": "termine",
+  "duree_s": 25,
+  "charge_debut": "5.75 3.61 2.40",
+  "charge_fin": "6.58 3.93 2.53",
+  "backend": "sim",
+  "monde": "piece.sdf",
+  "reflexe": "true",
+  "arguments": "--dx 0.0 --dy 0.0 --dyaw 1.57 --tolerance 0.03",
+  "ign_partition": "sil-fix-tourne-01-1",
+  "ign_ip": "127.0.0.1"
+}

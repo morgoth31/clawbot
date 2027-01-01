@@ -19,6 +19,7 @@
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>clawbot_safety</exec_depend>
   <exec_depend>clawbot_executive</exec_depend>
+  <exec_depend>clawbot_capabilities</exec_depend>
   <exec_depend>clawbot_arm_controller</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rviz2</exec_depend>

@@ -39,7 +39,7 @@ mémoire persistante ne garde que les faits valables dans toutes les sessions.
 | `systems-engineering/*` (20) | `to-spec`, `to-tickets`, `tdd`, `code-review`, `implement` |
 | `superpowers:*` (15) | brainstorm, plans, debug systématique, revue |
 
-Le catalogue complet, catégorie par catégorie, est dans [Skills — vue d'ensemble](skills/index.md).
+Le catalogue complet, catégorie par catégorie, est dans [Skills — vue d'ensemble](../skills/index.md).
 Chaque page de catégorie liste les skills avec leur description, leurs fichiers liés et leur source.
 
 ### Installer un skill depuis un dépôt
@@ -78,6 +78,6 @@ partie de l'installation, pas d'une étape facultative.
 
 ## Voir aussi
 
-- [Skills — vue d'ensemble](skills/index.md)
+- [Skills — vue d'ensemble](../skills/index.md)
 - [Section Bridge](../bridge/index.md) — ce que l'agent manipule côté robot
 - [Poste de documentation](../site-documentation.md) — comment ce site est construit et publié

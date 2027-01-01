@@ -23,7 +23,9 @@ set -eo pipefail
 
 RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
-IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+# Image par défaut : celle qui porte le correctif d'attente URDF bornée (gz_ros2_control 0.7.21).
+# L'image non corrigée reste disponible sous le tag :humble pour comparer.
+IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-urdf}
 # Image du serveur MCP : `clawbot/ci:humble` parce que le paquet Python `mcp` n'est pas dans
 # l'image de simulation (constaté : ModuleNotFoundError dans lab-desktop, présent dans ci).
 IMAGE_MCP=${CLAWBOT_IMAGE_MCP:-clawbot/ci:humble}
@@ -126,7 +128,7 @@ commande_sim() {
     [ -n "${DISPLAY:-}" ] || sans_ecran=true
     local lancer="source /opt/ros/humble/setup.bash && colcon build >/dev/null && source install/setup.bash && ros2 launch clawbot_sim sim.launch.py rviz:=$rviz headless:=$sans_ecran jeton_operateur:=$JETON_SIM"
     echo "clawbot sim — domaine 30, image $IMAGE_SIM"
-    echo "la base ne roule pas encore sous Gazebo : gz_ros2_control arrive à l'étape 2."
+    echo "Mode SIM : vérifier la pose de transport mesurée avant locomotion."
     docker run "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "$lancer"
 }
 
@@ -137,7 +139,7 @@ commande_sil() {
     # Le réflexe est l'autorité depuis T1.6 : le harnais suit le défaut du launch. Pour
     # reproduire l'ancienne autorité (S1 seul), --sans-reflexe ; les deux colonnes se
     # comparent alors dans les mêmes conditions.
-    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=true backend=sim
+    local dx='' dy='' dyaw='' tolerance=0.03 reflexe_actif=true backend=sim monde=piece.sdf
     while [ $# -gt 0 ]; do
         case "$1" in
             --dx) dx=$2; shift 2 ;;
@@ -148,6 +150,11 @@ commande_sil() {
             --sans-reflexe) reflexe_actif=false; shift ;;
             # `hil` : mêmes nœuds, aucun pilote matériel, backend factice (§8 de la V3).
             --backend) backend=$2; shift 2 ;;
+            # Monde : `vide.sdf` ne contient qu'un mur, donc un scan à ~36 rayons valides
+            # sur 360 — le réflexe refuse alors rotation et latéral, et la sonde d'attente
+            # conclut à un scan tronqué. Un scénario de déplacement veut un monde qui
+            # entoure le robot ; `piece.sdf` est le monde de référence.
+            --monde) monde=$2; shift 2 ;;
             *) echo "option inconnue : $1" >&2; return 2 ;;
         esac
     done
@@ -167,49 +174,60 @@ commande_sil() {
         return 1
     fi
 
-    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
-                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
-                -v "$RACINE":/ws -w /ws)
-    # En hil il n'y a pas de rendu Gazebo : le GPU n'est pas nécessaire.
-    if [ "$backend" = sim ]; then
-        docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
+    # Rendu : le 2027-01-01 le conteneur rendait en logiciel (llvmpipe) faute de capacités graphiques
+    # NVIDIA et de DISPLAY — 2 Hz de scan contre 10,13 Hz sur le LiDAR réel. Par défaut on prend le
+    # GPU ; le repli CPU est explicite et affiché, jamais silencieux.
+    local rendu=${CLAWBOT_RENDU:-auto}
+    local caps=(-e NVIDIA_DRIVER_CAPABILITIES=compute,utility)
+    local ecran=()
+    local headless=()
+    if docker info 2>/dev/null | grep -qi nvidia; then
+        if [ "$rendu" = auto ] && [ -n "${DISPLAY:-}" ]; then rendu=ecran; fi
+        case "$rendu" in
+            ecran)
+                caps=(-e NVIDIA_DRIVER_CAPABILITIES=all)
+                ecran=(-e "DISPLAY=$DISPLAY" -e XAUTHORITY=/tmp/.Xauthority
+                       -v /tmp/.X11-unix:/tmp/.X11-unix
+                       -v "${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority}:/tmp/.Xauthority:ro")
+                ;;
+            headless)
+                caps=(-e NVIDIA_DRIVER_CAPABILITIES=all)
+                headless=(-e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                          -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro)
+                ;;
+            cpu)
+                echo "rendu : CPU demandé (CLAWBOT_RENDU=cpu) — /scan ~2 Hz, réflexe et SLAM non représentatifs" >&2
+                ;;
+        esac
+    else
+        rendu=cpu
+        echo "rendu : CPU (aucun GPU visible par Docker) — /scan ~2 Hz, non représentatif" >&2
     fi
 
-    # Nom fixe et arrêt garanti : interrompre le client (Ctrl-C, timeout) laissait sinon un
-    # conteneur vivant qui monopolisait le domaine et faisait échouer l'essai suivant.
+    local serie=${CLAWBOT_SERIE_TAG:-manuel-$(date '+%Y%m%dT%H%M%S')}
+    local essai; essai=".campagne/$serie/essai-$(printf '%02d' "${SIL_NUMERO:-1}")"
+    [ -e "$RACINE/$essai" ] && { echo "archive deja presente : $essai" >&2; return 1; }
+    mkdir -p "$RACINE/$essai"
+    # Fortress lit IGN_PARTITION et IGN_IP. Une partition par essai : un serveur oublie ne peut
+    # pas repondre a la place du notre.
+    local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
+                -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                -e "IGN_PARTITION=sil-$serie-${SIL_NUMERO:-1}" -e IGN_IP=127.0.0.1
+                -e "BACKEND=$backend" -e "MONDE=$monde" -e "REFLEXE=$reflexe_actif"
+                -e "COMPILER=${COMPILER:-oui}" -e "JETON_SIM=$JETON_SIM"
+                -e "POSE_INITIALE=${POSE_INITIALE:-transport}"
+                -v "$JETON_SIM:$JETON_SIM:ro" -v "$RACINE":/ws -w /ws)
+    # Options GPU/EGL de feat/rendu-gpu, conservees pour backend=sim. En hil il n'y a pas de
+    # rendu Gazebo : le GPU n'est pas necessaire.
+    if [ "$backend" = sim ]; then
+        docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all "${caps[@]}" "${ecran[@]}" "${headless[@]}")
+    fi
     local nom="clawbot-sil-$$"
     trap 'docker stop '"$nom"' >/dev/null 2>&1 || true' EXIT
-    docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" --entrypoint bash "$IMAGE_SIM" -lc "
-        source /opt/ros/humble/setup.bash || exit 1
-        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
-        source install/setup.bash
-        ( timeout 200 ros2 launch clawbot_sim sim.launch.py backend:=$backend headless:=true jeton_operateur:=$JETON_SIM reflexe_actif:=$reflexe_actif >/tmp/sim.log 2>&1 & )
-        sleep 8
-        # Attendre que /odom PUBLIE, pas seulement qu'il existe : le pont crée ses éditeurs
-        # avant que Gazebo ne simule, donc un topic présent peut rester muet. Un délai fixe
-        # donnait un échec sur deux ; on attend la première mesure, avec une limite dure.
-        # Attente de la premiere mesure par une sonde rclpy, jamais par la CLI ros2.
-        # Le demon de la CLI ecoute la boucle locale ; avec --network host, un demon lance
-        # par un autre conteneur repond a la place du notre et « ros2 topic echo » se tait
-        # alors que le graphe est sain -- constate ici : apres « ros2 daemon stop », la meme
-        # commande rend une mesure immediate. Une garde qui depend d'un demon partage n'est
-        # pas une garde.
-        # 150 s : le lancement comprend la compilation incrémentale et le démarrage de
-        # Gazebo ; 90 s suffisaient à l'odométrie seule, pas au scan complet.
-        if ! timeout 150 python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom; then
-            echo 'la base ne publie pas : diagnostic' >&2
-            if [ "$backend" = sim ] && ! ign model --list 2>/dev/null | grep -q clawbot; then
-                echo 'le robot n est pas dans le monde : pose echouee' >&2
-            fi
-            grep -iE 'poser_robot|echec|error' /tmp/sim.log | head -5 >&2
-            exit 1
-        fi
-        timeout 160 python3 /ws/clawbot_sim/scripts/scenario_deplacement.py --dx $dx --dy $dy --dyaw $dyaw --tolerance $tolerance
-        code=\$?
-        echo '--- journal de la simulation (dernières lignes) ---'
-        grep -iE 'error|traceback' /tmp/sim.log | head -5
-        exit \$code
-    "
+    echo "archive : $essai"
+    docker run --name "$nom" "${args[@]}" --entrypoint bash "$IMAGE_SIM" \
+        /ws/clawbot_sim/scripts/essai_sil.sh "/ws/$essai" \
+        --dx "$dx" --dy "$dy" --dyaw "$dyaw" --tolerance "$tolerance"
 }
 
 # --- hil : mêmes nœuds, backend factice ------------------------------------------------
@@ -313,6 +331,9 @@ commande_demo() {
         fi
     fi
 
+    # Le nouveau bras n'est pas au repos par hypothèse : le vérifier avant la démo.
+    docker exec "$nom_sim" bash -lc 'source /opt/ros/humble/setup.bash; source /ws/install/setup.bash; timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py' || return 2
+
     docker run -d --name "$nom_mcp" "${args[@]}" -e CLAWBOT_MCP_TOKEN="$jeton_mcp" \
         --entrypoint bash "$IMAGE_MCP" -lc "
         source /opt/ros/humble/setup.bash || exit 1
@@ -336,13 +357,17 @@ commande_demo() {
         return 1
     fi
 
-    echo "3/3 tâches jouées par le client MCP (le même chemin que l'agent)"
+    echo "Test du client MCP (ce n’est pas une session Hermes)"
+    local code=0
     docker exec "$nom_mcp" bash -lc "
         source /opt/ros/humble/setup.bash; source /tmp/im/setup.bash
         export CLAWBOT_MCP_TOKEN=$jeton_mcp
-        python3 /ws/clawbot_sim/scripts/demo_taches.py --url http://127.0.0.1:$port/mcp \
-            --armer ${taches:+--taches '$taches'}" || true
-    local code=0
+        PYTHONPATH=/ws/clawbot_sim:\$PYTHONPATH python3 /ws/clawbot_sim/scripts/demo_taches.py --url http://127.0.0.1:$port/mcp \
+            --armer ${taches:+--taches '$taches'}" || code=$?
+    if [ "$code" -ne 0 ]; then
+        echo "Echec de la demonstration MCP (code $code)" >&2
+        [ "$direct" = "oui" ] || return "$code"
+    fi
 
     if [ "$direct" = "oui" ]; then
         # Chemin de secours, qui marche aujourd'hui : le scénario parle directement au
@@ -362,6 +387,7 @@ commande_demo() {
         grep -E 'lacet|mesur|verdict' /tmp/demo_direct.log | tail -4
     fi
 
+    [ "$code" -eq 0 ] || return "$code"
     echo
     echo "démo terminée (code $code). Gazebo et RViz restent à l'écran ; Ctrl-C pour arrêter."
     echo "  MCP : http://127.0.0.1:$port/mcp   (jeton : CLAWBOT_MCP_TOKEN du conteneur $nom_mcp)"
@@ -401,6 +427,7 @@ commande_mission() {
             exit 1
         fi
         sleep 20
+        timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base || exit 2
         timeout 420 python3 /ws/clawbot_sim/scripts/scenario_mission.py
         code=\$?
         grep -iE 'TF map|error|traceback' /tmp/mission.log | head -4
@@ -531,6 +558,7 @@ commande_nav() {
         # Laisse le temps à SLAM de publier map -> odom et à Nav2 de s'activer : sans les
         # deux, le goal est refusé et l'échec ressemble à un problème de navigation.
         sleep 15
+        timeout 160 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base || exit 2
         timeout 300 python3 /ws/clawbot_sim/scripts/scenario_navigation.py /ws/rapports/clawbot_piece $distance
         code=\$?
         echo '--- journal de navigation ---'
@@ -548,7 +576,10 @@ commande_rviz() {
                    -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
                    -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
                    'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;
-        robot) docker run --rm --network host -e ROS_DOMAIN_ID=28 -e ROS_LOCALHOST_ONLY=1 \
+        robot) # ROS_LOCALHOST_ONLY=0 : RViz doit joindre le robot, qui est sur une autre machine.
+               # La simulation, elle, reste en local (domaine 30, boucle locale) : les deux domaines
+               # sont distincts, mais un RViz muré sur la boucle locale ne verrait jamais le Jetson.
+               docker run --rm --network host -e ROS_DOMAIN_ID=28 -e ROS_LOCALHOST_ONLY=0 \
                    -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
                    -v "$RACINE":/ws -w /ws --entrypoint bash "$IMAGE_SIM" -lc \
                    'source /opt/ros/humble/setup.bash && rviz2 -d /ws/rviz/clawbot.rviz' ;;
@@ -561,7 +592,9 @@ case "${1:-}" in
     sil)    shift; commande_sil "$@" ;;
     test)   shift; commande_test "${1:-}" ;;
     rviz)   shift; commande_rviz "${1:-sim}" ;;
-    hil)    shift; commande_hil "$@" ;;
+    factice) shift; commande_hil "$@" ;;
+    hil)    shift; echo "Attention : ancien alias de factice, PAS le HIL Jetson." >&2
+            commande_hil "$@" ;;
     nav)    shift; commande_nav "$@" ;;
     profondeur) shift; commande_profondeur "$@" ;;
     pince)  shift; commande_pince "$@" ;;

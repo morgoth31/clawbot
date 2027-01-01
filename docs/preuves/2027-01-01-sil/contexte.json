@@ -1,0 +1,14 @@
+{
+  "date": "2027-01-01T15:36:36+01:00",
+  "commit": "bc168e422a432638c2715c97dc2e04f8aba85189",
+  "branche": "campagne/sil-2027-01-01",
+  "fichiers_modifies": [],
+  "image": "clawbot/lab-desktop:humble-urdf",
+  "image_id": "sha256:65722aa9e34041bb1c5414f5f5e2f7636438763b0a4e7758a8a1cae0e1c916bf",
+  "paquets": [
+    "libignition-gazebo6:amd64\t6.18.0-1~jammy",
+    "libignition-transport11:amd64\t11.4.2-1~jammy"
+  ],
+  "gpu": "NVIDIA GeForce RTX 4060 Ti, 580.196.07",
+  "charge": "0.91 1.25 2.05"
+}

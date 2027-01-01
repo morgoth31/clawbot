@@ -16,10 +16,14 @@
 
 capacites:
   base:
-    # Decision operateur C04 : la capacite `base` n'a de sens que si l'EKF et l'arbitre
-    # tournent (odometrie fusionnee et consigne de vitesse filtree). Le manifeste est
-    # aligne sur le referentiel §5.1.
-    units: [ros2-driver-node.service, clawbot-ekf.service, clawbot-safety-arbitrator.service]
+    # Decision operateur C04 : la capacite `base` n'a de sens que si l'EKF et l'autorite de
+    # vitesse tournent (odometrie fusionnee et consigne de vitesse filtree).
+    # 2026-12-31 : l'autorite de vitesse est le reflexe S1 (`clawbot-reflexes.service`), qui
+    # remplace l'ancien arbitre Python. Garder les deux dans `units` ferait demarrer par le
+    # gestionnaire une unite que le reflexe arrete par `Conflicts=` : le robot changerait
+    # d'autorite a chaque reconciliation. L'ancien arbitre reste installe comme repli
+    # manuel, hors manifeste.
+    units: [ros2-driver-node.service, clawbot-ekf.service, clawbot-reflexes.service]
     always_on: true
     managed: true
     ready_when:

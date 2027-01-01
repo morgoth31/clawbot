@@ -69,6 +69,8 @@ class MaterielFactice(Node):
     def __init__(self) -> None:
         super().__init__("materiel_factice")
         self.declare_parameter("periode_s", 0.02)
+        self.declare_parameter("imu_vers_base", [1., 0., 0., 0., 1., 0., 0., 0., 1.])
+        self.imu_vers_base = self.get_parameter("imu_vers_base").value
         periode = float(self.get_parameter("periode_s").value)
 
         self.pub_odom = self.create_publisher(Odometry, "/odom", 20)
@@ -149,7 +151,10 @@ class MaterielFactice(Node):
         imu.header.stamp = self.get_clock().now().to_msg()
         imu.header.frame_id = "imu_link"
         imu.orientation.w = 1.0
-        imu.linear_acceleration.z = 9.81
+        # gravite exprimee dans le repere IMU (rotation inverse de base -> IMU).
+        imu.linear_acceleration.x = 9.81 * self.imu_vers_base[6]
+        imu.linear_acceleration.y = 9.81 * self.imu_vers_base[7]
+        imu.linear_acceleration.z = 9.81 * self.imu_vers_base[8]
         self.pub_imu.publish(imu)
 
     def _publier_horloge(self) -> None:

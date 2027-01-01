@@ -196,3 +196,52 @@ def test_capteurs_presents_dans_le_sdf(modeles):
     capteurs = {s.get("name"): s.get("type") for s in racine.findall(".//sensor")}
     assert capteurs == {"lidar": "gpu_lidar", "imu": "imu", "astra": "depth_camera",
                         "astra_rgb": "camera", "wrist_camera": "camera"}
+
+
+def test_pose_de_transport_aux_interfaces_detat(tmp_path):
+    """`--pose-initiale transport` : chaque initial_value vaut la pose d'arm_controller.yaml.
+
+    Les cinq axes du bras et la pince reprennent `initial_positions` et
+    `initial_grip_position` ; chaque doigt asservi vaut la pince × SON multiplicateur
+    <mimic> lu dans l'URDF généré — jamais un nombre recopié à la main. L'analyseur XML
+    standard suffit : le fichier est généré localement depuis le XACRO du dépôt (même
+    règle que generer_modele.py).
+    """
+    sortie = str(tmp_path / "transport")
+    resultat = subprocess.run(
+        [sys.executable, GENERATEUR, "--sortie", sortie, "--backend", "sim",
+         "--collisions", "primitives", "--pose-initiale", "transport"],
+        capture_output=True, text=True)
+    assert resultat.returncode == 0, resultat.stdout + resultat.stderr
+
+    import yaml
+    cfg = yaml.safe_load(
+        open(os.path.join(RACINE, "clawbot_arm_controller", "config",
+                          "arm_controller.yaml"), encoding="utf-8")
+    )["arm_trajectory_server"]["ros__parameters"]
+    attendu = dict(zip(cfg["arm_joints"], (float(v) for v in cfg["initial_positions"])))
+    attendu["grip_joint"] = float(cfg["initial_grip_position"])
+
+    racine = ET.parse(os.path.join(sortie, "modele.urdf")).getroot()
+    for joint in racine.findall("joint"):
+        mimic = joint.find("mimic")
+        if mimic is not None:
+            attendu[joint.get("name")] = (float(cfg["initial_grip_position"])
+                                          * float(mimic.get("multiplier")))
+
+    init = {j.get("name"): float(j.find("state_interface/param").text)
+            for j in racine.findall(".//ros2_control/joint")}
+    assert len(init) == 11, f"onze articulations attendues, obtenu : {sorted(init)}"
+    for nom, valeur in attendu.items():
+        assert init[nom] == pytest.approx(valeur), f"{nom} : {init[nom]} != {valeur}"
+    # Les cinq axes du bras sont exactement la cible de preparer_transport_sim.py :
+    # nés dans cette pose, le bras y est déjà mesuré au repos, aucune trajectoire n'est
+    # envoyée. La conversion rad -> degrés de servo est celle d'etat_bras_sim.
+    sys.path.insert(0, os.path.join(RACINE, "clawbot_sim"))
+    from clawbot_sim.etat_bras_sim import angles_depuis_joints, charger_specs
+    specs = charger_specs(os.path.join(RACINE, "clawbot_arm_controller", "config",
+                                       "arm_controller.yaml"))
+    degres = angles_depuis_joints(list(attendu)[:5] + ["grip_joint"],
+                                  [attendu[n] for n in list(attendu)[:5]]
+                                  + [attendu["grip_joint"]], specs)
+    assert degres == [90, 180, 0, 0, 90, 149]

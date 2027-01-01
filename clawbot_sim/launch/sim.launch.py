@@ -32,9 +32,34 @@ from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
+from clawbot_sim.geometrie_base import parametres_reflexe
 
 RACINE_DEPOT = "/ws"
 SORTIE_MODELE = "/tmp/clawbot_modele"
+# Mesure D1 : la même session avec et sans capteurs, sans changer de code entre deux mesures.
+# Le modèle est généré au chargement du fichier de lancement, donc la valeur est lue dans
+# l'environnement (CLAWBOT_CAPTEURS=false) et non dans un argument de lancement, qui n'est pas
+# encore résolu à cet instant.
+CAPTEURS_SIM = os.environ.get("CLAWBOT_CAPTEURS", "true").lower()
+RENDU_FLAGS = (["--headless-rendering"]
+               if os.environ.get("CLAWBOT_HEADLESS_RENDERING", "false").lower() == "true"
+               else [])
+
+
+def _pose_initiale() -> str:
+    """Pose initiale des articulations au chargement, lue AVANT la résolution des arguments.
+
+    Le modèle est généré au chargement du fichier de lancement (voir CAPTEURS_SIM plus
+    haut) : un `LaunchConfiguration` n'est pas encore résolu à cet instant. Deux sources,
+    dans cet ordre : `pose_initiale:=valeur` sur la ligne de commande de `ros2 launch`
+    (c'est ce que passe essai_sil.sh), sinon la variable d'environnement POSE_INITIALE,
+    sinon `zero`. L'argument de lancement du même nom est déclaré pour l'aide et la
+    cohérence ; c'est cette fonction qui alimente le générateur.
+    """
+    for argument in sys.argv:
+        if argument.startswith("pose_initiale:="):
+            return argument.split(":=", 1)[1]
+    return os.environ.get("POSE_INITIALE", "zero")
 
 
 def _lire(chemin: str, repli: str) -> str:
@@ -48,6 +73,10 @@ def _lire(chemin: str, repli: str) -> str:
 
 def generate_launch_description() -> LaunchDescription:
     partage_sim = get_package_share_directory("clawbot_sim")
+    manifeste_sim = os.path.join(get_package_share_directory("clawbot_capabilities"),
+                                 "config", "capabilities_sim.yaml")
+    registre = os.path.join(get_package_share_directory("clawbot_executive"),
+                            "config", "skills.yaml")
     # Monde par défaut : vide. `monde:=piece.sdf` charge la salle fermée de l'étape 3,
     # indispensable dès qu'on cartographie (un seul mur ne fait pas une carte).
     monde = LaunchConfiguration("monde")
@@ -78,6 +107,25 @@ def generate_launch_description() -> LaunchDescription:
             os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
         "GZ_SIM_SYSTEM_PLUGIN_PATH": os.path.join(
             os.environ.get("ROS_DISTRO_LIB", "/opt/ros/humble"), "lib"),
+        # `SDF_PATH` et `IGN_FILE_PATH` ne sont pas lus par notre code : ils sont déclarés ici
+        # vides pour que le serveur les *remplace* au lieu de les *ajouter*.
+        #
+        # `gz-sim` les écrit lui-même au démarrage : `Server::Server` construit d'abord
+        # `ServerPrivate` (donc le `transport::Node`, donc le fil de réception de la découverte),
+        # puis appelle `addResourcePaths()` (src/Util.cc), qui fait trois `setenv` — SDF_PATH,
+        # IGN_FILE_PATH, IGN_GAZEBO_RESOURCE_PATH. Mesuré le 2027-01-01 : ces écritures ont lieu
+        # 139 ms après le démarrage du processus, alors que sept fils tournent déjà.
+        #
+        # Or `setenv` qui *ajoute* une variable peut réallouer le tableau `environ` et libérer
+        # l'ancien, tandis que `getenv` le parcourt sans verrou depuis le fil de découverte
+        # (`Discovery::Version()` lit IGN_TRANSPORT_TOPIC_STATISTICS). Un lecteur qui marche sur le
+        # tableau libéré produit exactement la pile du plantage observé sur l'essai 60 :
+        # #0 getenv, #1 transport::env, #2-#5 Discovery, fil de réception, exit code -11.
+        # Déclarer les variables à l'avance transforme l'ajout en remplacement, ce qui ne réalloue
+        # plus le tableau. Mesure d'acceptation : plus aucun `setenv-ajoute` dans le journal du
+        # serveur (clawbot_sim/docker/journal_env.c, LD_PRELOAD), seulement des remplacements.
+        "SDF_PATH": os.environ.get("SDF_PATH", ""),
+        "IGN_FILE_PATH": os.environ.get("IGN_FILE_PATH", ""),
     }
     parametres_s1 = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                                  "clawbot_safety", "config", "arbitrator.yaml")
@@ -103,10 +151,13 @@ def generate_launch_description() -> LaunchDescription:
         controleurs_yaml = os.path.join(RACINE_DEPOT, "clawbot_sim", "config",
                                         "controleurs.yaml")
     modele_sdf = os.path.join(SORTIE_MODELE, "modele.sdf")
+    pose_initiale = _pose_initiale()
+    if pose_initiale not in ("zero", "transport"):
+        raise RuntimeError(f"pose_initiale inconnue : {pose_initiale}")
     generation = subprocess.run(
         [sys.executable, generateur, "--sortie", SORTIE_MODELE, "--backend", "sim",
-         "--collisions", "primitives", "--capteurs", "true",
-         "--controleurs", controleurs_yaml],
+         "--collisions", "primitives", "--capteurs", CAPTEURS_SIM,
+         "--controleurs", controleurs_yaml, "--pose-initiale", pose_initiale],
         capture_output=True, text=True)
     if generation.returncode != 0:
         raise RuntimeError("génération de la description échouée :\n"
@@ -117,6 +168,17 @@ def generate_launch_description() -> LaunchDescription:
     # plus d'injection de texte dans le lancement, donc plus de risque de divergence entre
     # la description publiée et celle que le plugin lit.
     description_publiee = description
+    # Le réflexe a besoin de la pose du LiDAR et de l'enveloppe : sans capteurs dans la
+    # description, il n'a rien à protéger et le nœud refuserait de démarrer. On le constate
+    # ici au lieu de faire échouer tout le lancement — c'est ce qui permet de mesurer une
+    # session sans capteurs pour distinguer le coût du rendu de celui de la physique.
+    try:
+        geometrie_reflexe = parametres_reflexe(description)
+        reflexe_possible = bool(geometrie_reflexe)
+    except (ValueError, KeyError) as erreur:
+        print(f"[sim] réflexe non lancé : {erreur}")
+        geometrie_reflexe = {}
+        reflexe_possible = False
 
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
@@ -158,13 +220,20 @@ def generate_launch_description() -> LaunchDescription:
 
         # Trois modes, un seul fichier (§8 de la V3) : seule change la source des capteurs
         # et des moteurs. `sim` : Gazebo et le pont sur cette machine. `hil` : les mêmes
-        # nœuds, sans pilote matériel, alimentés par un backend factice — c'est le mode
-        # dans lequel le Jetson rejoint la simulation, et celui qu'on peut mesurer ici.
+        # nœuds locaux, sans pilote matériel, alimentés par un backend factice.
+        # Ce n’est PAS le HIL Jetson.
         # `robot` : aucun backend simulé, horloge réelle, pilotes réels côté robot.
         DeclareLaunchArgument("backend", default_value="sim",
                               description="sim | hil | robot"),
         DeclareLaunchArgument("monde", default_value="vide.sdf",
                               description="fichier de monde dans clawbot_sim/worlds"),
+        # Pose articulaire posée au chargement par gz_ros2_control (étape 3.1) :
+        # `transport` fait naître le robot dans la pose repos validée, `zero` (défaut)
+        # le laisse toutes articulations à zéro. Le backend factice démarre déjà au
+        # repos et ignore cet argument.
+        DeclareLaunchArgument(
+            "pose_initiale", default_value="zero",
+            description="pose articulaire au chargement : zero | transport"),
 
         LogInfo(msg=["clawbot ", LaunchConfiguration("backend"),
                      " : S1 + réflexe + exécutif ; backend ",
@@ -178,8 +247,13 @@ def generate_launch_description() -> LaunchDescription:
             output="screen",
             condition=IfCondition(gazebo_gui),
         ),
+        # `--headless-rendering` fait rendre par l'EGL device. Le commentaire d'origine affirmait que
+        # le SceneBroadcaster ne répondait alors plus (state expiré, robot jamais posé) : mesuré le
+        # 2027-01-01, c'était faux — l'ICD EGL NVIDIA n'était simplement pas monté, donc le rendu
+        # retombait sur Mesa (logiciel). Avec l'ICD monté : 5/5 démarrages verts, 0 « Timed out
+        # waiting for state », modèle posé, /scan 13,3-14,7 Hz (contre 1,9-2,1 Hz en logiciel).
         ExecuteProcess(
-            cmd=["ign", "gazebo", "-s", "-r", "-v", "2", chemin_monde],
+            cmd=["ign", "gazebo", "-s", "-r", "-v", "2"] + RENDU_FLAGS + [chemin_monde],
             additional_env=env_gazebo,
             output="screen",
             condition=IfCondition(gazebo_serveur),
@@ -243,6 +317,25 @@ def generate_launch_description() -> LaunchDescription:
             }],
         ),
 
+        # Les processus sont lancés ici ; le gestionnaire observe les flux,
+        # sans simuler un systemd ni démarrer des unités du robot physique.
+        Node(
+            package="clawbot_capabilities", executable="gestionnaire",
+            name="capability_manager", output="screen",
+            parameters=[{"backend": "observe", "manifest_path": manifeste_sim,
+                         "autostart_always_on": False,
+                         "periode_reconciliation_s": 0.5,
+                         "use_sim_time": sim_time}],
+            condition=IfCondition(horloge_simulee),
+        ),
+        Node(
+            package="clawbot_executive", executable="mission_executive",
+            name="mission_executive", output="screen",
+            parameters=[{"registre": registre, "journal_dir": "/tmp/clawbot_sim_missions",
+                         "use_sim_time": sim_time}],
+            condition=IfCondition(horloge_simulee),
+        ),
+
         # Réflexe de translation de S1, en observation : il lit /scan et /cmd_vel/skill et
         # publie /s1/reflex/decision. Il n'écrit pas sur /cmd_vel_safe tant que son
         # remplacement des protections de S1 n'a pas été démontré.
@@ -251,7 +344,13 @@ def generate_launch_description() -> LaunchDescription:
             executable="reflex_translation_node",
             name="reflex_translation",
             output="screen",
-            parameters=[{"pilote": ParameterValue(reflexe_actif, value_type=bool)}],
+            parameters=[geometrie_reflexe, {
+                "pilote": ParameterValue(reflexe_actif, value_type=bool),
+                "inf_est_absence_echo": True,
+                "use_sim_time": sim_time,
+            }],
+            condition=IfCondition(
+                PythonExpression(["'", str(reflexe_possible), "' == 'True'"])),
         ),
 
         # Le scan de Gazebo arrive avec un cadre scopé : on le recadre une fois, ici.
@@ -294,6 +393,10 @@ def generate_launch_description() -> LaunchDescription:
             package="clawbot_sim",
             executable="materiel_factice",
             name="materiel_factice",
+            # `.get` : ce nœud n'est lancé qu'en backend factice, mais le dictionnaire est
+            # construit au chargement du fichier ; une description sans IMU ne doit pas
+            # faire échouer un lancement SIM où il ne démarre pas.
+            parameters=[{"imu_vers_base": geometrie_reflexe.get("imu_vers_base", [])}],
             output="screen",
             condition=IfCondition(backend_factice),
         ),

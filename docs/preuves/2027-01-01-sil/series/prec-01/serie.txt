@@ -1,0 +1,11 @@
+serie=prec-01 n=10 mode=sil arguments=--dx 1.00 commit=1fb226aec68eaba8e5b0745af8d8aec12749207c
+essai 01 code=0 16:20:48
+essai 02 code=0 16:21:27
+essai 03 code=0 16:22:08
+essai 04 code=0 16:22:47
+essai 05 code=0 16:23:27
+essai 06 code=0 16:24:08
+essai 07 code=0 16:24:46
+essai 08 code=0 16:25:22
+essai 09 code=0 16:26:00
+essai 10 code=0 16:26:38

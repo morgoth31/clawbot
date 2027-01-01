@@ -1,0 +1,11 @@
+# Surcharge de nav2_clawbot.yaml pendant l'exploration seulement.
+# Une frontière est, par définition, au bord de l'inconnu : avec `allow_unknown: false`, le
+# planificateur refuse la plupart des buts et l'exploration s'arrête aussitôt. Sur carte
+# connue, la valeur stricte reste en vigueur.
+planner_server:
+  ros__parameters:
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.5
+      use_astar: true
+      allow_unknown: true

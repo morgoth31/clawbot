@@ -1,0 +1,14 @@
+{
+  "code_sortie": 0,
+  "derniere_etape": "termine",
+  "duree_s": 24,
+  "charge_debut": "7.31 5.60 5.95",
+  "charge_fin": "6.28 5.48 5.90",
+  "arguments": "--dx 1.00 --dy 0.0 --dyaw 0.0 --tolerance 0.05",
+  "ign_partition": "rot-lin-02-3",
+  "ign_ip": "127.0.0.1",
+  "backend": "sim",
+  "monde": "piece.sdf",
+  "reflexe": "true",
+  "pose_initiale": "transport"
+}

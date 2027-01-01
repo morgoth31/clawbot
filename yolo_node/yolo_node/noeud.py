@@ -40,21 +40,27 @@ class YoloNode(Node):
         self.declare_parameter("backend", "torch")
         self.declare_parameter("modele", "/home/jetson/software/yolov5-7.0/yolov5s.pt")
         self.declare_parameter("http_port", 0)
+        # Une instance par caméra : poignet (défaut) ou Astra, seule à porter la profondeur.
+        self.declare_parameter("image_topic", "/wrist_camera/image_raw")
+        self.declare_parameter("detections_topic", "/perception/detections")
 
         self.max_rate_hz = float(self.get_parameter("max_rate_hz").value)
         self.backend = backend if backend is not None else charger_backend(
             self.get_parameter("backend").value, self.get_parameter("modele").value)
+        self.conf_min = float(self.get_parameter("conf_min").value)
+        image_topic = str(self.get_parameter("image_topic").value)
+        detections_topic = str(self.get_parameter("detections_topic").value)
         self.tampon = DerniereImage()
         self._derniere_inference_ms = 0
         self._inferences = 0
 
         self.pub_detections = self.create_publisher(Detection2DArray,
-                                                    "/perception/detections", 10)
+                                                    detections_topic, 10)
         self.pub_json = self.create_publisher(String, "/detections", 10)
         self.pub_image = self.create_publisher(CompressedImage,
                                                "/camera/detection_image", 2)
 
-        self.sub_image = self.create_subscription(Image, "/wrist_camera/image_raw",
+        self.sub_image = self.create_subscription(Image, image_topic,
                                                   self._sur_image, QOS_IMAGE)
         periode = 1.0 / max(self.max_rate_hz, 0.1)
         self.timer = self.create_timer(periode, self._tick)
@@ -63,7 +69,8 @@ class YoloNode(Node):
         if port:
             self._demarrer_http(port)
         self.get_logger().info(
-            f"yolo_node pret : backend={self.backend.nom} max_rate_hz={self.max_rate_hz}")
+            f"yolo_node pret : backend={self.backend.nom} max_rate_hz={self.max_rate_hz} "
+            f"image={image_topic} sortie={detections_topic}")
 
     # ── image ────────────────────────────────────────────────────────────────
     def _sur_image(self, message: Image) -> None:
@@ -75,7 +82,8 @@ class YoloNode(Node):
     # ── inférence ────────────────────────────────────────────────────────────
     def infere(self, image) -> list:
         debut = time.monotonic()
-        detections = nms(self.backend.inferer(image))
+        detections = [d for d in nms(self.backend.inferer(image))
+                      if d["confidence"] >= self.conf_min]
         self._derniere_inference_ms = round((time.monotonic() - debut) * 1000)
         self._inferences += 1
         return detections

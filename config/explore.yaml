@@ -1,0 +1,19 @@
+# explore_lite (m-explore-ros2, commit 28efc32, compilé depuis les sources : absent d'apt).
+explore_node:
+  ros__parameters:
+    robot_base_frame: base_link
+    costmap_topic: /global_costmap/costmap
+    costmap_updates_topic: /global_costmap/costmap_updates
+    visualize: true
+    planner_frequency: 0.2
+    # Base lente (0,10 m/s) : 30 s sans progrès mettrait en liste noire des buts atteignables.
+    progress_timeout: 45.0
+    potential_scale: 3.0
+    orientation_scale: 0.0
+    gain_scale: 1.0
+    transform_tolerance: 0.3
+    # 0,40 m : le robot fait 0,32 m de large, une ouverture plus étroite n'est pas un passage.
+    min_frontier_size: 0.40
+    # Testé à true : explore_lite annule son propre but de retour et reste sur place. Le skill
+    # `explore` enregistre la pose de départ et renvoie le robot lui-même par NavigateToPose.
+    return_to_init: false

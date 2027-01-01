@@ -1,0 +1,49 @@
+{
+  "serie": "lat-02",
+  "essai": 3,
+  "axe": "dy",
+  "consigne": 0.3,
+  "bornes": [
+    0.27,
+    0.33
+  ],
+  "valeur": 0.2803,
+  "valeur_deg": null,
+  "ecart": -0.0197,
+  "ecart_deg": null,
+  "duree_mouvement_s": 2.94,
+  "rtf": 0.91,
+  "scan_hz": 9.081,
+  "duree_essai_s": 22,
+  "code_sortie": 0,
+  "etape": "termine",
+  "goal": {
+    "outcome": 0,
+    "code": "",
+    "message": "arrivé à 0.280 m"
+  },
+  "reflexe": {
+    "allowed": 64,
+    "invalid_input": 0,
+    "invalid_input_inclinaison": 0,
+    "alertes_bit4": 0,
+    "messages": 116,
+    "status": {
+      "stationary": 52,
+      "allowed": 64
+    },
+    "alertes": {
+      "0": 116
+    }
+  },
+  "imu": {
+    "n": 383,
+    "aberrantes": 0,
+    "inclinaison_max_rad": 0.00789,
+    "inclinaison_max_deg": 0.452,
+    "roulis_max_rad": 0.00732,
+    "tangage_max_rad": 0.00589,
+    "n_inclinaison_seuil_12deg": 0
+  },
+  "statut": "CONFORME"
+}

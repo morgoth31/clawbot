@@ -110,6 +110,8 @@ class Arbitrator(Node):
         self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
         self.pub_hold = self.create_publisher(Bool, "/safety/hold", _qos_latched())
         self.pub_state = self.create_publisher(String, "/safety/state", _qos_latched())
+        # Volatile : un nouveau réflexe ne reçoit pas un ancien permis retenu.
+        self.pub_reflex_permit = self.create_publisher(String, "/safety/reflex_permit", 1)
 
         for nom, entree in self._entrees.items():
             qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
@@ -214,6 +216,7 @@ class Arbitrator(Node):
         self._estop_hw_active = bool(msg.data)
         if self._estop_hw_active:
             self.authority.request_stop(StopKind.SAFETY_LOCK, source="topic_estop", reason="estop_signal")
+            self.pub_reflex_permit.publish(String(data="blocked"))
         self._noter_duree(debut)
 
     def _sur_complete_pbit(self, _req, resp):
@@ -236,6 +239,7 @@ class Arbitrator(Node):
 
     def _sur_disarm(self, _req, resp):
         rep = self.authority.disarm(source="service_disarm")
+        self.pub_reflex_permit.publish(String(data="blocked"))
         resp.success, resp.message = rep.accepted, rep.reason
         return resp
 
@@ -370,6 +374,7 @@ class Arbitrator(Node):
             "max_callback_ms": self.max_callback_ms(),
         }
         self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))
+        self.pub_reflex_permit.publish(String(data=self.authority.permis_reflexe(arm_ok, now)))
 
     def on_shutdown(self) -> None:
         for _ in range(3):

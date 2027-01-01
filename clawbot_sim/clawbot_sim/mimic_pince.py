@@ -11,7 +11,7 @@ nœud : le doigt moteur tournait, les cinq autres restaient à zéro.
 position — `error_code: -4`, « Aborted due to path tolerance violation » sur toute consigne —
 parce que les doigts, commandés d'après la position *atteinte* du doigt moteur, freinaient ce
 doigt avec un temps de retard : une boucle fermée sur sa propre mesure. Le nœud suit
-maintenant la référence du contrôleur de trajectoire (`/pince_controller/state`, champ
+maintenant la référence du contrôleur de trajectoire (`/pince_controller/controller_state`, champ
 `reference`), donc les six doigts avancent ensemble. La mesure reste la seule source de
 vérité pour vérifier ensuite que le doigt moteur est bien arrivé.
 
@@ -32,7 +32,9 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from std_msgs.msg import Float64MultiArray, String
 
 CONTROLEUR_DOIGTS = "/doigts_controller/commands"
-ETAT_PINCE = "/pince_controller/state"
+# `~/state` est obsolète et ne remplit que `desired`/`actual` : `reference` y est toujours vide,
+# le rappel sortait donc en silence et les cinq doigts ne bougeaient jamais.
+ETAT_PINCE = "/pince_controller/controller_state"
 MOTIF_GRIP = "grip_joint"
 
 
@@ -123,6 +125,10 @@ class RecopiePince(Node):
         valeur = message.reference.positions[message.joint_names.index(MOTIF_GRIP)]
         if self._derniere is not None and abs(valeur - self._derniere) < self._tolerance:
             return
+        with self._verrou:
+            table = dict(self._table)
+        if not table:
+            return              # description pas encore reçue : la valeur sera reprise ensuite
         self._derniere = valeur
         try:
             positions = positions_doigts(valeur, table, self._ordre)

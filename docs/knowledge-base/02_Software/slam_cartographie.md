@@ -66,7 +66,7 @@ Aller-retour de 2 × 1,3 m avec rotation de 180°, piloté par `scripts/slam_run
 La correction de 24 cm appliquée par le scan matching sur un aller-retour de 2,6 m correspond à
 l'erreur d'odométrie accumulée : la chaîne `encodeurs+gyro → odom` puis `/scan → map→odom` fonctionne.
 
-![Carte du couloir](../assets/maps/carte_clawbot.png)
+![Carte du couloir](../../assets/maps/carte_clawbot.png)
 
 La carte est **incomplète par construction** : 70 % d'inconnu pour un couloir parcouru en ligne
 droite avec une seule rotation. Le lidar ne voit que ce qu'il balaie, et le scan matching a besoin de

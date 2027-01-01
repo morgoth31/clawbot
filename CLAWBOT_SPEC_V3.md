@@ -244,13 +244,15 @@ clawbot deploy           # mise à jour du robot, avec retour arrière automatiq
 
 ## 10. Le plan
 
+Le plan détaillé, découpé en tâches `P<étape>-<n>` avec statuts, critères chiffrés et preuves, est **[`docs/PLAN.md`](PLAN.md)** : c'est lui qui fait foi. Ce §10 garde le but de chaque étape.
+
 Sept étapes, **une seule ouverte à la fois**. Une étape est finie quand la démonstration fonctionne, pas quand un document est écrit. La réparation du servo 3 et les calibrations peuvent avancer en parallèle, car elles demandent tes mains.
 
 **Situation rapportée sur `6b472be` (30/12/2026)** : 20 paquets compilent depuis un clone neuf ; `clawbot test` sort à 2 (quatre paquets hérités) et `clawbot sim` démarre sans déplacement de la base. L’étape 0 reste donc à terminer. Le backend cinématique `mecanum_kin`/`VelocityControl` avait déjà permis des déplacements dans Fortress avant la consolidation ; vérifier si ce chemin est encore présent avant d’attribuer toute la panne à `gz_ros2_control`. Le backend cinématique suffit pour les premiers tests de logique, pas pour qualifier la dynamique réelle des roues.
 
 | Étape | Contenu | Démonstration de fin |
 |---|---|---|
-| **0. Dégeler** | Partir de la candidate `89addf8`, y ajouter L10, publier sur `main`. Archiver le reste. Créer la commande `clawbot`. Corriger les échecs de test hérités et rétablir la commande de base Gazebo. | Un clone neuf compile, les tests sortent à 0 et `clawbot sim` permet un déplacement virtuel mesuré puis un arrêt. |
+| **0. Dégeler** | `main` publié est `8d50b83` : on ne le déplace **jamais** en arrière. Le travail part de `feat/carto-prehension`. Archiver le reste. Créer la commande `clawbot`. Corriger les échecs de test hérités et rétablir la commande de base Gazebo. | Un clone neuf compile, les tests sortent à 0 et `clawbot sim` permet un déplacement virtuel mesuré puis un arrêt. |
 | **1. Réflexes** | Nœud C++, 8 défauts corrigés, tests en simulation. | Le robot simulé s'arrête devant un mur, puis recule seul. |
 | **2. Robot et HIL** | Mode `hil`, superviseur, `/joint_states` mesuré, RViz unique. | Même trajet en `sim` et `hil`, puis à la manette sur le robot après vérification des protections matérielles et en présence de l’opérateur. |
 | **3. Exploration 2D** | SLAM et Nav2 ensemble, `explore_lite`. | Une pièce réelle cartographiée sans aide. |

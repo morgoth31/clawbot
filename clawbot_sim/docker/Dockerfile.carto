@@ -1,0 +1,49 @@
+# Surcouche de l'image de simulation : cartographie 2D/3D, perception et exploration.
+#
+# Trois ajouts, tous absents de `clawbot/lab-desktop:humble-urdf` :
+#   - `ros-humble-rtabmap-ros`   : scan 3D coloré (slam3d/launch/scan3d.launch.py) ;
+#   - `ros-humble-depth-image-proc` : recalage profondeur -> couleur ;
+#   - `explore_lite`             : exploration autonome, absent d'apt pour Humble, compilé
+#                                  depuis la source au commit figé du plan.
+#
+# Le paquet est installé dans /opt/ros/humble : il devient visible par simple source de
+# l'environnement ROS déjà présent dans l'image, sans étape de source supplémentaire.
+FROM clawbot/lab-desktop:humble-urdf
+
+SHELL ["/bin/bash", "-lc"]
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+      ros-humble-rtabmap-ros \
+      ros-humble-depth-image-proc \
+      ros-humble-moveit \
+      ros-humble-ompl \
+      ros-humble-ruckig \
+      git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Les bibliothèques apportées par ros-humble-ompl s'installent dans
+# /opt/ros/humble/lib/x86_64-linux-gnu, absent du chemin de recherche par défaut : sans cette
+# entrée, move_group meurt sur « libompl.so.18: cannot open shared object file » et il faut
+# exporter LD_LIBRARY_PATH à la main. On le déclare dans l'image plutôt que dans un script.
+RUN echo "/opt/ros/humble/lib/x86_64-linux-gnu" > /etc/ld.so.conf.d/ros-humble-extra.conf \
+ && ldconfig
+
+# explore_lite, commit du plan (absent d'apt pour Humble).
+ARG EXPLORE_COMMIT=28efc325a1c8e2b43463656a99fe7b88af0efafe
+RUN source /opt/ros/humble/setup.bash \
+ && mkdir -p /tmp/m-explore/src \
+ && git clone -q https://github.com/robo-friends/m-explore-ros2.git /tmp/m-explore/src/explore \
+ && cd /tmp/m-explore/src/explore \
+ && git checkout -q "${EXPLORE_COMMIT}" \
+ && cd /tmp/m-explore \
+ && colcon build --packages-up-to explore_lite --merge-install \
+      --install-base /opt/ros/humble \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release \
+ && rm -rf /tmp/m-explore
+
+# Le contournement de focale de pont.yaml n'est obligatoire qu'avant ignition-sensors 6.9.0.
+# La version reste consultable : dpkg-query -W libignition-sensors6
+RUN dpkg-query -W -f='${Package} ${Version}\n' libignition-sensors6 2>/dev/null \
+    || dpkg-query -W -f='${Package} ${Version}\n' 'libignition-sensors6*' || true

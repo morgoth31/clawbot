@@ -39,16 +39,20 @@ class SystemdBackend:
         self._executer("stop", unite)
 
     def est_actif(self, unite: str) -> bool:
-        argv = [*self._prefixe, "systemctl", "is-active", "--quiet", unite]
+        # Lecture seule : `systemctl is-active` interroge systemd par D-Bus et ne demande aucun
+        # droit. Le préfixe sudo n'apportait rien et noyait le journal du robot : 269 148 lignes
+        # en un démarrage, au rythme d'un sondage toutes les 5 s (mesuré le 2027-01-01).
+        argv = ["systemctl", "is-active", "--quiet", unite]
         return subprocess.run(argv, check=False, capture_output=True,
                               timeout=self.timeout_s).returncode == 0
 
     def est_en_echec(self, unite: str) -> bool:
-        """Vrai si systemd considere l'unite en echec (etat `failed`)."""
+        """Vrai si systemd considère l'unité en échec (état `failed`). Lecture seule, sans sudo."""
+        argv = ["systemctl", "is-failed", "--quiet", unite]
         try:
-            self._executer("is-failed", "--quiet", unite)
-            return True
-        except ErreurBackend:
+            return subprocess.run(argv, check=False, capture_output=True,
+                                  timeout=self.timeout_s).returncode == 0
+        except subprocess.TimeoutExpired:
             return False
 
 

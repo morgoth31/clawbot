@@ -32,3 +32,9 @@ index-*.js
 yahboomcar_visual/detection/frozen_inference_graph.pb
 yahboomcar_mediapipe/yahboomcar_mediapipe/file/shape_predictor_68_face_landmarks.dat
 yahboomcar_slam/params/ORBvoc.txt
+
+# Campagnes de mesure : journaux et verdicts par essai, jamais versionnés.
+.campagne/
+.diag/
+.hermes/plans/
+.carto/

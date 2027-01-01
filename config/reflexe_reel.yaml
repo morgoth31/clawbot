@@ -1,0 +1,13 @@
+# Paramètres du réflexe — générés depuis /robot_description.
+# Ne pas éditer à la main : relancer scripts/reflexe_parametres_reel.py.
+reflex_translation:
+  ros__parameters:
+    gabarit_xmin_m: -0.1546178013086319
+    gabarit_xmax_m: 0.15227117342939228
+    gabarit_ymin_m: -0.12373949222985134
+    gabarit_ymax_m: 0.1237274236112122
+    lidar_x_m: 0.10478
+    lidar_y_m: 0.0
+    lidar_yaw_rad: 0.0
+    scan_min_rayons: 2020
+    imu_vers_base: [-9.632679433419942e-05, -0.9999999953605743, 8.92502331386062e-09, -0.9999999910682305, 9.632679474766714e-05, 9.265358923063081e-05, -9.265358966049026e-05, 0.0, -0.9999999957076562]

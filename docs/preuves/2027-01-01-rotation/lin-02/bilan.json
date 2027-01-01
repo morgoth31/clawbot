@@ -1,0 +1,84 @@
+{
+  "serie": ".carto/rot/lin-02",
+  "axe": "dx",
+  "consigne": 1.0,
+  "bornes": [
+    0.95,
+    1.05
+  ],
+  "attendus": 3,
+  "comptes": {
+    "CONFORME": 3,
+    "NON_CONFORME": 0,
+    "INDETERMINE": 0
+  },
+  "essais": [
+    {
+      "valeur": 0.98,
+      "scan_hz": 9.481,
+      "rtf": 0.947,
+      "duree_s": 25,
+      "ecart_pose_odom": 0.001,
+      "backend": "sim",
+      "etape": "termine",
+      "essai": "essai-01",
+      "statut": "CONFORME",
+      "motifs": []
+    },
+    {
+      "valeur": 0.9807,
+      "scan_hz": 9.24,
+      "rtf": 0.922,
+      "duree_s": 25,
+      "ecart_pose_odom": 0.0005,
+      "backend": "sim",
+      "etape": "termine",
+      "essai": "essai-02",
+      "statut": "CONFORME",
+      "motifs": []
+    },
+    {
+      "valeur": 0.9809,
+      "scan_hz": 9.079,
+      "rtf": 0.908,
+      "duree_s": 24,
+      "ecart_pose_odom": 0.0006,
+      "backend": "sim",
+      "etape": "termine",
+      "essai": "essai-03",
+      "statut": "CONFORME",
+      "motifs": []
+    }
+  ],
+  "statistiques": {
+    "valeur": {
+      "n": 3,
+      "moyenne": 0.98053,
+      "ecart_type": 0.00047,
+      "min": 0.98,
+      "max": 0.9809
+    },
+    "scan_hz": {
+      "n": 3,
+      "moyenne": 9.26667,
+      "ecart_type": 0.20232,
+      "min": 9.079,
+      "max": 9.481
+    },
+    "rtf": {
+      "n": 3,
+      "moyenne": 0.92567,
+      "ecart_type": 0.01976,
+      "min": 0.908,
+      "max": 0.947
+    },
+    "duree_s": {
+      "n": 3,
+      "moyenne": 24.66667,
+      "ecart_type": 0.57735,
+      "min": 24,
+      "max": 25
+    }
+  },
+  "critere_atteint": true
+}

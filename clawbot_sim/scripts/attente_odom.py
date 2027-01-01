@@ -91,7 +91,22 @@ def main() -> int:
                       f"rayons de scan", file=sys.stderr)
                 return 1
         if noeud.recus == 0:
-            print(f"aucune odometrie sur {topic} apres {limite:.0f} s", file=sys.stderr)
+            # Mesure du 2026-12-31 : l'`OdometryPublisher` de Gazebo n'émet que lorsque la
+            # pose du modèle change — au repos, l'éditeur existe et aucun message ne sort
+            # (vérifié : aucun message en 6 s à l'arrêt, messages immédiats dès la première
+            # consigne de vitesse). Exiger un message avant tout mouvement bloquait donc
+            # tous les scénarios. On accepte « éditeur présent + scan complet » comme preuve
+            # que la chaîne est vivante — le scan passe par le même pont — et le scénario
+            # échoue explicitement si l'odométrie manque pendant le mouvement.
+            editeurs = noeud.count_publishers(topic)
+            if editeurs >= 1 and noeud.valides >= seuil:
+                print(f"aucune odometrie au repos sur {topic} ({editeurs} editeur(s)) : "
+                      f"l'odometrie Gazebo n'emet qu'en mouvement ; "
+                      f"scan {noeud.valides}/{noeud.total} rayons")
+                return 0
+            print(f"aucune odometrie sur {topic} apres {limite:.0f} s "
+                  f"({editeurs} editeur(s), {noeud.valides}/{noeud.total} rayons)",
+                  file=sys.stderr)
             return 1
         if noeud.valides < seuil:
             print(f"scan tronque : {noeud.valides}/{noeud.total} rayons valides "

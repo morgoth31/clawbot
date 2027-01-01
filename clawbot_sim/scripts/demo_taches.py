@@ -47,7 +47,7 @@ TACHES_DEFAUT = [
     ("move_relative", {"dx_m": 0.30}),
     ("rotate", {"angle_rad": 1.5708}),
     ("move_relative", {"dx_m": 0.20}),
-    ("wait", {"duree_s": 1.0}),
+    ("wait", {"seconds": 1.0}),
 ]
 
 
@@ -63,6 +63,7 @@ class Mesure(Node):
         super().__init__("demo_client")
         self.x = self.y = self.lacet = 0.0
         self.recus = 0
+        self.observation = None
         self.etat_s1 = ""
         self.create_subscription(Odometry, "/odom", self._sur_odom, qos_profile_sensor_data)
         from std_msgs.msg import String  # import local : le module n'en a besoin qu'ici
@@ -75,6 +76,7 @@ class Mesure(Node):
         self.lacet = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
                                 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         self.recus += 1
+        self.observation = (self.x, self.y, self.lacet, time.monotonic())
 
     def _sur_etat(self, msg) -> None:
         self.etat_s1 = msg.data
@@ -148,40 +150,55 @@ async def jouer(url: str, jeton: str, taches: list, mesure: Mesure) -> int:
             etat = await session.call_tool("get_robot_status", {})
             print("état :", etat.content[0].text[:200] if etat.content else "—", flush=True)
 
+            from clawbot_sim.verdict_demo import effet_confirme
+
+            async def outil(nom, arguments):
+                resultat = await session.call_tool(nom, arguments)
+                charge = json.loads(resultat.content[0].text) if resultat.content else {}
+                return charge if isinstance(charge, dict) else {}
+
             for index, (skill, params) in enumerate(taches, start=1):
-                avant = (mesure.x, mesure.y, mesure.lacet)
+                if skill not in ("move_relative", "rotate", "wait"):
+                    print(f"{skill}: pas de mesure d'effet dans ce banc", flush=True)
+                    return echecs + 1
+                avant = mesure.observation
+                if avant is None or time.monotonic() - avant[3] > 0.5:
+                    print("odométrie absente ou périmée", flush=True)
+                    return echecs + 1
                 t0 = time.monotonic()
-                reponse = await session.call_tool(
-                    "start_skill", {"skill": skill, "params": params, "timeout_s": 60.0})
-                charge = json.loads(reponse.content[0].text) if reponse.content else {}
-                duree = time.monotonic() - t0
-                # Attendre que le robot se soit arrêté avant de lire la position finale.
-                stable = None
-                for _ in range(40):
-                    await asyncio.sleep(0.25)
-                    if stable is not None and abs(mesure.x - stable[0]) < 1e-4 \
-                            and abs(mesure.y - stable[1]) < 1e-4:
+                charge = await outil("start_skill", {"skill": skill, "params": params,
+                                                     "timeout_s": 60.0})
+                mission = charge.get("mission_id")
+                etat = "UNKNOWN"
+                if charge.get("ok") is True and isinstance(mission, str) and mission:
+                    fin = time.monotonic() + 75.0
+                    while time.monotonic() < fin:
+                        suivi = await outil("get_mission_status", {"mission_id": mission})
+                        etat = suivi.get("state", "UNKNOWN") if suivi.get("ok") is True else "UNKNOWN"
+                        if etat in ("SUCCEEDED", "FAILED", "ABORTED", "CANCELED", "WAITING_DECISION"):
+                            break
+                        await asyncio.sleep(.2)
+                if etat != "SUCCEEDED":
+                    # Ce banc SIM ne lance pas un autre goal sur un résultat incertain.
+                    await outil("stop_robot", {})
+                    print(f"{index}. {skill}: résultat terminal non réussi ({etat})", flush=True)
+                    return echecs + 1
+                # Attendre une nouvelle mesure après le statut terminal.
+                borne = time.monotonic()
+                for _ in range(20):
+                    await asyncio.sleep(.05)
+                    if mesure.observation is not None and mesure.observation[3] > borne:
                         break
-                    stable = (mesure.x, mesure.y)
-                apres = (mesure.x, mesure.y, mesure.lacet)
-                dx, dy = apres[0] - avant[0], apres[1] - avant[1]
-                dyaw = (apres[2] - avant[2] + math.pi) % (2 * math.pi) - math.pi
-                ok = "SUCCEEDED" in json.dumps(charge) or charge.get("ok") is not False
-                if skill in ("move_relative", "rotate"):
-                    if skill == "move_relative":
-                        cible = float(params.get("dx_m", 0.0))
-                        juste = abs(dx - cible) <= 0.10
-                    else:
-                        cible = float(params.get("angle_rad", 0.0))
-                        juste = abs(dyaw - cible) <= 0.10
-                else:
-                    cible, juste = None, True
-                echecs += 0 if juste else 1
-                print(f"{index}. {skill} {params} : réponse {'OK' if ok else 'REFUS'} "
-                      f"en {duree:.1f} s ; mesuré dx={dx:+.4f} dy={dy:+.4f} "
-                      f"dyaw={dyaw:+.4f}"
-                      + (f" (cible {cible:+.4f}, {'tenue' if juste else 'ÉCART'})"
-                         if cible is not None else ""), flush=True)
+                apres = mesure.observation
+                juste = (apres is not None and apres[3] > borne and
+                         time.monotonic() - apres[3] < .5 and
+                         effet_confirme(skill, params, avant[:3], apres[:3]))
+                print(f"{index}. {skill}: {etat}, effet={'OK' if juste else 'ECART'} "
+                      f"en {time.monotonic()-t0:.1f} s ; avant={avant[:3]} ; "
+                      f"après={apres[:3] if apres else None}", flush=True)
+                if not juste:
+                    await outil("stop_robot", {})
+                    return echecs + 1
     return echecs
 
 
@@ -216,7 +233,7 @@ def main() -> int:
             if not ok:
                 return 1
         echecs = asyncio.run(jouer(arguments.url, jeton, taches, mesure))
-        print(f"{len(taches) - echecs}/{len(taches)} tâches dans la tolérance de 10 cm / 0,10 rad")
+        print("Banc MCP : " + ("OK" if echecs == 0 else "ECHEC (séquence interrompue)"))
         return 0 if echecs == 0 else 2
     finally:
         # Ordre imposé : arrêter le contexte d'abord, joindre le fil, détruire ensuite.

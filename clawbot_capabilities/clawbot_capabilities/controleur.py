@@ -58,7 +58,12 @@ class Controleur:
 
     def __init__(self, manifeste: Manifeste, backend: Backend | None,
                  fabrique_sondes: Callable[[Capacite], list[Sonde]],
-                 horloge: Callable[[], float] = time.monotonic):
+                 horloge: Callable[[], float] = time.monotonic,
+                 observation_seule: bool = False):
+        self.observation_seule = observation_seule
+        if observation_seule and (backend is not None or any(
+                c.managed or c.units or c.always_on for c in manifeste.values())):
+            raise ValueError("observation seule : aucune unite ni commande systemd")
         self.manifeste = manifeste
         self.backend = backend
         self.fabrique_sondes = fabrique_sondes
@@ -103,6 +108,36 @@ class Controleur:
         que de l'historique des demandes. Rend la liste des capacités dont l'état a
         changé sans demande (REQ-CAPA-013).
         """
+        if self.observation_seule:
+            # Uniquement les sondes réelles. Un manifeste vide de sondes n'est
+            # jamais une preuve. Les dépendances sont calculées sans ordre YAML.
+            pretes = set()
+            for nom, capacite in self.manifeste.items():
+                if nom not in self._sondes:
+                    self._sondes[nom] = self.fabrique_sondes(capacite)
+                sondes = self._sondes[nom]
+                try:
+                    resultats = [s.preter() for s in sondes]
+                    if resultats and all(resultats):
+                        pretes.add(nom)
+                except Exception:  # noqa: BLE001 - preuve indisponible = non prête
+                    continue
+            actifs = set()
+            # Point fixe : un cycle de dépendances non résolu reste inactif.
+            for _ in self.manifeste:
+                suivants = {n for n in pretes
+                             if set(self.manifeste[n].requires) <= actifs
+                             and not set(self.manifeste[n].conflicts) & pretes}
+                if suivants == actifs:
+                    break
+                actifs = suivants
+            changements = []
+            for nom in self.manifeste:
+                nouvel = Etat.ACTIVE if nom in actifs else Etat.INACTIVE
+                if nouvel != self._etats[nom]:
+                    self._poser(nom, nouvel)
+                    changements.append(nom)
+            return changements
         changements: list[str] = []
         for nom, capacite in self.manifeste.items():
             ancien = self._etats[nom]
@@ -138,6 +173,13 @@ class Controleur:
                             f"capacité inconnue : {nom!r} (liste blanche : "
                             f"{', '.join(self.manifeste)})")
         capacite = self.manifeste[nom]
+        if self.observation_seule:
+            self.reconcilier()
+            if actif and self._etats[nom] == Etat.ACTIVE:
+                return Resultat(True, Code.ALREADY_IN_STATE, Etat.ACTIVE,
+                                f"{nom} observee disponible ; aucun lancement")
+            return Resultat(False, Code.CAPABILITY_NOT_MANAGED, self._etats[nom],
+                            f"{nom} : lancer/arreter via le launch SIM")
         if not capacite.managed:
             return Resultat(False, Code.CAPABILITY_NOT_MANAGED, self._etats[nom],
                             f"capacité {nom} décrite mais non pilotable (managed: false)")

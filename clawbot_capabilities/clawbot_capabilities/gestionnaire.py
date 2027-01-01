@@ -42,9 +42,13 @@ class GestionnaireCapacites(Node):
         chemin = self.get_parameter("manifest_path").value
         manifeste = charger(chemin)
         mode = self.get_parameter("backend").value
-        self.backend = SystemdBackend() if mode == "systemd" else FauxBackend()
+        if mode not in ("systemd", "faux", "fake", "observe"):
+            raise ValueError(f"backend inconnu : {mode!r}")
+        self.backend = (SystemdBackend() if mode == "systemd" else
+                        None if mode == "observe" else FauxBackend())
         self.controleur = Controleur(manifeste, self.backend,
-                                     fabrique_sondes=lambda c: fabriquer(self, c))
+                                     fabrique_sondes=lambda c: fabriquer(self, c),
+                                     observation_seule=(mode == "observe"))
         self.publieur = PublieurEtat(self.create_publisher(
             String, "/clawbot/capabilities/state", QOS_ETAT))
 
@@ -84,6 +88,9 @@ class GestionnaireCapacites(Node):
         return reponse
 
     def _sur_list(self, requete, reponse):
+        if self.controleur.observation_seule:
+            self.controleur.reconcilier()
+            self.publier_etat()
         reponse.capabilities_json = json.dumps(
             list(self.controleur.instantane().values()), ensure_ascii=False)
         return reponse

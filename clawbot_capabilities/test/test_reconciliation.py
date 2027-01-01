@@ -65,7 +65,7 @@ def _controleur(backend, prete=True):
 def test_une_unite_active_hors_demande_donne_active():
     """`mapping` tournait alors que le gestionnaire la croyait INACTIVE."""
     backend = FauxBackend(actives=["clawbot-slam.service", "ros2-driver-node.service",
-                                   "clawbot-ekf.service", "clawbot-safety-arbitrator.service",
+                                   "clawbot-ekf.service", "clawbot-reflexes.service",
                                    "clawbot-lidar.service"])
     controleur = _controleur(backend)
     assert controleur.etiquette("mapping") == Etat.INACTIVE, "état initial : historique vide"
@@ -79,7 +79,7 @@ def test_une_unite_active_hors_demande_donne_active():
 @pytest.mark.req("REQ-CAPA-010")
 def test_unites_actives_mais_sonde_fausse_donne_degrade():
     backend = FauxBackend(actives=["clawbot-slam.service", "ros2-driver-node.service",
-                                   "clawbot-ekf.service", "clawbot-safety-arbitrator.service",
+                                   "clawbot-ekf.service", "clawbot-reflexes.service",
                                    "clawbot-lidar.service"])
     controleur = _controleur(backend, prete=False)
     controleur.reconcilier()
@@ -89,7 +89,7 @@ def test_unites_actives_mais_sonde_fausse_donne_degrade():
 @pytest.mark.req("REQ-CAPA-010")
 def test_une_unite_en_echec_donne_failed():
     backend = FauxBackend(actives=["ros2-driver-node.service", "clawbot-ekf.service",
-                                   "clawbot-safety-arbitrator.service"],
+                                   "clawbot-reflexes.service"],
                           en_echec=["clawbot-slam.service"])
     controleur = _controleur(backend)
     controleur.reconcilier()
@@ -111,7 +111,7 @@ def test_unites_inactives_donnent_inactive():
 def test_le_conflit_se_juge_sur_l_etat_reconcilie():
     """mapping tourne hors gestionnaire : navigation doit être refusée."""
     backend = FauxBackend(actives=["clawbot-slam.service", "ros2-driver-node.service",
-                                   "clawbot-ekf.service", "clawbot-safety-arbitrator.service",
+                                   "clawbot-ekf.service", "clawbot-reflexes.service",
                                    "clawbot-lidar.service"])
     controleur = _controleur(backend)
     controleur.reconcilier()
@@ -131,7 +131,7 @@ def test_le_conflit_se_juge_sur_l_etat_reconcilie():
 def test_un_changement_sans_demande_est_rapporte():
     """Le gestionnaire journalise et publie ce que la réconciliation signale."""
     backend = FauxBackend(actives=["clawbot-slam.service", "ros2-driver-node.service",
-                                   "clawbot-ekf.service", "clawbot-safety-arbitrator.service",
+                                   "clawbot-ekf.service", "clawbot-reflexes.service",
                                    "clawbot-lidar.service"])
     controleur = _controleur(backend)
     controleur.reconcilier()

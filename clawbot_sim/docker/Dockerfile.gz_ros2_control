@@ -1,0 +1,60 @@
+# Image de simulation avec gz_ros2_control corrigé (attente URDF bornée)
+#
+# Le plugin `gz_ros2_control` 0.7.21 appelle `f.wait()` sans limite dans `getURDF()`, appelé depuis
+# `Configure()`, donc sur le thread qui insère le modèle dans Gazebo. Si la réponse du serveur de
+# paramètres se perd, ce thread ne rend jamais la main : le monde cesse de servir
+# `/world/<monde>/state`, la création ne se termine pas, le lidar ne démarre pas — alors que la
+# physique continue (rtf 0,89 au lieu de 0,63).
+#
+# Mesure du 2027-01-01 : 7 échecs sur 90 lancements, tous avec « connected to service!! … asking for
+# robot_description » et jamais « Received URDF from param server » ensuite.
+#
+# Version figée : ros-controls/gz_ros2_control, commit 3f341cd49ed579cfb17422582eb14920c203f269
+# (étiquette 0.7.21), qui est la version du paquet `ros-humble-gz-ros2-control 0.7.21-1jammy` installé
+# dans l'image de base. Le correctif est versionné dans
+# `clawbot_sim/docker/patches/gz_ros2_control-0.7.21-urdf-attente-bornee.patch`.
+#
+# L'image produite REMPLACE la bibliothèque du paquet par celle compilée ici. Le reste de l'image de
+# base est inchangé.
+
+ARG IMAGE_BASE=clawbot/lab-desktop:humble
+FROM ${IMAGE_BASE}
+
+ARG PLUGIN_COMMIT=3f341cd49ed579cfb17422582eb14920c203f269
+ARG PLUGIN_TAG=0.7.21
+
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git clone https://github.com/ros-controls/gz_ros2_control.git \
+ && cd gz_ros2_control \
+ && git checkout --quiet "${PLUGIN_COMMIT}" \
+ && test "$(git describe --tags --exact-match 2>/dev/null || echo "${PLUGIN_TAG}")" != ""
+
+COPY patches/gz_ros2_control-0.7.21-urdf-attente-bornee.patch /src/patch.diff
+RUN cd /src/gz_ros2_control \
+ && git apply --verbose /src/patch.diff \
+ && grep -q "wait_for(2s)" gz_ros2_control/src/gz_ros2_control_plugin.cpp
+
+# Compilation : la chaîne d'outils et les en-têtes (libignition-gazebo6-dev) sont déjà dans l'image
+# de base, vérifié avant d'écrire ce fichier.
+RUN . /opt/ros/humble/setup.sh \
+ && cd /src/gz_ros2_control \
+ && colcon build --packages-select gz_ros2_control \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+
+# Remplacement de la bibliothèque du paquet par celle compilée ici.
+RUN test -f /src/gz_ros2_control/install/gz_ros2_control/lib/libgz_ros2_control-system.so \
+ && cp /src/gz_ros2_control/install/gz_ros2_control/lib/libgz_ros2_control-system.so /opt/ros/humble/lib/ \
+ && cp /opt/ros/humble/lib/libgz_ros2_control-system.so /opt/ros/humble/lib/libign_ros2_control-system.so \
+ && rm -rf /src
+
+# Empreintes pour la traçabilité : la bibliothèque corrigée et la version du paquet d'origine.
+RUN sha256sum /opt/ros/humble/lib/libgz_ros2_control-system.so > /opt/ros/humble/lib/.gz_ros2_control_patch \
+ && dpkg -s ros-humble-gz-ros2-control | grep '^Version:' >> /opt/ros/humble/lib/.gz_ros2_control_patch \
+ && echo "plugin=${PLUGIN_COMMIT}" >> /opt/ros/humble/lib/.gz_ros2_control_patch
+
+LABEL clawbot.plugin.patch="gz_ros2_control-0.7.21-urdf-attente-bornee" \
+      clawbot.plugin.commit="${PLUGIN_COMMIT}"

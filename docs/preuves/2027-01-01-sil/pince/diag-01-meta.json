@@ -1,0 +1,13 @@
+{
+  "code_sortie": 12,
+  "derniere_etape": "preparation",
+  "duree_s": 66,
+  "charge_debut": "2.05 3.40 2.74",
+  "charge_fin": "5.99 4.20 3.06",
+  "backend": "sim",
+  "monde": "piece.sdf",
+  "reflexe": "true",
+  "arguments": "--dx 0.30 --dy 0.0 --dyaw 0.0 --tolerance 0.03",
+  "ign_partition": "sil-pince-diag-01-1",
+  "ign_ip": "127.0.0.1"
+}

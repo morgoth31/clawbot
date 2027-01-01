@@ -5,6 +5,10 @@ ROS 2 Humble sur le domaine 28, pont LLM vers ROS 2, agent de raisonnement Herme
 
 Le site s'organise en cinq sections. Chacune a sa page d'entrée, qui dit où trouver quoi.
 
+Pour l'état réel du projet et la suite du travail, deux pages seulement font foi :
+[l'état du projet](ETAT-PROJET.md), daté et sourcé, et [le plan](PLAN.md), qui porte la prochaine
+tâche. Les sections ci-dessous décrivent le matériel et l'exploitation, pas l'avancement.
+
 <div class="grid cards" markdown>
 
 - **Hermes (agent)** — ce qui tourne côté Système 2 : rôle, skills, configuration, règles de conduite.
