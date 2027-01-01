@@ -29,7 +29,9 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
 # 1. /stats : la source la plus directe pour distinguer « en pause » de « bloqué ».
 {
     echo "=== /world/$monde/stats ==="
-    timeout 20 ign service -s "/world/$monde/stats" \
+    # `-r ''` est obligatoire : sans lui, l'outil imprime son aide au lieu d'émettre la requête —
+    # constaté sur deux captures le 2027-01-01, où /stats « répondait » par un mode d'emploi.
+    timeout 20 ign service -s "/world/$monde/stats" -r '' \
         --reqtype ignition.msgs.Empty --reptype ignition.msgs.Message --timeout 4000 2>&1 | head -20
     echo "=== /world/$monde/clock (2 messages, 10 s max) ==="
     timeout 10 ign topic -e -t "/world/$monde/clock" -n 2 2>&1 | head -20
