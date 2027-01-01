@@ -25,12 +25,16 @@ ROUGE = "rouge"
 INDETERMINE = "indetermine"
 
 # Déclaré, jamais déduit du run qu'on juge.
-#   piece : 360/360 mesuré le 2026-12-31 (monde fermé, six murs).
-#   vide  : 36/360 mesuré une seule fois le 2026-12-31 — valeur provisoire, à confirmer par la
-#           campagne de référence (tâche 2.8 du plan).
+#   piece : 360/360 retours et 2,0 à 2,1 Hz sur dix démarrages le 2027-01-01 (monde fermé, six murs).
+#           Le rendu des capteurs n'est pas en mode « headless-rendering » : le commentaire du
+#           lancement documente 1,5 Hz dans cette configuration et 10,5 Hz avec l'option, mais cette
+#           option casse le SceneBroadcaster. 2,0 Hz est donc la cadence réelle du banc, pas un
+#           objectif — une valeur déclarée se mesure, elle ne s'estime pas.
+#   vide  : 36/360 mesuré une seule fois le 2026-12-31 — valeur provisoire, à confirmer par une
+#           campagne sur ce monde avant de s'y fier.
 PROFILS_MONDE = {
-    "piece": {"retours": 360, "tolerance": 0, "frequence_hz": 8.0},
-    "vide": {"retours": 36, "tolerance": 10, "frequence_hz": 8.0},
+    "piece": {"retours": 360, "tolerance": 0, "frequence_hz": 2.0},
+    "vide": {"retours": 36, "tolerance": 10, "frequence_hz": 2.0},
 }
 
 CHAMPS_REQUIS = ("odom_messages", "odom_editeurs", "scan_messages", "scan_editeurs",

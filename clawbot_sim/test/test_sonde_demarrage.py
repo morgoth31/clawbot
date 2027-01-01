@@ -10,7 +10,7 @@ et le scénario prouve les messages en mouvement.
 
 Une capture incomplète est indéterminée — jamais verte : elle ne prouve rien.
 """
-from clawbot_sim.sonde_demarrage import juger, VERT, ROUGE, INDETERMINE
+from clawbot_sim.sonde_demarrage import juger, PROFILS_MONDE, VERT, ROUGE, INDETERMINE
 
 
 def releve(**kw):
@@ -58,6 +58,21 @@ def test_scan_editeur_present_sans_message_est_rouge():
     # Un LiDAR publie en continu : éditeur présent et zéro message en 6 s = chaîne cassée.
     statut, motif = juger(releve(scan_messages=0, scan_editeurs=1), "piece")
     assert statut == ROUGE and "message" in motif
+
+
+def test_frequence_declaree_est_la_valeur_mesuree():
+    """Dix démarrages du 2027-01-01 rendent 2,0 à 2,1 Hz. La valeur 8 Hz était inventée et faisait
+    échouer dix démarrages parfaitement sains : une attente déclarée se mesure, elle ne s'estime pas."""
+    assert PROFILS_MONDE["piece"]["frequence_hz"] == 2.0
+
+
+def test_scan_deux_fois_plus_lent_que_declare_est_rouge():
+    statut, motif = juger(releve(scan_frequence_hz=0.9), "piece")
+    assert statut == ROUGE and "Hz" in motif
+
+
+def test_scan_mesure_a_2_hz_est_vert():
+    assert juger(releve(scan_frequence_hz=2.06), "piece") == (VERT, "")
 
 
 def test_scan_a_359_valeurs_est_rouge():
