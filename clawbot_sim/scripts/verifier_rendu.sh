@@ -24,6 +24,27 @@ if ! command -v glxinfo >/dev/null 2>&1; then
 fi
 
 ligne=$(glxinfo -B 2>/dev/null | grep -m1 -E "OpenGL renderer string")
+if [ -z "$ligne" ]; then
+    # Pas d'affichage : c'est le cas du mode `headless`, où le rendu passe par l'EGL device.
+    # `eglinfo` nomme alors le vendeur, ce qui suffit à distinguer NVIDIA de Mesa.
+    if command -v eglinfo >/dev/null 2>&1; then
+        vendor=$(eglinfo 2>/dev/null | grep -m1 -iE "EGL_VENDOR|vendor" | sed 's/.*: *//')
+        case "$vendor" in
+            *NVIDIA*|*nvidia*)
+                $SILENCIEUX || echo "rendu : GPU via EGL ($vendor)"
+                exit 0
+                ;;
+            *Mesa*|*mesa*)
+                $SILENCIEUX || echo "rendu : CPU via EGL (Mesa, $vendor) — /scan ne tiendra pas 10 Hz" >&2
+                exit 1
+                ;;
+        esac
+        $SILENCIEUX || echo "rendu : EGL sans vendeur identifiable" >&2
+        exit 3
+    fi
+    echo "rendu : inconnu (aucun affichage et eglinfo absent)" >&2
+    exit 2
+fi
 moteur=${ligne#*: }
 
 case "$moteur" in

@@ -17,7 +17,7 @@ JETON=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 SONDES=${SONDES:-legeres}
 # Moteur de rendu : cpu (défaut historique), ecran (GPU + écran de la station), headless (GPU + EGL).
 # Le 2027-01-01, toutes les campagnes tournaient en `cpu`, c'est-à-dire llvmpipe : 2 Hz de scan.
-RENDU=${RENDU:-cpu}
+RENDU=${RENDU:-headless}
 XAUTH=${XAUTHORITY:-/run/user/1000/gdm/Xauthority}
 HORO=$(date '+%Y%m%dT%H%M%S')
 SORTIE="$RACINE/.campagne/$HORO"
