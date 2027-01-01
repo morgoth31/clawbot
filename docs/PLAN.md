@@ -11,21 +11,24 @@ Version : 2027-01-01, depuis `9f6bc79` (`feat/carto-prehension`).
 
 ## Prochaine tâche — une seule
 
-**P1-03 — La rotation par goal, avec S1 dans la boucle.**
+**P0-01 — Prouver qu'un clone neuf de `feat/carto-prehension` compile et teste à zéro.**
 
-`dir-tourneG-01` a échoué **avant** le correctif `712d3ff` et n'a pas été rejoué depuis. La
-cause est établie sur un banc séparé : le châssis descendait 2,8 mm sous les roues et secouait
-l'IMU simulée — à 0,8 rad/s, 99 % des mesures d'inclinaison dépassaient 12° avant le
-correctif, 0 % après. Il reste à le montrer ici, avec S1 actif.
+Toutes les preuves de ce dépôt viennent d'un arbre de travail qui porte 68 commits non fusionnés
+et des images construites à la main. Tant qu'un clone neuf ne sort pas à zéro, aucune d'entre
+elles n'est reproductible par un tiers — c'était vrai de la campagne SIL, ce le sera des séries de
+rotation.
 
 | | |
 |---|---|
 | Statut | à faire |
-| Dépend de | P0-03 |
-| Acteur | Hermes (+ jeton : opérateur) |
-| Critère | trois essais à `dyaw` +1,57 rad puis trois à −1,57 rad, tous dans ±3°, **aucun `invalid_input` dû à l'inclinaison** (`alertes = 4`) |
-| Preuve attendue | JSON des essais, `/imu/data_raw` enregistré, décompte `allowed` / `invalid_input`, versés dans `docs/preuves/` |
+| Dépend de | — |
+| Acteur | Hermes |
+| Critère | `git clone` de `feat/carto-prehension`, puis `./clawbot test` sort **0** avec 0 échec |
+| Preuve attendue | la sortie du `clawbot test` du clone, versée dans `docs/preuves/` |
 | Commit | — |
+
+*Faite le 2027-01-01 :* P1-03, la rotation par goal avec S1 — voir
+[`preuves/2027-01-01-rotation/`](preuves/2027-01-01-rotation/README.md).
 
 ## Comment lire ce plan
 
@@ -69,7 +72,7 @@ Démonstration de fin : le robot simulé s'arrête devant un mur, puis recule se
 |---|---|---|---|---|---|---|---|
 | P1-01 | L'arrêt d'urgence coupe la base | fait en simulation | — | `/cmd_vel_safe` à zéro en moins de 60 ms, maintenu jusqu'au relâchement | `[J]` + `s1_reflexes/src/reflex_translation_node.cpp:74` (abonnement `/safety/estop`) | `8d50b83` | Hermes |
 | P1-02 | Le gabarit décrit le vrai robot | fait en simulation | — | 0 contact sur les 9 trajectoires de `test_enveloppe.cpp` | `[J]` + `s1_reflexes/test/test_enveloppe.cpp` ; gabarit 0,307 × 0,247 m dans `config/reflexe_reel.yaml` | `8d50b83` | Hermes |
-| P1-03 | Rotation par goal **avec S1**, après le correctif du châssis | à faire | P0-03 | 3 essais à +1,57 rad et 3 à −1,57 rad dans ±3°, aucun `invalid_input` d'inclinaison | `[P]` `series/dir-tourneG-01` : échec **avant** `712d3ff`, non rejoué depuis | `712d3ff` | Hermes |
+| P1-03 | Rotation par goal **avec S1**, après le correctif du châssis | fait en simulation | P0-03 | 3 essais à +1,57 rad et 3 à −1,57 rad dans ±3°, aucun `invalid_input` d'inclinaison : **6/6, écart −1,14° au plus, zéro refus, inclinaison 0,45° max** | `[P]` `preuves/2027-01-01-rotation/` (`rotG-02`, `rotD-02`) | `9f6bc79` | Hermes |
 | P1-04 | `rear_m` : la mesure arrière vaut 0,0 m en toutes circonstances | à faire | P1-03 | `rear_m` > 2 m quand 2,8 m sont libres derrière ; aucun cycle à 0,0 | `[P]` `series/dir-tourneG-01/essai-01.json` (`rear_m: 0.0`) | — | Hermes |
 | P1-05 | Le service `clawbot-reflexes` du dépôt est bien celui qui tourne sur le robot | à faire | P0-02 | le binaire lancé par l'unité est construit depuis `s1_reflexes/` versionné, commit affiché au démarrage (`reflex_translation_node.cpp:176`) | `[M]` : unité active ; `s1_reflexes/` **non suivi** sur le Jetson | — | Hermes + opérateur |
 | P1-06 | Servo en échec jamais signalé (`-1` publié comme un angle valide) | à faire | — | un servo qui répond `-1` est publié `INVALID`, et un test le couvre | `clawbot_base_driver/clawbot_base_driver/base_driver.py:370` publie la valeur brute sans contrôle | — | Hermes |
@@ -98,7 +101,7 @@ une pièce de 6 × 6 m couverte avec S1 dans la boucle.
 
 | ID | Tâche | Statut | Dépend de | Critère | Preuve | Commit | Acteur |
 |---|---|---|---|---|---|---|---|
-| P3-01 | Rotation par goal fiable | bloqué | P1-03 | 5 essais `dyaw` 1,57 rad à ±5 %, sans `NO_PROGRESS` | `[P]` `dir-tourneG-01` : échec **avant** le correctif `712d3ff`, non rejoué depuis. `fix-tourne-01` est **écarté** : essai invalide, matrice IMU inversée par ma faute | `712d3ff` | Hermes |
+| P3-01 | Rotation par goal fiable | fait en simulation | P1-03 | 5 essais `dyaw` 1,57 rad à ±5 %, sans `NO_PROGRESS` : couvert par **6 essais** (3 par sens) à **±1,9 %** au plus, sans `NO_PROGRESS` | `[P]` `preuves/2027-01-01-rotation/` ; `fix-tourne-01` reste **écarté** (essai invalide, matrice IMU inversée par ma faute) | `9f6bc79` | Hermes |
 | P3-02 | Nav2 sort sur `/cmd_vel/nav`, SLAM et Nav2 ensemble, exploration sans AMCL | fait en simulation | — | SLAM + Nav2 + `explore_lite` coexistent sans double `map → odom` ; test d'invariant au vert | `[J]` 851 tests dont `tests/test_cartographie_prehension.py` | `d6334ac`, `57bfb8c` | Hermes |
 | P3-03 | Exploration autonome **avec S1**, jeton posé par l'opérateur | bloqué | P3-01, P2-01 | 5 essais sur 5, ≥ 95 % de la surface libre couverte, 0 contact | `[B]` le plan rapporte 6 × 6 m et 33,6 m² libres en ~90 s, **sur un banc où `/cmd_vel/nav` allait directement aux roues, sans S1** — donc non transposable | — | Hermes (jeton : opérateur) |
 | P3-04 | Skills `navigate_to`, `save_map`, `explore` | à faire | P3-02 | `navigate_to` est un vrai client `NavigateToPose` annulable avec motif d'échec ; `explore` revient au départ seul | `navigate_to` et `save_map` existent mais refusent encore (`[B]` §2 du plan) | — | Hermes |
@@ -147,7 +150,7 @@ ce dépôt imposent :
 
 | Affirmation du plan | Ce que la mesure du dépôt montre | Source |
 |---|---|---|
-| « Rotation de la base : 0,1 / 0,3 / 1,0 rad/s demandés et obtenus » | vrai à **vitesse constante tenue** (0,00 % d'écart sur la vitesse établie, −1,63 % au plus sur la moyenne). Pour un objectif angulaire, le seul essai disponible, `dir-tourneG-01`, a échoué **avant** le correctif du châssis `712d3ff` et n'a pas été rejoué | `[P]` `dir-tourneG-01`, `[J]` `11afc64` |
+| « Rotation de la base : 0,1 / 0,3 / 1,0 rad/s demandés et obtenus » | **confirmé** : 0,00 % d'écart sur la vitesse établie aux trois consignes, −1,16 % au plus sur la moyenne ; et, avec S1 dans la boucle, 6 essais de ±1,57 rad conformes à ±1,9 % | `[P]` `preuves/2027-01-01-rotation/b7b8/`, `rotG-02`, `rotD-02` |
 | « Carte 2D : pièce de 6 × 6 m couverte en ~90 s, 33,6 m² libres » | non rejoué ici ; l'essai du plan ne met **pas** S1 dans la boucle (`/cmd_vel/nav` allait aux roues), donc il ne prouve pas P3-03 | `[B]` §1 |
 | « MoveIt simulé : 4 mouvements sur 4, écart max 0,0095 rad » | **confirmé** ici : 4 buts sur 4, écart max 0,00951 rad | `[P]` `b10-moveit.json` |
 | « Cinq doigts sur six ne bougeaient jamais » (défaut) | corrigé et **vérifié** : six articulations bougent, 0,8 rad d'amplitude, écart 0,0 | `[P]` `b9-pince.json` |
@@ -182,5 +185,5 @@ de P2-05 (hauteur réelle du sol) et ne seront admises qu'après cette mesure.
 | **Hauteur du sol** | modèle 7,6 cm, mesure de novembre 6,4 cm | une mesure datée (P2-05) ; 12 mm d'écart suffisent à planter les doigts dans le sol |
 | **Écart de 77 mm sur la pince** | modèle (x 0,175 ; z 0,227), relevé opérateur (x 0,190 ; z 0,304) | zéros des servos 3 et 4, longueurs réelles des segments (P2-09) |
 | **Deux descriptions du robot** | `urdf/clawbot.urdf.xacro` (simulation, RViz, MoveIt) et `urdf/clawbot_x3plus.urdf` (robot, SRDF, tests) sont maintenus en parallèle. Les cinq articulations du bras ont mêmes origines, axes et limites ; les divergences relevées sont la borne haute de `grip_joint` (0,03 rad en simulation, 0 côté robot) et l'ajout de `astra_optical_joint` | supprimer l'un des deux, ou tester leur égalité |
-| **Arbre du robot sale** | `HEAD` détaché sur `4bed855`, 1 fichier modifié, 4 entrées non suivies dont `s1_reflexes/` | committer et publier (P0-02, P2-02) |
-| **Rotation par goal** | 1,1992 rad rendus pour 1,57, mesuré **avant** le correctif du châssis `712d3ff` ; non rejoué depuis. Cause établie sur banc séparé : le châssis descendait 2,8 mm sous les roues et secouait l'IMU simulée (99 % des mesures au-delà de 12° à 0,8 rad/s avant, 0 % après) | rejouer les deux sens avec S1 actif (P1-03) |
+| **Arbre du robot sali** | corrigé le 2027-01-01 : le Jetson est passé de `4bed855` (HEAD détaché, 1 fichier modifié, 6 entrées non suivies) à **`feat/carto-prehension` @ `9f6bc79`, arbre propre**, après sauvegarde dans `/home/jetson/sauve-20270101-1927`. La décision C04 sur les capacités était déjà dans la branche. Reste : `s1_reflexes/` n'était pas la copie publiée (1 fichier d'écart, la trace de démarrage de `8d50b83`) — la compilation est faite, le **redémarrage du service** demande l'opérateur | `sudo systemctl restart clawbot-reflexes.service` (P1-05) |
+| **Rotation par goal** | résolu en simulation le 2027-01-01 : 6 essais, 3 par sens, **6/6 conformes** à ±1,9 %, **zéro `invalid_input`**, inclinaison maximale 0,45° pour un seuil de 12°. L'échec de `dir-tourneG-01` datait d'avant le correctif de châssis `712d3ff` | rien à corriger côté simulation ; reste à le refaire **sur le robot** avec le jeton (P3-03) |

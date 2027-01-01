@@ -97,6 +97,7 @@ nav:
       - Cartographie et préhension 2027-01-01: plans/2027-01-01-cartographie-prehension.md
   - Preuves:
       - Campagne SIL 2027-01-01: preuves/2027-01-01-sil/README.md
+      - Rotation et translation avec S1, 2027-01-01: preuves/2027-01-01-rotation/README.md
       - Banc cartographie et préhension 2027-01-01: preuves/2027-01-01-carto/README.md
   - Hermes (agent):
       - Vue d'ensemble: hermes/index.md

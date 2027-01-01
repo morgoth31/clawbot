@@ -1,0 +1,49 @@
+{
+  "serie": "lin-02",
+  "essai": 2,
+  "axe": "dx",
+  "consigne": 1.0,
+  "bornes": [
+    0.95,
+    1.05
+  ],
+  "valeur": 0.9807,
+  "valeur_deg": null,
+  "ecart": -0.0193,
+  "ecart_deg": null,
+  "duree_mouvement_s": 6.72,
+  "rtf": 0.922,
+  "scan_hz": 9.24,
+  "duree_essai_s": 25,
+  "code_sortie": 0,
+  "etape": "termine",
+  "goal": {
+    "outcome": 0,
+    "code": "",
+    "message": "arrivé à 0.981 m"
+  },
+  "reflexe": {
+    "allowed": 104,
+    "invalid_input": 0,
+    "invalid_input_inclinaison": 0,
+    "alertes_bit4": 0,
+    "messages": 136,
+    "status": {
+      "stationary": 32,
+      "allowed": 104
+    },
+    "alertes": {
+      "0": 136
+    }
+  },
+  "imu": {
+    "n": 461,
+    "aberrantes": 0,
+    "inclinaison_max_rad": 0.00656,
+    "inclinaison_max_deg": 0.376,
+    "roulis_max_rad": 0.006,
+    "tangage_max_rad": 0.00612,
+    "n_inclinaison_seuil_12deg": 0
+  },
+  "statut": "CONFORME"
+}

@@ -1,0 +1,44 @@
+{
+  "serie": "rotG-02",
+  "essai": 1,
+  "axe": "dyaw",
+  "consigne": 1.57,
+  "bornes": [
+    1.5177,
+    1.6223
+  ],
+  "valeur": 1.5504,
+  "valeur_deg": 88.831,
+  "ecart": -0.0196,
+  "ecart_deg": -1.123,
+  "duree_mouvement_s": 5.06,
+  "rtf": 0.885,
+  "scan_hz": 8.879,
+  "duree_essai_s": 21,
+  "code_sortie": 0,
+  "etape": "termine",
+  "goal": {
+    "outcome": 0,
+    "code": "",
+    "message": "rotation de 1.550 rad"
+  },
+  "reflexe": {
+    "allowed": 0,
+    "invalid_input": 0,
+    "invalid_input_inclinaison": 0,
+    "alertes_bit4": 0,
+    "messages": 0,
+    "status": null,
+    "alertes": null
+  },
+  "imu": {
+    "n": null,
+    "aberrantes": null,
+    "inclinaison_max_rad": null,
+    "inclinaison_max_deg": null,
+    "roulis_max_rad": null,
+    "tangage_max_rad": null,
+    "n_inclinaison_seuil_12deg": null
+  },
+  "statut": "CONFORME"
+}

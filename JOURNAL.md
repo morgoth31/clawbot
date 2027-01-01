@@ -1024,3 +1024,41 @@ Preuve     : P5-01 passe à **10/10** et P5-02 à **fait en simulation** (4 buts
 Reste      : la relance de MoveIt **sans** `LD_LIBRARY_PATH` (l'image fournit ompl par
              `ld.so.conf.d`, mais la mesure 4/4 a été faite avec l'export manuel) — à faire dès
              que le banc Gazebo est libre. Prochaine tâche unique : P1-03, rotation avec S1.
+
+## 2027-01-01 21:40 — rotation et translation avec S1 : six essais, six conformes
+
+Fait       : les quatre séries de la partie B, réflexe **actif**, puis B.7 et B.8 refaits dans les
+             deux modes ; verdicts versés dans `docs/preuves/2027-01-01-rotation/`.
+Preuve     : 12 essais sur 12 conformes, commit `9f6bc79`, un seul Gazebo à la fois.
+
+| Série | Consigne | n | Moyenne | Écart max | `invalid_input` |
+|---|---|---|---|---|---|
+| `rotG-02` | +1,57 rad | 3 | +1,55047 rad (88,83°) | −1,14° | 0 |
+| `rotD-02` | −1,57 rad | 3 | −1,55047 rad | +1,14° | 0 |
+| `lin-02` | 1,00 m | 3 | 0,98053 m | −0,0200 m | 0 |
+| `lat-02` | 0,30 m | 3 | 0,28093 m | −0,0197 m | 0 |
+
+Le réflexe n'a **rien refusé** : 64 à 112 décisions `allowed` par essai, zéro `invalid_input`,
+zéro alerte `kInclinaison` (bit 4), inclinaison relue sur `/imu/data_raw` à 0,45° au plus pour un
+seuil de 12°. C'est la démonstration qui manquait : la campagne précédente comptait 494 `allowed`
+contre 512 `invalid_input`, tous porteurs du bit 4. `dir-tourneG-01` avait donc bien échoué
+**avant** le correctif de châssis `712d3ff`.
+
+Biais mesurés, reproductibles et dans les bornes : rotations −1,1° sur 90° (−1,25 %),
+translation et latéral −2,0 cm (−1 à −2 %). Le facteur temps réel vaut 0,89 à 0,95 : les moyennes
+sont calculées sur l'horodatage de l'odométrie, pas sur le temps mural.
+
+B.7 refait : vitesse établie **exactement** la consigne aux trois valeurs (écart 0,0 %), moyenne
+−1,0 à −1,16 % en temps simulation ; B.8 : `fx = fy = 554,383`, `cx = 320`, `cy = 240`,
+`astra_optical_frame`, 640 × 480, identiques sur les deux flux.
+
+Trois exécutions avortées **avant toute mesure**, imputables à mon harnais et non au robot :
+enregistreur planté (`NameError: rclpy`), et deux PBIT demandés avant la première réception du
+scan, qui latchnt `FAULT_LATCHED` (`safety_core.py:106-110`). Correctif : attente réelle de
+`/odom`, `/scan` 360/360, `/voltage` et `/safety/state` avant le PBIT. Aucun seuil touché, aucune
+donnée effacée.
+
+Commit     : à venir.
+Reste      : P1-04 (`rear_m`), P3-03 (exploration avec jeton, en attente de l'accord de
+             l'opérateur), et le redémarrage du réflexe sur le robot pour que le binaire exécuté
+             soit celui de `9f6bc79`.

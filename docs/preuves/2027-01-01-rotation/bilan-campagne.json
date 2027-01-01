@@ -1,0 +1,358 @@
+{
+  "series": {
+    "rotG-02": {
+      "description": "rotation +1,57 rad",
+      "essais": [
+        {
+          "valeur": 1.5502,
+          "valeur_deg": 88.82,
+          "ecart": -0.0198,
+          "ecart_deg": -1.134,
+          "duree_mouvement_s": 4.96,
+          "rtf": 0.894,
+          "scan_hz": 8.97,
+          "allowed": 112,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.394,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 1.5511,
+          "valeur_deg": 88.871,
+          "ecart": -0.0189,
+          "ecart_deg": -1.083,
+          "duree_mouvement_s": 4.911,
+          "rtf": 0.905,
+          "scan_hz": 9.043,
+          "allowed": 105,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.434,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 1.5501,
+          "valeur_deg": 88.814,
+          "ecart": -0.0199,
+          "ecart_deg": -1.14,
+          "duree_mouvement_s": 4.86,
+          "rtf": 0.912,
+          "scan_hz": 9.127,
+          "allowed": 111,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.437,
+          "statut": "CONFORME"
+        }
+      ],
+      "comptes": {
+        "CONFORME": 3,
+        "NON_CONFORME": 0,
+        "INDETERMINE": 0
+      },
+      "critere_atteint": true,
+      "bornes": [
+        1.5177,
+        1.6223
+      ],
+      "archive": "/home/omar/ws-sim/.carto/rot/rotG-02",
+      "bilan_juge": "/home/omar/ws-sim/.carto/rot/rotG-02/bilan.json"
+    },
+    "rotD-02": {
+      "description": "rotation -1,57 rad",
+      "essais": [
+        {
+          "valeur": -1.5504,
+          "valeur_deg": -88.831,
+          "ecart": 0.0196,
+          "ecart_deg": 1.123,
+          "duree_mouvement_s": 4.972,
+          "rtf": 0.903,
+          "scan_hz": 9.02,
+          "allowed": 105,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.372,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": -1.5501,
+          "valeur_deg": -88.814,
+          "ecart": 0.0199,
+          "ecart_deg": 1.14,
+          "duree_mouvement_s": 4.861,
+          "rtf": 0.914,
+          "scan_hz": 9.121,
+          "allowed": 111,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.406,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": -1.5509,
+          "valeur_deg": -88.86,
+          "ecart": 0.0191,
+          "ecart_deg": 1.094,
+          "duree_mouvement_s": 4.91,
+          "rtf": 0.916,
+          "scan_hz": 9.158,
+          "allowed": 111,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.412,
+          "statut": "CONFORME"
+        }
+      ],
+      "comptes": {
+        "CONFORME": 3,
+        "NON_CONFORME": 0,
+        "INDETERMINE": 0
+      },
+      "critere_atteint": true,
+      "bornes": [
+        -1.6223,
+        -1.5177
+      ],
+      "archive": "/home/omar/ws-sim/.carto/rot/rotD-02",
+      "bilan_juge": "/home/omar/ws-sim/.carto/rot/rotD-02/bilan.json"
+    },
+    "lin-02": {
+      "description": "translation 1,00 m",
+      "essais": [
+        {
+          "valeur": 0.98,
+          "valeur_deg": null,
+          "ecart": -0.02,
+          "ecart_deg": null,
+          "duree_mouvement_s": 6.56,
+          "rtf": 0.947,
+          "scan_hz": 9.481,
+          "allowed": 103,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.453,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 0.9807,
+          "valeur_deg": null,
+          "ecart": -0.0193,
+          "ecart_deg": null,
+          "duree_mouvement_s": 6.72,
+          "rtf": 0.922,
+          "scan_hz": 9.24,
+          "allowed": 104,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.376,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 0.9809,
+          "valeur_deg": null,
+          "ecart": -0.0191,
+          "ecart_deg": null,
+          "duree_mouvement_s": 6.839,
+          "rtf": 0.908,
+          "scan_hz": 9.079,
+          "allowed": 105,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.398,
+          "statut": "CONFORME"
+        }
+      ],
+      "comptes": {
+        "CONFORME": 3,
+        "NON_CONFORME": 0,
+        "INDETERMINE": 0
+      },
+      "critere_atteint": true,
+      "bornes": [
+        0.95,
+        1.05
+      ],
+      "archive": "/home/omar/ws-sim/.carto/rot/lin-02",
+      "bilan_juge": "/home/omar/ws-sim/.carto/rot/lin-02/bilan.json"
+    },
+    "lat-02": {
+      "description": "latéral 0,30 m",
+      "essais": [
+        {
+          "valeur": 0.2818,
+          "valeur_deg": null,
+          "ecart": -0.0182,
+          "ecart_deg": null,
+          "duree_mouvement_s": 3.021,
+          "rtf": 0.922,
+          "scan_hz": 9.207,
+          "allowed": 72,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.407,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 0.2807,
+          "valeur_deg": null,
+          "ecart": -0.0193,
+          "ecart_deg": null,
+          "duree_mouvement_s": 2.976,
+          "rtf": 0.916,
+          "scan_hz": 9.123,
+          "allowed": 64,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.395,
+          "statut": "CONFORME"
+        },
+        {
+          "valeur": 0.2803,
+          "valeur_deg": null,
+          "ecart": -0.0197,
+          "ecart_deg": null,
+          "duree_mouvement_s": 2.94,
+          "rtf": 0.91,
+          "scan_hz": 9.081,
+          "allowed": 64,
+          "invalid_input": 0,
+          "invalid_input_inclinaison": 0,
+          "alertes_bit4": 0,
+          "imu_inclinaison_max_deg": 0.452,
+          "statut": "CONFORME"
+        }
+      ],
+      "comptes": {
+        "CONFORME": 3,
+        "NON_CONFORME": 0,
+        "INDETERMINE": 0
+      },
+      "critere_atteint": true,
+      "bornes": [
+        0.27,
+        0.33
+      ],
+      "archive": "/home/omar/ws-sim/.carto/rot/lat-02",
+      "bilan_juge": "/home/omar/ws-sim/.carto/rot/lat-02/bilan.json"
+    }
+  },
+  "b7b8": {
+    "observation": {
+      "rotation": [
+        {
+          "consigne": 0.1,
+          "vitesse_etablie": 0.1,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.0988,
+          "ecart_moyenne_pct": -1.16,
+          "rtf": 0.915
+        },
+        {
+          "consigne": 0.3,
+          "vitesse_etablie": 0.3,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.2965,
+          "ecart_moyenne_pct": -1.16,
+          "rtf": 0.915
+        },
+        {
+          "consigne": 1.0,
+          "vitesse_etablie": 1.0,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.989,
+          "ecart_moyenne_pct": -1.1,
+          "rtf": 0.91
+        }
+      ],
+      "cameras": {
+        "/camera/color/camera_info": {
+          "largeur": 640,
+          "hauteur": 480,
+          "fx": 554.383,
+          "fy": 554.383,
+          "cx": 320.0,
+          "cy": 240.0,
+          "frame_id": "astra_optical_frame"
+        },
+        "/camera/depth/camera_info": {
+          "largeur": 640,
+          "hauteur": 480,
+          "fx": 554.383,
+          "fy": 554.383,
+          "cx": 320.0,
+          "cy": 240.0,
+          "frame_id": "astra_optical_frame"
+        }
+      },
+      "archive": "/home/omar/ws-sim/.carto/rot/b7b8/mesure-observation.json"
+    },
+    "pilote": {
+      "rotation": [
+        {
+          "consigne": 0.1,
+          "vitesse_etablie": 0.1,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.0989,
+          "ecart_moyenne_pct": -1.08,
+          "rtf": 0.91
+        },
+        {
+          "consigne": 0.3,
+          "vitesse_etablie": 0.3,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.297,
+          "ecart_moyenne_pct": -1.0,
+          "rtf": 0.915
+        },
+        {
+          "consigne": 1.0,
+          "vitesse_etablie": 1.0,
+          "ecart_etablie_pct": 0.0,
+          "vitesse_moyenne": 0.9892,
+          "ecart_moyenne_pct": -1.08,
+          "rtf": 0.91
+        }
+      ],
+      "cameras": {
+        "/camera/color/camera_info": {
+          "largeur": 640,
+          "hauteur": 480,
+          "fx": 554.383,
+          "fy": 554.383,
+          "cx": 320.0,
+          "cy": 240.0,
+          "frame_id": "astra_optical_frame"
+        },
+        "/camera/depth/camera_info": {
+          "largeur": 640,
+          "hauteur": 480,
+          "fx": 554.383,
+          "fy": 554.383,
+          "cx": 320.0,
+          "cy": 240.0,
+          "frame_id": "astra_optical_frame"
+        }
+      },
+      "archive": "/home/omar/ws-sim/.carto/rot/b7b8/mesure-pilote.json"
+    }
+  },
+  "synthese": {
+    "series_conformes": "4/4",
+    "essais_conformes": "12/12",
+    "invalid_input_inclinaison_total": 0,
+    "critere_partie_B_atteint": true
+  }
+}

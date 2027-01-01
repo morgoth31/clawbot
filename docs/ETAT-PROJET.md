@@ -15,9 +15,8 @@ jamais pour le robot. La version précédente (2026-12-31) est conservée telle 
 Le déplacement simulé est **juste et répétable** : 28 translations dans quatre directions, à
 0,30 m comme à 1,00 m, rendent la consigne moins 2,00 cm avec 0,05 mm de dispersion ; les
 30 démarrages de la pile sont verts ; la pince bouge ses six articulations.
-La **rotation pilotée par un objectif angulaire** a échoué une fois, 1,1992 rad rendus pour 1,57
-demandés puis `NO_PROGRESS` : cet essai date d'**avant** le correctif du châssis et n'a pas été
-rejoué depuis.
+La **rotation pilotée par un objectif angulaire** fonctionne, **S1 dans la boucle** : six essais,
+trois par sens, tous conformes à ±1,9 % (critère ±3 %), sans un seul refus du réflexe.
 Sur le **robot**, rien de tout cela n'est démontré : personne ne publie le permis de mouvement,
 et le seul chemin de mouvement réel est une dérogation de 120 s.
 
@@ -27,11 +26,11 @@ et le seul chemin de mouvement réel est une dérogation de 120 s.
 |---|---|---|---|
 | Démarrage de la pile | **30/30 verts** (monde `piece`, sondes lourdes) | non mesuré | `[P]` `preuves/2027-01-01-sil/demarrages/verdicts.json` |
 | Translation 0,30 m | **0,28006 m**, σ 0,05 mm, n = 10 | non mesuré | `[P]` `preuves/2027-01-01-sil/series/ref-01` |
-| Translation 1,00 m | **0,98004 m**, n = 10 ; écart constant −2,00 cm (seuil `tolerance_m = 0.02`) | non mesuré | `[P]` `series/prec-01` |
-| Recul / latéral | −0,28003 / +0,28007 / −0,28017 m, n = 3 | non mesuré | `[P]` `series/dir-*` |
+| Translation 1,00 m | **0,98053 m**, n = 3 avec S1 actif (0,98004 m sur 10 essais avant) ; écart constant −2,00 cm (seuil `tolerance_m = 0.02`) | non mesuré | `[P]` `preuves/2027-01-01-rotation/lin-02` |
+| Recul / latéral | **0,28093 m** latéral avec S1 actif ; recul −0,28003, gauche +0,28007, droite −0,28017 m (avant S1) | non mesuré | `[P]` `preuves/2027-01-01-rotation/lat-02`, `series/dir-*` |
 | Backend factice (sans Gazebo) | 0,98046 m, écart 0,045 % avec le SIL | sans objet | `[P]` `series/factice-01` |
-| Rotation à vitesse constante | 0,1 / 0,3 / 1,0 rad/s : 0,00 % sur la vitesse établie, −1,63 % au plus sur la moyenne | non mesuré | `[P]` `preuves/2027-01-01-carto/b7-rotation.json` |
-| Rotation par goal (`dyaw` 1,57) | **échec avant correctif** : 1,1992 rad puis `NO_PROGRESS` ; non rejoué depuis `712d3ff`. `fix-tourne-01` est écarté (essai invalide, matrice IMU inversée) | non mesuré | `[P]` `series/dir-tourneG-01` |
+| Rotation à vitesse constante | 0,1 / 0,3 / 1,0 rad/s : **0,00 %** sur la vitesse établie, −1,16 % au plus sur la moyenne | non mesuré | `[P]` `preuves/2027-01-01-rotation/b7b8/` |
+| Rotation par goal (`dyaw` ±1,57), S1 actif | **6/6 conformes** : ±1,5505 rad, écart max 1,14°, 0 `invalid_input`, inclinaison 0,45° max | non mesuré | `[P]` `preuves/2027-01-01-rotation/` (`rotG-02`, `rotD-02`) |
 | Intrinsèques caméras | fx = **554,383** sur couleur et profondeur, `astra_optical_frame`, 640 × 480 | non mesuré | `[P]` `preuves/2027-01-01-carto/b8-cameras.json` |
 | Pince (six articulations, trois poses) | **10 vérifications sur 10**, écart 0,0 rad, six articulations en mouvement à chaque phase | exécute (mesures du 2026-11-11) | `[P]` `preuves/2027-01-01-carto/b9-pince.json` |
 | MoveIt planifie et exécute | **4 buts sur 4**, code 1 (`SUCCESS`), écart max 0,00951 rad | non intégré | `[P]` `preuves/2027-01-01-carto/b10-moveit.json` |
@@ -79,8 +78,7 @@ recopiée dans `preuves/`.
 - Tout ce qui concerne le **sol réel** : glissement, dérive d'odométrie embarquée, distance
   d'arrêt. Les 0,05 mm de dispersion sont la signature d'un banc déterministe où `/odom`
   recopie la pose Gazebo à 0,1 mm près.
-- La **rotation**, dans quelque sens que ce soit : le seul essai disponible précède le correctif
-  du châssis, et le rejeu avec S1 est la prochaine tâche (P1-03).
+- La **rotation sur le robot** : elle est prouvée en simulation, pas sur le sol réel.
 - La **saisie d'un objet** : aucune saisie réelle n'a été refaite depuis le 2026-11-11, et la
   hauteur du sol sous `base_link` n'est pas tranchée (7,6 cm au modèle, 6,4 cm mesurés).
 - La **carte 2D et le nuage 3D** de ce dépôt : les chiffres cités viennent d'un autre banc.
