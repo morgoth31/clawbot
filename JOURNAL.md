@@ -53,9 +53,17 @@ Cause     : **rotation d'un journal volatil**. `/var/log/journal` absent, donc t
             entrée 19:34:57 pour un démarrage à 18:04). Un service consommait la rétention à lui seul :
             `clawbot-capability-manager`, 269 148 entrées, dont deux lignes sudo par unité et par cycle
             de réconciliation (5 s).
-Écarté   : l'hypothèse `LogLevelMax` ou d'une limitation de débit propre aux unités. Aucun fait ne la
-            soutient : les messages WARNING de systemd passent, et les entrées du gestionnaire sont
-            présentes par dizaines de milliers.
+Écarté   : l'hypothèse `LogLevelMax` ou d'une limitation de débit propre aux unités. **Mesuré le
+            2027-01-01 par l'opérateur** : `systemctl show clawbot-reflexes -p LogLevelMax` rend
+            `LogLevelMax=-1`, c'est-à-dire aucun filtrage. Et `RateLimitBurst`/`RateLimitIntervalSec`
+            ne sont pas des propriétés d'unité mais des réglages globaux de journald : leur absence
+            dans la sortie ne prouve rien.
+Preuve    : rétention mesurée à 10:58 — plus ancienne entrée 05:29:17, segments de 41 Mo produits
+            toutes les ~46 min, 281,9 Mo au total. Le service a démarré à 00:03:32 (monotonic
+            21 585 s, machine démarrée à 18:04), soit 6 h 55 avant la mesure et **5 h 26 avant la plus
+            ancienne entrée conservée** : sa ligne de démarrage a existé puis a été supprimée par
+            rotation. Conséquence à retenir : sur ce robot, aucune preuve mise au journal ne survit
+            plus de six heures.
 Correctifs préparés (aucun déployé, phase 6) :
             1. `backend.py` — `systemctl is-active` et `is-failed` sont des lectures, sans sudo ;
                5 tests ajoutés, fichier sudoers régénéré (30 lignes, sans joker).
