@@ -22,6 +22,10 @@
                                 au moteur physique (Gazebo).
     controleurs chemin du YAML de contrôleurs (plugin gz_ros2_control, mode sim seulement)
     capteurs    true | false  — capteurs Gazebo (LiDAR, IMU, Astra, caméra de pince)
+    pose_initiale zero | transport
+                              — pose articulaire posée au chargement par gz_ros2_control
+                                (paramètre initial_value de chaque interface d'état) ;
+                                `transport` = pose repos validée d'arm_controller.yaml
 
   Provenance des valeurs : toutes les masses, inerties, origines et limites sont reprises à
   l'identique de `urdf/clawbot_x3plus.urdf`. Les dimensions des primitives de collision sont
@@ -35,10 +39,21 @@
   <xacro:arg name="collisions" default="primitives"/>
   <xacro:arg name="capteurs" default="true"/>
   <xacro:arg name="controleurs" default="/ws/clawbot_sim/config/controleurs.yaml"/>
+  <xacro:arg name="pose_initiale" default="zero"/>
 
   <xacro:property name="backend" value="$(arg backend)"/>
   <xacro:property name="collisions" value="$(arg collisions)"/>
   <xacro:property name="capteurs" value="$(arg capteurs)"/>
+  <xacro:property name="pose_initiale" value="$(arg pose_initiale)"/>
+  <!-- Pose de transport (étape 3.1) : celle d'`initial_positions` et d'
+       `initial_grip_position` dans clawbot_arm_controller/config/arm_controller.yaml —
+       la pose repos validée par l'opérateur, servos [90, 180, 0, 0, 90, 149], exactement
+       la cible de `cible_transport` (preparer_transport_sim.py). Avec
+       `pose_initiale:=transport`, chaque `initial_value` ci-dessous la pose au
+       chargement ; toute autre valeur laisse les articulations à zéro. -->
+  <xacro:property name="en_transport" value="${pose_initiale == 'transport'}"/>
+  <xacro:property name="transport_bras" value="${[0.0, 1.570796, -1.570796, -1.570796, 0.0]}"/>
+  <xacro:property name="transport_pince" value="${-0.265222}"/>
   <xacro:arg name="maillages" default="package://yahboomcar_description/meshes"/>
 
   <!-- ══════════════════════════════════════════════════════════════════════════
@@ -114,11 +129,14 @@
     </collision>
   </xacro:macro>
 
-  <!-- Une articulation commandée en position par ros2_control. -->
-  <xacro:macro name="joint_controle" params="nom">
+  <!-- Une articulation commandée en position par ros2_control. `initial` : position posée
+       au chargement par gz_ros2_control, qui lit le paramètre `initial_value` de
+       l'interface d'état de position et place réellement l'articulation (étape 3.1) ;
+       0 par défaut. -->
+  <xacro:macro name="joint_controle" params="nom initial:=0.0">
     <joint name="${nom}">
       <command_interface name="position"/>
-      <state_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">${initial}</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
   </xacro:macro>
@@ -389,6 +407,16 @@
        Pince articulée : un doigt moteur (grip_joint) et cinq doigts asservis
        ══════════════════════════════════════════════════════════════════════════ -->
 
+  <!-- Multiplicateurs des cinq doigts asservis : déclarés ici une seule fois, lus à la
+       fois par le <mimic> ci-dessous et par la pose initiale du bloc ros2_control. La
+       consigne de transport d'un doigt est transport_pince × son multiplicateur,
+       calculée depuis cette même source, jamais recopiée à la main. -->
+  <xacro:property name="mult_rlink_joint2" value="-1"/>
+  <xacro:property name="mult_rlink_joint3" value="1"/>
+  <xacro:property name="mult_llink_joint1" value="-1"/>
+  <xacro:property name="mult_llink_joint2" value="1"/>
+  <xacro:property name="mult_llink_joint3" value="-1"/>
+
   <xacro:lien nom="rlink1" masse="0.00117883201961805"
               com="0.00653227489887718 0.000416767821288678 0.000980984132845697"
               ixx="3.30415008842026E-08" ixy="8.05114594599862E-09" ixz="-1.46441757999184E-10"
@@ -416,7 +444,7 @@
     <parent link="rlink1"/>
     <child link="rlink2"/>
     <axis xyz="0 0 1"/>
-    <mimic joint="grip_joint" multiplier="-1"/>
+    <mimic joint="grip_joint" multiplier="${mult_rlink_joint2}"/>
   </joint>
 
   <xacro:lien nom="rlink3" masse="0.00087627"
@@ -431,7 +459,7 @@
     <parent link="arm_link5"/>
     <child link="rlink3"/>
     <axis xyz="0 0 1"/>
-    <mimic joint="grip_joint" multiplier="1"/>
+    <mimic joint="grip_joint" multiplier="${mult_rlink_joint3}"/>
   </joint>
 
   <xacro:lien nom="llink1" masse="0.00121010771282268"
@@ -446,7 +474,7 @@
     <parent link="arm_link5"/>
     <child link="llink1"/>
     <axis xyz="0 0 1"/>
-    <mimic joint="grip_joint" multiplier="-1"/>
+    <mimic joint="grip_joint" multiplier="${mult_llink_joint1}"/>
   </joint>
 
   <xacro:lien nom="llink2" masse="0.0024469"
@@ -461,7 +489,7 @@
     <parent link="llink1"/>
     <child link="llink2"/>
     <axis xyz="0 0 1"/>
-    <mimic joint="grip_joint" multiplier="1"/>
+    <mimic joint="grip_joint" multiplier="${mult_llink_joint2}"/>
   </joint>
 
   <xacro:lien nom="llink3" masse="0.00087627"
@@ -476,7 +504,7 @@
     <parent link="arm_link5"/>
     <child link="llink3"/>
     <axis xyz="0 0 1"/>
-    <mimic joint="grip_joint" multiplier="-1"/>
+    <mimic joint="grip_joint" multiplier="${mult_llink_joint3}"/>
   </joint>
 
   <!-- ══════════════════════════════════════════════════════════════════════════
@@ -646,17 +674,17 @@
          bloc dans la description publiée par robot_state_publisher. -->
     <ros2_control name="clawbot_sim" type="system">
       <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
-      <xacro:joint_controle nom="arm_joint1"/>
-      <xacro:joint_controle nom="arm_joint2"/>
-      <xacro:joint_controle nom="arm_joint3"/>
-      <xacro:joint_controle nom="arm_joint4"/>
-      <xacro:joint_controle nom="arm_joint5"/>
-      <xacro:joint_controle nom="grip_joint"/>
-      <xacro:joint_controle nom="rlink_joint2"/>
-      <xacro:joint_controle nom="rlink_joint3"/>
-      <xacro:joint_controle nom="llink_joint1"/>
-      <xacro:joint_controle nom="llink_joint2"/>
-      <xacro:joint_controle nom="llink_joint3"/>
+      <xacro:joint_controle nom="arm_joint1" initial="${transport_bras[0] if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="arm_joint2" initial="${transport_bras[1] if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="arm_joint3" initial="${transport_bras[2] if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="arm_joint4" initial="${transport_bras[3] if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="arm_joint5" initial="${transport_bras[4] if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="grip_joint" initial="${transport_pince if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="rlink_joint2" initial="${transport_pince * mult_rlink_joint2 if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="rlink_joint3" initial="${transport_pince * mult_rlink_joint3 if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="llink_joint1" initial="${transport_pince * mult_llink_joint1 if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="llink_joint2" initial="${transport_pince * mult_llink_joint2 if en_transport else 0.0}"/>
+      <xacro:joint_controle nom="llink_joint3" initial="${transport_pince * mult_llink_joint3 if en_transport else 0.0}"/>
     </ros2_control>
 
     <gazebo>

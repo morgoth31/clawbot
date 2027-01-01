@@ -48,7 +48,7 @@ def _commande(nom: str) -> str:
 
 
 def generer(sortie: str, backend: str, collisions: str, controleurs: str,
-            capteurs: str) -> dict:
+            capteurs: str, pose_initiale: str = "zero") -> dict:
     os.makedirs(sortie, exist_ok=True)
     urdf = os.path.join(sortie, "modele.urdf")
     sdf = os.path.join(sortie, "modele.sdf")
@@ -57,7 +57,8 @@ def generer(sortie: str, backend: str, collisions: str, controleurs: str,
         subprocess.run(
             [_commande("xacro"), XACRO,
              f"backend:={backend}", f"collisions:={collisions}",
-             f"capteurs:={capteurs}", f"controleurs:={controleurs}"],
+             f"capteurs:={capteurs}", f"controleurs:={controleurs}",
+             f"pose_initiale:={pose_initiale}"],
             stdout=flux, check=True)
 
     with open(sdf, "w", encoding="utf-8") as flux:
@@ -295,10 +296,13 @@ def main(argv: list[str] | None = None) -> int:
                          choices=("primitives", "maillages"))
     parseur.add_argument("--capteurs", default="true", choices=("true", "false"))
     parseur.add_argument("--controleurs", default="/ws/clawbot_sim/config/controleurs.yaml")
+    # Pose posée au chargement par gz_ros2_control (initial_value des interfaces d'état).
+    parseur.add_argument("--pose-initiale", default="zero",
+                         choices=("zero", "transport"))
     args = parseur.parse_args(argv)
 
     rapport = generer(args.sortie, args.backend, args.collisions, args.controleurs,
-                      args.capteurs)
+                      args.capteurs, args.pose_initiale)
     print("\n".join(rapport["lignes"]))
     if rapport["mobiles_perdues"] or rapport["ecarts"] or rapport["ecarts_capteurs"]:
         print("ERREUR : la conversion a perdu ou déplacé un élément de la description",

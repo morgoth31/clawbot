@@ -46,6 +46,22 @@ RENDU_FLAGS = (["--headless-rendering"]
                else [])
 
 
+def _pose_initiale() -> str:
+    """Pose initiale des articulations au chargement, lue AVANT la résolution des arguments.
+
+    Le modèle est généré au chargement du fichier de lancement (voir CAPTEURS_SIM plus
+    haut) : un `LaunchConfiguration` n'est pas encore résolu à cet instant. Deux sources,
+    dans cet ordre : `pose_initiale:=valeur` sur la ligne de commande de `ros2 launch`
+    (c'est ce que passe essai_sil.sh), sinon la variable d'environnement POSE_INITIALE,
+    sinon `zero`. L'argument de lancement du même nom est déclaré pour l'aide et la
+    cohérence ; c'est cette fonction qui alimente le générateur.
+    """
+    for argument in sys.argv:
+        if argument.startswith("pose_initiale:="):
+            return argument.split(":=", 1)[1]
+    return os.environ.get("POSE_INITIALE", "zero")
+
+
 def _lire(chemin: str, repli: str) -> str:
     """Lit un fichier du dépôt, avec un repli explicite pour un clone installé ailleurs."""
     for candidat in (chemin, repli):
@@ -135,10 +151,13 @@ def generate_launch_description() -> LaunchDescription:
         controleurs_yaml = os.path.join(RACINE_DEPOT, "clawbot_sim", "config",
                                         "controleurs.yaml")
     modele_sdf = os.path.join(SORTIE_MODELE, "modele.sdf")
+    pose_initiale = _pose_initiale()
+    if pose_initiale not in ("zero", "transport"):
+        raise RuntimeError(f"pose_initiale inconnue : {pose_initiale}")
     generation = subprocess.run(
         [sys.executable, generateur, "--sortie", SORTIE_MODELE, "--backend", "sim",
          "--collisions", "primitives", "--capteurs", CAPTEURS_SIM,
-         "--controleurs", controleurs_yaml],
+         "--controleurs", controleurs_yaml, "--pose-initiale", pose_initiale],
         capture_output=True, text=True)
     if generation.returncode != 0:
         raise RuntimeError("génération de la description échouée :\n"
@@ -208,6 +227,13 @@ def generate_launch_description() -> LaunchDescription:
                               description="sim | hil | robot"),
         DeclareLaunchArgument("monde", default_value="vide.sdf",
                               description="fichier de monde dans clawbot_sim/worlds"),
+        # Pose articulaire posée au chargement par gz_ros2_control (étape 3.1) :
+        # `transport` fait naître le robot dans la pose repos validée, `zero` (défaut)
+        # le laisse toutes articulations à zéro. Le backend factice démarre déjà au
+        # repos et ignore cet argument.
+        DeclareLaunchArgument(
+            "pose_initiale", default_value="zero",
+            description="pose articulaire au chargement : zero | transport"),
 
         LogInfo(msg=["clawbot ", LaunchConfiguration("backend"),
                      " : S1 + réflexe + exécutif ; backend ",
