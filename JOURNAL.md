@@ -25,6 +25,23 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — limites mesurées du banc (à lire avant tout résultat de simulation)
+
+Mesure    : `/scan` rend 2,0 à 2,1 Hz en simulation, contre **10,13 Hz** sur le LiDAR réel du robot
+            (mesuré le 2027-01-01 à l'arrêt, `/scan` domaine 28 : min 0,095 s, max 0,103 s, σ 1,6 ms).
+            Le modèle ne demande pourtant que 10 Hz (`urdf/clawbot.urdf.xacro:556`, `<update_rate>10`).
+Limite    : **scan à 2 Hz : réflexe et SLAM non représentatifs en simulation.** Tout essai de réflexe
+            ou de SLAM en SIL est à qualifier de « non représentatif » jusqu'à ce que la cadence
+            atteigne celle du LiDAR réel.
+Cause     : le conteneur rend en **logiciel**. Trace du serveur : « [Ogre2RenderEngine.cc:405]
+            Unable to open display: . Trying to run in headless mode. » et `glxinfo -B` →
+            « OpenGL renderer string: llvmpipe (LLVM 15.0.7, 256 bits) », alors que `nvidia-smi`
+            répond dans le même conteneur. Le runtime NVIDIA ne monte les bibliothèques graphiques
+            que si `NVIDIA_DRIVER_CAPABILITIES` les demande (défaut : `compute,utility`), et aucun
+            `DISPLAY` n'était transmis. Preuve inverse : avec `NVIDIA_DRIVER_CAPABILITIES=all` et
+            `DISPLAY=:1` sur l'écran de la station, `glxinfo -B` rend
+            « NVIDIA GeForce RTX 4060 Ti/PCIe/SSE2 ».
+
 ## 2026-12-31 — simulation Gazebo : quatre verrous levés, un reste intermittent
 
 Fait      : chaîne SIL reprise de bout en bout. Quatre causes distinctes trouvées et corrigées :
