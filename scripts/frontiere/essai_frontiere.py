@@ -198,6 +198,10 @@ def main():
     # C — geste, angles mesurés, base pendant la réservation, retour au transport
     n.attendre(lambda: n.etat.get("bras_reserve") is False, 20.0)
     angles_avant = n.angles
+    # La pose de transport est celle qui est MESURÉE au départ, convertie par le mapping des
+    # servos. Envoyer zéro rad ne ramène pas le bras en transport : mesuré [90,90,90,90,90,149]
+    # au lieu de [90,180,0,0,90,149], donc la réservation restait ouverte.
+    transport_rad = _transport_en_radians(angles_avant)
     resultat = n.geste(GESTE)
     reserve = n.attendre(lambda: n.etat.get("bras_reserve") is True, 20.0)
     permis_pendant = n.etat.get("permis_base")
@@ -216,7 +220,7 @@ def main():
         "angles_demandes_rad": GESTE,
         "base_pendant_reservation_m": round(deplacement_c, 4)}
 
-    retour = n.geste([0.0, 0.0, 0.0, 0.0, 0.0])
+    retour = n.geste(transport_rad)
     ferme = n.attendre(lambda: n.etat.get("bras_reserve") is False
                        and n.etat.get("permis_base") == "autonomous", 45.0)
     res["phases"]["C_retour_transport"] = {"resultat": retour, "reservation_fermee": ferme,
@@ -241,6 +245,19 @@ def main():
     res["criteres"] = criteres
     res["statut"] = "CONFORME" if all(criteres.values()) else "NON_CONFORME"
     _ecrire(dossier, res)
+
+
+def _transport_en_radians(angles_deg):
+    """Pose de transport en radians, déduite de la mesure et du mapping des servos."""
+    if not angles_deg:
+        return [0.0] * 5
+    try:
+        from clawbot_arm_controller.servo_mapping import default_arm_specs
+        specs = default_arm_specs()
+        return [round(spec.to_joint_rad(float(deg)), 6)
+                for spec, deg in zip(specs, angles_deg[:len(specs)])]
+    except Exception:
+        return [0.0] * 5
 
 
 def _ecrire(dossier, res):
