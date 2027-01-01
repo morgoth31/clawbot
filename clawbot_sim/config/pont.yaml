@@ -52,22 +52,27 @@
   direction: ROS_TO_GZ
 
 # Caméra de profondeur (Astra). Gazebo publie la profondeur brute sur /astra en 32FC1 —
-# des mètres par pixel, sans facteur d'échelle — et les paramètres sur /camera_info.
+# des mètres par pixel, sans facteur d'échelle — et les paramètres sur
+# /astra/camera_info (topic frère de l'image).
 # Les noms ROS sont ceux qu'attendent RTAB-Map et la vision.
 - ros_topic_name: "/camera/depth/image_raw"
-  gz_topic_name: "/astra"
+  gz_topic_name: "/astra/image"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "ignition.msgs.Image"
   direction: GZ_TO_ROS
 
 - ros_topic_name: "/camera/color/image_raw"
-  gz_topic_name: "/astra_rgb"
+  gz_topic_name: "/astra_rgb/image"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "ignition.msgs.Image"
   direction: GZ_TO_ROS
 
+# Jusqu'à ignition-sensors 6.8.1, une `depth_camera` publie les intrinsèques par défaut du SDF
+# (fx 277, cx 160) au lieu des siennes (fx 554, cx 320) : les positions 3D sont fausses d'un
+# facteur deux. Corrigé en amont en 6.9.0 (PR gz-sensors #486). Les deux capteurs de l'Astra
+# ont la même pose, le même champ et la même taille : on lit donc ceux de la couleur.
 - ros_topic_name: "/camera/depth/camera_info"
-  gz_topic_name: "/camera_info"
+  gz_topic_name: "/astra_rgb/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "ignition.msgs.CameraInfo"
   direction: GZ_TO_ROS
@@ -78,7 +83,19 @@
 # L'image est exploitable visuellement ; CameraInfo et repère optique doivent
 # être vérifiés avant une localisation métrique.
 - ros_topic_name: "/wrist_camera/image_raw"
-  gz_topic_name: "/wrist_camera"
+  gz_topic_name: "/wrist_camera/image"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/color/camera_info"
+  gz_topic_name: "/astra_rgb/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/wrist_camera/camera_info"
+  gz_topic_name: "/wrist_camera/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
   direction: GZ_TO_ROS
