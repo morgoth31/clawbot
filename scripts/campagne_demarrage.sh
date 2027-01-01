@@ -12,7 +12,8 @@ RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 N=${N:-10}
 MONDE=${MONDE:-piece.sdf}
 BACKEND=${BACKEND:-sim}
-IMAGE=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+# Image par défaut : celle qui porte le correctif d'attente URDF bornée (gz_ros2_control 0.7.21).
+IMAGE=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-urdf}
 IMAGE_DEBUG=${CLAWBOT_IMAGE_DEBUG:-clawbot/debug:jammy}
 JETON=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 SONDES=${SONDES:-legeres}

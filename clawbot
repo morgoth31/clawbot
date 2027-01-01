@@ -23,7 +23,9 @@ set -eo pipefail
 
 RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
-IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
+# Image par défaut : celle qui porte le correctif d'attente URDF bornée (gz_ros2_control 0.7.21).
+# L'image non corrigée reste disponible sous le tag :humble pour comparer.
+IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-urdf}
 # Image du serveur MCP : `clawbot/ci:humble` parce que le paquet Python `mcp` n'est pas dans
 # l'image de simulation (constaté : ModuleNotFoundError dans lab-desktop, présent dans ci).
 IMAGE_MCP=${CLAWBOT_IMAGE_MCP:-clawbot/ci:humble}
