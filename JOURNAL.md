@@ -25,6 +25,30 @@ Problème  : la branche locale `main` du robot porte **13 commits absents de `v3
             **absente du journal** (pas « jamais présente »), et ne vit que dans ce fichier.
 Ensuite   : preuve 10/10 avec la valeur corrigée, puis phase 3 (trois valeurs consigne/odom/Gazebo).
 
+## 2027-01-01 — 30 démarrages bornés : 28 verts, et un discriminant net
+
+Mesure    : **28 verts, 2 indéterminés, 0 rouges** sur 30 essais propres (éditeurs (1,1) partout).
+            Scan 11,50-12,46 Hz (médiane 11,95) contre **10,13 Hz** pour le lidar réel : la cible de
+            fréquence est atteinte, le capteur simulé est désormais plus rapide que le physique.
+            RTF 0,56-0,69. Coût 2 min 20 par essai.
+Discriminant : **les 2 échecs sont les 2 seuls essais où une seconde création a été nécessaire.**
+            28/28 verts posent à la première tentative, 2/2 échecs posent à la seconde (+21 s). Sans
+            exception sur 30.
+Preuve que le modèle manque vraiment (et pas seulement d'être invisible) : son RTF vaut 0,923-0,928
+            sur les échecs contre 0,56-0,69 sur les verts. Le monde tourne *plus vite* parce qu'il n'a
+            ni lidar ni capteurs à simuler. Et la capture porte sur un serveur vivant (âge 157-158 s),
+            ce qui était le but de la borne de pose.
+Troisième faux positif : `/controller_manager/list_controllers` est annoncé par `ros2 service list`
+            alors que le `spawner` ne peut pas le joindre, et `/world/piece/create`, `/state`,
+            `/scene/info` sont annoncés **sans adresse de fournisseur**. Après les topics du pont
+            puis `/joint_states`, c'est le nom de service : sur ce banc, un nom annoncé ne prouve
+            pas qu'un service répond.
+Correctif : porte de disponibilité avant la première création — attendre que `ign model --list`
+            rende quelque chose (le sol suffit), 30 s au plus. C'est le seul témoin que le monde
+            fournit lui-même et qu'aucun pont ne peut imiter. Commit `c85b221`, validation de 30
+            essais relancée.
+Document   : cloud.hlimi.com/Clawbot/CAMPAGNE_DEMARRAGE_SIL_2027-01-01.md (13 210 octets, md5 vérifié).
+
 ## 2027-01-01 — nuit : 60 démarrages, une cause trouvée, un taux divisé par deux
 
 Mesure 1  : **54/60 verts** (GPU headless, capture active). 6 indéterminés, signature unique :
