@@ -153,8 +153,8 @@ class Saisie(Node):
 
     def __init__(self) -> None:
         super().__init__("scenario_pince")
-        self.bras = ActionClient(self, FollowJointTrajectory, "/bras_controller/follow_joint_trajectory")
-        self.pince = ActionClient(self, FollowJointTrajectory, "/pince_controller/follow_joint_trajectory")
+        self.bras = ActionClient(self, FollowJointTrajectory, "arm_controller/follow_joint_trajectory")
+        self.pince = ActionClient(self, FollowJointTrajectory, "grip_controller/follow_joint_trajectory")
         # Position réelle de la mâchoire : c'est elle qui distingue « la pince n'a rien
         # touché » (course complète atteinte) de « la pince tient quelque chose et ça
         # glisse » (course bloquée avant la consigne).
@@ -237,7 +237,7 @@ def main() -> int:
     noeud = Saisie()
     try:
         if not noeud.bras.wait_for_server(timeout_sec=60.0):
-            print("action /bras_controller absente : contrôleurs non chargés", file=sys.stderr)
+            print("action arm_controller absente : arm_trajectory_server ne tourne pas", file=sys.stderr)
             return 1
         depart = pose_cube()
         if depart is None:

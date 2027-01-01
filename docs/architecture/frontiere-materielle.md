@@ -131,3 +131,26 @@ Lancement, dans les trois modes :
 
 Sans graphe, seuls les contrôles statiques s'exécutent, et le test le dit au lieu de passer
 silencieusement.
+
+## 6. Contrôle final du geste — proposition, **non appliquée**
+
+`arm_trajectory_server` publie les consignes de servo puis rend `SUCCEEDED` dès que la
+trajectoire est écoulée, **sans jamais comparer ce qui est mesuré à ce qui est demandé**. C'est
+ce qui a rendu silencieuse la panne de `servos_simules` : deux rejeux ont conclu « geste
+exécuté » alors qu'aucun servo n'avait bougé.
+
+Proposition, à appliquer quand l'opérateur l'aura validée :
+
+1. À la fin du mouvement, lire `/arm/servo_angles` (degrés entiers, un servo par message) et le
+   comparer, servo par servo, à l'angle demandé converti par `servo_mapping.to_servo_deg()`.
+2. **Tolérance : ±2°.** Elle n'est pas arbitraire : le message porte des degrés entiers, donc
+   la quantification vaut 0,5° ; la campagne B.10 a mesuré un écart final inférieur à 0,02 rad
+   (1,15°) sur quatre buts. 2° couvre la quantification et l'écart déjà constaté, sans
+   absorber un servo qui n'a pas bougé.
+3. **Échec explicite** au-delà : rendre `ABORTED` avec, pour chaque articulation, l'angle
+   demandé, l'angle mesuré et l'écart. Un geste non exécuté doit être un échec, pas un succès
+   silencieux.
+4. **Servo 4 du robot** : sa mesure est invalide (il renvoie −5°, il est dans `passive_joints`).
+   Il est donc **exclu de la comparaison**, et le résultat le dit — « 5 axes sur 6 vérifiés,
+   servo 4 non mesurable » — au lieu de laisser croire à une vérification complète. En
+   simulation, le servo 4 mesure normalement : le contrôle y porte sur 6 axes.
