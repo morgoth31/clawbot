@@ -43,6 +43,19 @@ MOTIF_FAULT = "FAULT_LATCHED"
 MOTIF_MESURE = "MESURE_INDISPENSABLE_PERIMEE"
 
 
+def permis_valide(t_publication: float, t_maintenant: float,
+                  validite_s: float = PERMIS_VALIDITE_S) -> bool:
+    """Le permis publié vaut-il encore ?
+
+    C'est la seule chose qui arrête la base quand le nœud d'état meurt : il n'a plus personne
+    pour publier « blocked », donc l'expiration du dernier permis doit suffire. Un permis dont
+    l'horodatage vient du futur (horloge qui recule) est refusé : mieux vaut un arrêt qu'une
+    autorisation fondée sur une mesure impossible.
+    """
+    age = float(t_maintenant) - float(t_publication)
+    return 0.0 <= age <= float(validite_s)
+
+
 @dataclass(frozen=True)
 class Mesures:
     """Âges des mesures indispensables, en secondes. `None` vaut « jamais reçue »."""
