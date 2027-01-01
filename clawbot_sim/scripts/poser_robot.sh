@@ -85,12 +85,18 @@ while :; do
 done
 
 etat_transport() {
-    # Combien de services le monde annonce-t-il, et combien de modèles voit-il ? Relevé *avant* et
-    # *après* chaque création : c'est ce couple qui dira si le transport se casse avant (cause) ou
-    # après (conséquence) la requête de création.
-    printf 'services=%s modeles=%s' \
-        "$(ign service -l 2>/dev/null | grep -c '/world/')" \
-        "$(ign model --list 2>/dev/null | grep -c . || true)"
+    # Nombre de modèles visibles par le monde. Relevé avant et après chaque création : c'est lui qui
+    # dit de quel côté tombe la panne.
+    #
+    # Mesure du 2027-01-01 (30 essais, campagne 11:40) : dans tous les cas `modeles` vaut 8 avant la
+    # création. Après, il vaut **9** quand tout va bien (le modèle est bien entré) et **1** dans les
+    # quatre échecs « transport muet ». La chute est donc contemporaine de la création, pas
+    # antérieure.
+    #
+    # Le relevé ne porte plus que sur les modèles : `ign service -l` ajoutait un second appel sur le
+    # même transport au pire moment, et cette campagne a rendu 24/30 là où les deux précédentes
+    # rendaient 28/30 et 29/30 — la sonde pesait plus lourd que ce qu'elle mesurait.
+    ign model --list 2>/dev/null | grep -c . || true
 }
 
 for essai in $(seq 1 "$TENTATIVES"); do
@@ -104,11 +110,11 @@ for essai in $(seq 1 "$TENTATIVES"); do
     fi
     # Création tentée sans condition : le client attend lui-même le service, et un échec de
     # découverte côté `ign` ne doit plus empêcher la pose.
-    horodate "essai $essai : create (délai ${DELAI_TENTATIVE}s) — avant : $(etat_transport)"
+    horodate "essai $essai : create (délai ${DELAI_TENTATIVE}s) — modeles avant : $(etat_transport)"
     timeout "$DELAI_TENTATIVE" ros2 run ros_gz_sim create -world "$MONDE" -file "$FICHIER" \
         -name "$NOM" -x 0 -y 0 -z 0.01 >/dev/null 2>&1 || horodate "essai $essai : create sans réponse"
     sleep 1
-    horodate "essai $essai : après create — $(etat_transport)"
+    horodate "essai $essai : après create — modeles : $(etat_transport)"
     if modele_visible; then
         horodate "modèle $NOM posé dans le monde $MONDE (essai $essai, liste des modèles)"
         exit 0
