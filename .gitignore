@@ -38,3 +38,6 @@ yahboomcar_slam/params/ORBvoc.txt
 .diag/
 .hermes/plans/
 .carto/
+
+# sorties brutes des series de rejeu (les preuves versees sont dans docs/preuves/)
+tests/frontiere/
