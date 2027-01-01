@@ -1,4 +1,4 @@
-# Rejeu base / rotation / bras sur la frontière commune — 2027-01-02
+# Rejeu base / rotation / bras sur la frontière commune — 2027-01-01
 
 Branche `feat/safety-state-p2-01`, commit `c1c6749`. Simulation, conteneur
 `clawbot/lab-desktop:humble-carto`, domaine 30, `IGN_PARTITION=frontiere4`, un seul Gazebo.
@@ -21,7 +21,7 @@ monde:=piece.sdf pose_initiale:=transport autorite:=etat odometrie:=pont`.
 | le bras bouge par l'action | **angles identiques avant/après** : 90, 180, 0, 0, 90, 149 | **échoué** |
 | base immobile pendant le geste | **0,2352 m** | voir ci-dessous |
 
-## Série du 2027-01-02 (après le correctif) : 0 conforme sur 5, mais deux mesures acquises
+## Série du 2027-01-01 (après le premier correctif) : 0 conforme sur 5, mais deux mesures acquises
 
 | Attendu | Mesuré | Preuve |
 |---|---|---|
@@ -85,7 +85,7 @@ la fenêtre de réservation, pas après l'avoir attendue.
 
 `mesure.json` — la mesure brute du rejeu (phases, angles, déplacements).
 
-## Série neuve du 2027-01-03 : **base et permis conformes, geste non conforme**
+## Série neuve du 2027-01-01 : **base et permis conformes, geste non conforme**
 
 > **Relecture du 2027-01-01, 23 h 50 : le critère « geste » n'est pas tenu, 0/5.** Le but
 > `[0.35, -0.30, 0.20, 0, 0]` rad vaut `[110, 73, 101, 90, 90]` degrés servo ; la mesure est
