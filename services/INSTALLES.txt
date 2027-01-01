@@ -1,0 +1,34 @@
+# Unités que le déploiement installe dans /etc/systemd/system, par lien vers ce dépôt.
+# Source : relevé du 2027-01-01 sur jetson@yahboom, 26 liens, plus les deux unités de P2-01.
+#
+# `clawbot-safety-arbitrator.service` n'y figure pas : la décision C04 lui a retiré
+# l'autorité de vitesse au profit du réflexe, et P2-01 lui retire l'état et le permis. Il
+# reste dans le dépôt pour mémoire, il n'est plus installé ni activé.
+clawbot-arm-controller.service
+clawbot-arm-guard.service
+clawbot-capability-manager.service
+clawbot-description.service
+clawbot-director.service
+clawbot-docs.service
+clawbot-ekf.service
+clawbot-health-monitor.service
+clawbot-health.service
+clawbot-joy-teleop.service
+clawbot-lidar.service
+clawbot-mission-executive.service
+clawbot-nav2.service
+clawbot-reflexes.service
+clawbot-safety-state.service
+clawbot-sentinel.service
+clawbot-skill-server.service
+clawbot-slam.service
+clawbot-wrist-camera.service
+clawbot-yolo.service
+orbbec-camera.service
+ros2-driver-node.service
+ros2-hardware-service.service
+ros2-llm-bridge-cpp.service
+ros2-llm-bridge.service
+rosbridge.service
+yahboom_oled.service
+yolo-detector.service

@@ -72,11 +72,17 @@ class SafetyAuthority:
         stale_s: float = STALE_S,
         operator_token: Optional[str] = None,
         allow_holonomic_unqualified: bool = False,
+        jeton_obligatoire: bool = False,
     ) -> None:
         self.cmd_timeout_s = float(cmd_timeout_s)
         self.stale_s = float(stale_s)
         self._operator_token: Optional[str] = operator_token
-        self.allow_holonomic_unqualified: bool = bool(allow_holonomic_unqualified)
+        self.allow_holonomic_unqualified = bool(allow_holonomic_unqualified)
+        # P2-01 : un nœud de terrain refuse d'armer s'il n'a aucun jeton à comparer. Sans ce
+        # drapeau, l'absence de jeton configuré vaut « pas d'authentification requise », ce qui
+        # est un fail-open. Le banc et les tests unitaires gardent le comportement historique ;
+        # le nœud `clawbot-safety-state` construit son autorité avec `jeton_obligatoire=True`.
+        self.jeton_obligatoire = bool(jeton_obligatoire)
 
         self.global_state: GlobalState = GlobalState.BOOT_INHIBITED
         self.estop_latched: bool = False
@@ -95,6 +101,8 @@ class SafetyAuthority:
         req = (requester or "").strip().lower()
         if req in FORBIDDEN_RESET_REQUESTERS:
             return False, f"demandeur interdit: {requester!r}"
+        if self._operator_token is None and self.jeton_obligatoire:
+            return False, "aucun jeton operateur configure : armement refuse"
         if self._operator_token is not None:
             if not auth_token or not hmac.compare_digest(auth_token, self._operator_token):
                 return False, "jeton operateur invalide ou absent"

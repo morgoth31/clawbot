@@ -22,11 +22,13 @@ from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu, LaserScan
 from std_msgs.msg import Bool, Float32, Int32MultiArray, String
 from std_srvs.srv import Trigger
 
 from .arm_proprioception import ArmProprioception
+from .interlock import BaseArmInterlock, Mesures
 from .base_proprioception import (
     ImuAttitudeEstimator,
     QualityStatus,
@@ -68,8 +70,16 @@ def _qos_latched() -> QoSProfile:
 class Arbitrator(Node):
     """Autorité unique S1 de la base, câblée sur SafetyAuthority (BOOT_INHIBITED au démarrage)."""
 
-    def __init__(self, context=None):
-        super().__init__("safety_arbitrator", context=context)
+    def __init__(self, context=None, avec_sortie_vitesse: bool = True,
+                 nom: str = "safety_arbitrator"):
+        """`avec_sortie_vitesse=False` donne le nœud d'état et de permis de P2-01.
+
+        Ce mode **ne crée aucun éditeur `/cmd_vel_safe`** : l'autorité de vitesse reste au
+        réflexe S1 (décision C04). Il publie l'armement, l'état et le permis, et rien d'autre.
+        """
+        super().__init__(nom, context=context)
+        self._avec_sortie = bool(avec_sortie_vitesse)
+        self.interlock = BaseArmInterlock()
         self._horloge = monotonic
         self._horodatages_hors_referentiel = 0
         self._declarer_parametres()
@@ -95,6 +105,7 @@ class Arbitrator(Node):
         self._last_volt_v = None
         self._last_volt_mono = None
         self._last_imu = None
+        self._last_odom_mono = None
         self._estop_hw_active = False
         self._durees = []
         self.derniere_sortie = (0.0, 0.0, 0.0)
@@ -107,17 +118,22 @@ class Arbitrator(Node):
             "max_callback_ms": 0.0,
         }
 
-        self.pub_safe = self.create_publisher(Twist, "/cmd_vel_safe", 10)
+        self.pub_safe = (
+            self.create_publisher(Twist, "/cmd_vel_safe", 10) if self._avec_sortie else None
+        )
         self.pub_hold = self.create_publisher(Bool, "/safety/hold", _qos_latched())
         self.pub_state = self.create_publisher(String, "/safety/state", _qos_latched())
         # Volatile : un nouveau réflexe ne reçoit pas un ancien permis retenu.
         self.pub_reflex_permit = self.create_publisher(String, "/safety/reflex_permit", 1)
 
-        for nom, entree in self._entrees.items():
-            qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-            self.create_subscription(
-                Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
-            )
+        if self._avec_sortie:
+            for nom, entree in self._entrees.items():
+                qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+                self.create_subscription(
+                    Twist, entree["topic"], lambda msg, n=nom: self._on_input(n, msg), qos
+                )
+        # Vitesse MESURÉE : `base_speed_zero` ne se déduit jamais d'une consigne.
+        self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data)
 
         self.create_subscription(Bool, "/teleop/deadman", self._on_deadman, 10)
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
@@ -310,14 +326,72 @@ class Arbitrator(Node):
             self.arm_prop.record_measured(idx, float(raw), acquired_mono_s=now, received_mono_s=now)
         self._noter_duree(debut)
 
+    def on_odom(self, msg: Odometry) -> None:
+        """Vitesse mesurée de la base. C'est la seule source de `base_speed_zero`."""
+        v = msg.twist.twist
+        self._last_odom_mono = self._now_mono()
+        self.interlock.observe_base(math.hypot(float(v.linear.x), float(v.linear.y)),
+                                    self._last_odom_mono)
+
     def _sensors_healthy(self, now: float) -> bool:
         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
 
+    def _tick_etat(self, now: float) -> None:
+        """Mode P2-01 : armement, état, permis. Aucune vitesse n'est publiée."""
+        scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
+        batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
+        arm_ok, _ = self.arm_prop.is_in_transport_envelope(now)
+        self.interlock.observe_bras(en_transport=bool(arm_ok), actif=not bool(arm_ok), t=now)
+
+        if self._last_imu is not None:
+            att = self.imu_est.evaluate(
+                self._last_imu["quat"], self._last_imu["cov0"], self._last_imu["accel"],
+                self._last_imu["acq"], self._last_imu["rx"], now,
+            )
+            age_imu = (now - self._last_imu["acq"]) if self._last_imu else 99.0
+            del att
+        else:
+            age_imu = 99.0
+        age_scan = scan.acquisition_age_s if scan.acquisition_age_s is not None else 99.0
+        age_volt = batt.acquisition_age_s if batt.acquisition_age_s is not None else 99.0
+        age_odom = (now - self._last_odom_mono) if self._last_odom_mono is not None else None
+        age_arm = self.arm_prop.age_s(now) if hasattr(self.arm_prop, "age_s") else None
+        if age_arm is None:
+            age_arm = 0.0 if arm_ok else None
+
+        mesures = Mesures(age_odom_s=age_odom, age_scan_s=age_scan, age_imu_s=age_imu,
+                          age_voltage_s=age_volt, age_arm_s=age_arm)
+        dec = self.interlock.decision(now, mesures, estop_latche=self.authority.estop_latched,
+                                      etat=self.authority.global_state.value)
+
+        self.pub_hold.publish(Bool(data=bool(dec.hold)))
+        self.pub_reflex_permit.publish(String(data=dec.permis_base))
+        self.etat = {
+            "state": self.authority.global_state.value,
+            "source": None,
+            "estop_latched": self.authority.estop_latched,
+            "base_speed_zero": bool(dec.base_speed_zero),
+            "reason": dec.motif,
+            "hold": bool(dec.hold),
+            "motif_hold": dec.motif_hold,
+            "bras_reserve": bool(dec.reservation_bras),
+            "permis_base": dec.permis_base,
+            "invalider_commandes_base": bool(dec.invalider_commandes_base),
+            "resume_required": self.authority.resume_required,
+            "protective_stop": self.authority.protective_stop_reason or None,
+            "max_callback_ms": self.max_callback_ms(),
+        }
+        self.pub_state.publish(String(data=json.dumps(self.etat, sort_keys=True)))
+
     def tick(self) -> None:
         debut = perf_counter()
         now = self._now_mono()
+        if not self._avec_sortie:
+            self._tick_etat(now)
+            self._noter_duree(debut)
+            return
 
         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
@@ -377,6 +451,8 @@ class Arbitrator(Node):
         self.pub_reflex_permit.publish(String(data=self.authority.permis_reflexe(arm_ok, now)))
 
     def on_shutdown(self) -> None:
+        if self.pub_safe is None:
+            return
         for _ in range(3):
             try:
                 self.pub_safe.publish(Twist())

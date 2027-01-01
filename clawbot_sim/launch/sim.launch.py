@@ -28,7 +28,8 @@ import sys
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, TimerAction
-from launch.conditions import IfCondition, UnlessCondition
+from launch.conditions import IfCondition
+from launch.substitutions import PythonExpression, UnlessCondition
 from launch.substitutions import IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
@@ -203,6 +204,10 @@ def generate_launch_description() -> LaunchDescription:
                               description="ouvrir RViz2 (station avec écran)"),
         DeclareLaunchArgument("headless", default_value="true",
                               description="Gazebo sans interface graphique"),
+        DeclareLaunchArgument(
+            "autorite", default_value="arbitre",
+            description="qui publie /safety/state et /safety/reflex_permit : l'arbitre "
+                        "historique (défaut) ou le nœud d'état de P2-01"),
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
                               description="fichier du jeton qui autorise l'armement de S1"),
         # Tension vue par le robot simulé : c'est une grandeur de sécurité (sous 10,5 V deux
@@ -284,6 +289,8 @@ def generate_launch_description() -> LaunchDescription:
             package="clawbot_safety",
             executable="arbitrator",
             name="safety_arbitrator",
+            condition=IfCondition(PythonExpression(
+                ["'", LaunchConfiguration("autorite"), "' == 'arbitre'"])),
             output="screen",
             parameters=[parametres_s1,
                         {"operator_token_file": jeton, "use_sim_time": sim_time}],
@@ -298,6 +305,19 @@ def generate_launch_description() -> LaunchDescription:
                          IfElseSubstitution(reflexe_actif,
                                             "/s1/legacy/cmd_vel_safe",
                                             "/cmd_vel_safe"))],
+        ),
+
+        # P2-01 : le nœud d'état et de permis, sans aucune autorité de vitesse. Il remplace
+        # l'arbitre pour /safety/state et /safety/reflex_permit quand `autorite:=etat`.
+        Node(
+            package="clawbot_safety",
+            executable="authority",
+            name="safety_state",
+            output="screen",
+            condition=IfCondition(PythonExpression(
+                ["'", LaunchConfiguration("autorite"), "' == 'etat'"])),
+            parameters=[parametres_s1,
+                        {"operator_token_file": jeton, "use_sim_time": sim_time}],
         ),
 
         # S2 : le serveur d'actions.

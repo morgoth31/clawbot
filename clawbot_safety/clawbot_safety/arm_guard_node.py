@@ -38,6 +38,8 @@ class ArmGuardNode(Node):
         self._base_locked = False
         self._base_speed_zero = False
         self._estop_latched = True
+        self._hold = False
+        self._bras_reserve = False
 
         self.pub_safe = self.create_publisher(Int32MultiArray, "/arm/servo_cmd_safe", 10)
         self.create_subscription(Int32MultiArray, "/arm/servo_cmd_req", self._on_req, 10)
@@ -54,7 +56,13 @@ class ArmGuardNode(Node):
             data = json.loads(msg.data)
             self._estop_latched = bool(data.get("estop_latched", True))
             self._base_speed_zero = bool(data.get("base_speed_zero", False))
-            self._base_locked = (
+            self._hold = bool(data.get("hold", False))
+            self._bras_reserve = bool(data.get("bras_reserve", False))
+            # P2-01 : deux façons d'avoir la base sous la main. Soit une réservation du bras
+            # est en cours — la base est alors « blocked » et le bras peut bouger, même armé —,
+            # soit la base est désarmée et mesurée immobile. La réservation est le seul cas où
+            # le bras est autorisé alors que S1 est armé.
+            self._base_locked = self._bras_reserve or (
                 data.get("state") in ("SAFE_IDLE", "READY_DISARMED", "MAINTENANCE")
                 and self._base_speed_zero
             )
@@ -82,7 +90,7 @@ class ArmGuardNode(Node):
         dec = self.guard.evaluate(
             cmd,
             base_locked=self._base_locked,
-            estop_latched=self._estop_latched,
+            estop_latched=self._estop_latched or self._hold,
             measured_angles=self._measured,
             measured_age_s=age,
         )

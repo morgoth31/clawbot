@@ -1,0 +1,28 @@
+[Unit]
+# P2-01 : nœud unique de l'armement, de l'état et du permis de mouvement.
+# Il ne publie AUCUNE vitesse : /cmd_vel_safe reste l'éditeur unique du réflexe S1 (C04).
+Description=Clawbot S1 State and Permit (/safety/state, /safety/reflex_permit, /safety/hold)
+After=network.target ros2-driver-node.service
+Requires=ros2-driver-node.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=jetson
+Group=jetson
+Environment=ROS_DOMAIN_ID=28
+Environment=HOME=/home/jetson
+WorkingDirectory=/home/jetson/clawbot
+ExecStart=/bin/bash -c "source /opt/ros/humble/setup.bash && source install/setup.bash && exec ros2 run clawbot_safety authority"
+# Même budget de temps que l'ancien arbitre : boucle à 20 Hz, mono-thread, cœur dédié.
+Nice=-10
+CPUAffinity=4
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+# SIGINT : le nœud publie un état d'arrêt avant de rendre la main.
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target

@@ -40,7 +40,7 @@ from rclpy.node import Node
 
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Joy
-from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Bool, Int32MultiArray
 
 from manette_config import ConfigInvalide, Manette, charger
 
@@ -135,8 +135,17 @@ class ClawbotJoyTeleop(Node):
         # nommées (/cmd_vel/teleop, hermes, nav, skill) et n'a jamais lu `/cmd_vel`. Une fois
         # les réflexes déployés, une manette sur `/cmd_vel` n'aurait plus commandé personne.
         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel/teleop", 10)
-        self.servo_pub = self.create_publisher(Int32MultiArray, "/servo_ctrl", 10)
+        # P2-01 : la manette ne publie plus `/servo_ctrl` (que plus personne n'écoute) mais
+        # `/arm/servo_cmd_req`, la même entrée que le contrôleur de bras. Le garde du bras
+        # reste donc sur le chemin, quel que soit l'émetteur.
+        self.servo_pub = self.create_publisher(Int32MultiArray, "/arm/servo_cmd_req", 10)
+        # P2-01 : homme-mort explicite. Tenir le bouton autorise la manette ; le relâcher ou
+        # perdre le Bluetooth le retire. `S1` refuse alors tout mouvement manuel.
+        self.deadman_pub = self.create_publisher(Bool, "/teleop/deadman", 10)
         self.create_subscription(Joy, "/joy", self._joy_cb, 10)
+        self._dernier_joy_s = None
+        # Surveillance de la liaison : sans message /joy depuis 0,5 s, l'homme-mort retombe.
+        self.create_timer(0.1, self._surveille_liaison)
 
         turbo = (self.manette.capacites.get("turbo") or {})
         if turbo.get("actif"):
@@ -207,9 +216,34 @@ class ClawbotJoyTeleop(Node):
 
     # ── callback ─────────────────────────────────────────────────────────────
 
+    def _surveille_liaison(self) -> None:
+        """Perte de la manette (Bluetooth, batterie) : l'homme-mort retombe sans attendre.
+
+        Le seuil de 0,5 s est celui de `cmd_timeout_s` de S1 : au-delà, une commande reçue
+        n'autorise déjà plus rien, donc publier `false` ne change pas la décision — cela la
+        rend explicite, et l'état publié cesse de mentir.
+        """
+        if self._dernier_joy_s is None:
+            return
+        if (self.get_clock().now().nanoseconds / 1e9 - self._dernier_joy_s) > 0.5:
+            self.deadman_pub.publish(Bool(data=False))
+
+    def _publie_homme_mort(self, boutons) -> None:
+        """Homme-mort tenu : bouton `deadman_button` de `manette.yaml`.
+
+        Proposé : **ZL** (index 7 sur la Switch Pro), tenu à l'index gauche, ce qui laisse le
+        pouce droit sur le stick et le gauche sur la translation. À valider par l'opérateur.
+        """
+        if self.deadman < 0 or self.deadman >= len(boutons):
+            self.deadman_pub.publish(Bool(data=False))
+            return
+        self.deadman_pub.publish(Bool(data=bool(boutons[self.deadman])))
+
     def _joy_cb(self, msg: Joy) -> None:
         axes = msg.axes
         boutons = list(msg.buttons)
+        self._dernier_joy_s = self.get_clock().now().nanoseconds / 1e9
+        self._publie_homme_mort(boutons)
 
         # Une manette à commutateur de mode change de descripteur HID : mêmes codes
         # numériques, boutons différents. Sans ce contrôle, un changement de mode
