@@ -38,8 +38,21 @@ class TfOdom(Node):
 
     def __init__(self) -> None:
         super().__init__("tf_odom")
+        # Mode dégradé assumé (contrat §3) : quand l'image ne fournit pas
+        # `robot_localization`, ce nœud republie l'odométrie brute en /odom et en TF. C'est
+        # exactement ce que le contrat interdit — deux sources d'odométrie au lieu de l'EKF —
+        # et c'est pourquoi il le dit à chaque démarrage au lieu de le faire en silence.
+        self.declare_parameter("sujet_entree", "/odom_raw")
+        self.declare_parameter("republier_odom", True)
         self.pub = TransformBroadcaster(self)
-        self.create_subscription(Odometry, "/odom", self._sur_odom, qos_profile_sensor_data)
+        self.pub_odom = (
+            self.create_publisher(Odometry, "/odom", qos_profile_sensor_data)
+            if bool(self.get_parameter("republier_odom").value) else None)
+        entree = self.get_parameter("sujet_entree").value
+        self.get_logger().warning(
+            "tf_odom en mode dégradé : /odom recopiée depuis %s, sans EKF — "
+            "l'odométrie de simulation n'est pas celle que le robot fusionne" % entree)
+        self.create_subscription(Odometry, entree, self._sur_odom, qos_profile_sensor_data)
 
     def _sur_odom(self, msg: Odometry) -> None:
         """Une pose reçue vaut une transformation publiée, à l'identique."""
@@ -52,6 +65,8 @@ class TfOdom(Node):
         tf.transform.translation.z = msg.pose.pose.position.z
         tf.transform.rotation = msg.pose.pose.orientation
         self.pub.sendTransform(tf)
+        if self.pub_odom is not None:
+            self.pub_odom.publish(msg)
 
 
 def main() -> None:

@@ -11,24 +11,40 @@ Version : 2027-01-01, depuis `9f6bc79` (`feat/carto-prehension`).
 
 ## Prochaine tâche — une seule
 
-**P0-01 — Prouver qu'un clone neuf de `feat/carto-prehension` compile et teste à zéro.**
+**B-4 — Rejouer base, rotation et bras sur la frontière matérielle commune, sans régression.**
 
-Toutes les preuves de ce dépôt viennent d'un arbre de travail qui porte 68 commits non fusionnés
-et des images construites à la main. Tant qu'un clone neuf ne sort pas à zéro, aucune d'entre
-elles n'est reproductible par un tiers — c'était vrai de la campagne SIL, ce le sera des séries de
-rotation.
+Le contrat est écrit (`docs/architecture/frontiere-materielle.md`) et ses règles statiques sont
+tenues par `tests/test_contrat_materiel.py` : les deux sorties n'ont qu'un éditeur autorisé, la
+chaîne du bras passe par `arm_guard` dans tous les modes, et `tf_odom` ne peut plus doubler
+l'EKF. Ce qui manque n'est pas le code, c'est **la preuve que rien n'a régressé** en le
+branchant : base, rotation et geste du bras doivent repasser les mêmes tolérances qu'avant.
 
 | | |
 |---|---|
-| Statut | à faire |
-| Dépend de | — |
+| Statut | en cours |
+| Dépend de | P2-01 (fait, en relecture) |
 | Acteur | Hermes |
-| Critère | `git clone` de `feat/carto-prehension`, puis `./clawbot test` sort **0** avec 0 échec |
-| Preuve attendue | la sortie du `clawbot test` du clone, versée dans `docs/preuves/` |
+| Critère | base 0,30 m ± 2 cm, rotation 90° ± 2°, geste du bras par l'action, réservation ouverte, base bloquée pendant le geste, sur la chaîne EKF + `arm_guard` + `servos_simules` |
+| Blocage connu | **`robot_localization` est absent de l'image de simulation** de la station : l'EKF du contrat ne peut pas y tourner. Le mode `odometrie:=pont` existe, mais il viole le §3 du contrat et le dit à chaque démarrage. Décision attendue : reconstruire l'image avec le paquet, ou vendre le paquet dans le dépôt |
+| Preuve attendue | `docs/preuves/2027-01-02-frontiere/` |
 | Commit | — |
 
-*Faite le 2027-01-01 :* P1-03, la rotation par goal avec S1 — voir
-[`preuves/2027-01-01-rotation/`](preuves/2027-01-01-rotation/README.md).
+## L'ordre du plan
+
+Le plan suit désormais cinq étapes, et une seule est ouverte à la fois :
+
+1. **P2-01 — État et permis de sûreté uniques.** Codé, testé, poussé sur
+   `feat/safety-state-p2-01` ; en attente de relecture du diff par l'opérateur.
+2. **Frontière matérielle commune (B).** Contrat unique entre simulation, HIL et robot.
+   C'est l'étape ouverte.
+3. **HIL minimal (C).** Conteneur sur le Jetson, câble Ethernet, S1 et bras côté robot,
+   Gazebo côté station. Inventaire fait (`docs/hil/conteneur-hil.md`), conteneur défini,
+   **non lancé**.
+4. **Mission en simulation (D).** Appartement, exploration, balle orange, saisie, dépôt.
+5. **Après HIL — calibrations.** Tout ce qui exige la main sur le robot : hauteur sous
+   `base_link`, damier des deux caméras, recalage profondeur, netteté du poignet, zéros des
+   servos 3 et 4. Rien de tout cela ne bloque la simulation ni le HIL, et rien n'en est
+   fait aujourd'hui.
 
 ## Comment lire ce plan
 
@@ -84,15 +100,10 @@ les protections vérifiées et l'opérateur présent.
 
 | ID | Tâche | Statut | Dépend de | Critère | Preuve | Commit | Acteur |
 |---|---|---|---|---|---|---|---|
-| P2-01 | Un nœud unique publie l'armement, l'état et le permis de mouvement | proposition à valider | P1-05 | `/safety/reflex_permit` a **1** éditeur à 20 Hz ; une consigne sur `/cmd_vel/skill` fait rouler sans dérogation | `[M]` : 0 éditeur, 1 abonné ; proposition en fin de document | — | Hermes |
+| P2-01 | Un nœud unique publie l'armement, l'état et le permis de mouvement | **fait en simulation, en relecture** | P1-05 | `/safety/reflex_permit` a **1** éditeur et `/safety/hold` n'est vrai que sur arrêt d'urgence, `FAULT_LATCHED` ou mesure périmée ; le bras n'est autorisé que pendant une réservation, base mesurée immobile 0,5 s ; le nœud ne crée aucun éditeur `/cmd_vel_safe` | `[P]` `docs/preuves/p2-01/p2-01.diff` et **874 tests, 0 échec**, dont 17 contrats de sûreté et 6 sur la mort du nœud | `fc6f85f` sur `feat/safety-state-p2-01` | Hermes |
 | P2-02 | Arbre du robot propre et sur une branche publiée | fait | — | Jetson sur une branche publiée, `git status` vide | `[M]` 2027-01-01 : `feat/carto-prehension` @ `9f6bc79`, arbre propre, sauvegarde `/home/jetson/sauve-20270101-1927` | `9f6bc79` | opérateur |
 | P2-03 | Mode `hil` avec le Jetson dans la boucle | à faire | P2-01, P2-02 | le même scénario passe en `sim` et en `hil`, latence et cadences relevées | `[P]` `README.md` : `clawbot hil` est aujourd'hui un **factice local, sans Jetson** | — | Hermes |
 | P2-04 | Renommer `clawbot hil` en `clawbot factice` | à faire | — | `clawbot hil` renvoie le même avertissement qu'aujourd'hui, `factice` est le nom documenté | `clawbot:596-598` (`hil` = ancien alias de `factice`) | — | Hermes |
-| P2-05 | Mesures robot sans rouler : hauteur du sol sous `base_link` | à faire | — | valeur datée, avec l'écart au modèle 7,6 cm expliqué | modèle : 7,6 cm (`/tf_static`) ; mesure de novembre : 6,4 cm | — | opérateur |
-| P2-06 | Mesures robot : damier devant l'Astra et devant la caméra du poignet | à faire | — | distorsion et focale du poignet connues à 5 % près | focale du poignet estimée entre 700 et 2 400 px, jamais mesurée | — | opérateur |
-| P2-07 | Mesures robot : recalage profondeur vers couleur | à faire | P2-06 | erreur de reprojection < 2 px sur 20 points | jamais mesuré | — | opérateur |
-| P2-08 | Mesures robot : netteté de la caméra du poignet à 20, 30, 40, 50 cm | à faire | P2-06 | une distance de netteté utilisable pour la seconde mesure, ou la conclusion « optique fixe inutilisable » | jamais mesuré ; si l'échec est confirmé, la sortie est un capteur de distance courte portée (type VL53L1X) | — | opérateur |
-| P2-09 | Mesures robot : zéros mécaniques des servos 3 et 4 | à faire | — | l'écart de 77 mm entre modèle et relevé est expliqué | `[J]` 2026-12-31 : point de préhension modèle (x 0,175 ; z 0,227) contre relevé (x 0,190 ; z 0,304) | — | opérateur |
 
 ## Étape 3 — Exploration 2D
 
@@ -260,3 +271,17 @@ Le test échoue sur l'arbre d'aujourd'hui, ce qui est le but : il décrit l'éta
 | **Exploration : 4 essais sur 5** | quatre essais complets et conformes (couverture 96,9 à 97,7 %, 0 contact, 0 refus S1, retour atteint à 10-12 cm près), le cinquième mort au démarrage sur une erreur interne de `rclpy` (`take_message`) qui a tué deux nœuds Python sans lien entre eux. La couverture est élevée dès le premier scan : la pièce de 6 × 6 m est entièrement vue par un lidar de 8 m, donc cet indice ne mesure pas l'exploration | relancer l'essai 5 ; et, pour un critère d'exploration honnête, un monde où le lidar ne voit pas tout |
 | **Commits P15 absents de `feat`** | un seul commit de `4bed855` manque à `feat` : `4bed855` lui-même, qui ajoute au **racine** du dépôt le dossier du problème de rechargement de carte (`2026-12-08-fiche-rechargement-carte.md`, 327 lignes), deux copies du même bilan de prompts P15 à P24 (499 et 675 lignes, la seconde étant la plus complète) et `bilan_robot_2026-12-08.zip` (53 Ko). Aucun code, aucune configuration : l'effet sur `clawbot-slam` au prochain démarrage est **nul**, son YAML de paramètres est identique entre les deux commits. Conservé par le tag `archive-v2/jetson/deploye-avant-2027-01-01` | les verser sous `docs/legacy/` si l'on veut garder la trace dans `feat` (décision opérateur) |
 | **Unités systemd symlinkées dans l'arbre** | 24 des 26 unités installées sont des **liens** vers `/home/jetson/clawbot/services/*.service`. Changer de branche change donc la définition des unités sans `daemon-reload` ; `clawbot-reflexes` et `clawbot-slam` sont déjà `NeedDaemonReload=yes`. Un `daemon-reload` ou un reboot chargera les unités de `9f6bc79` | décider de la bascule des unités en même temps que du redémarrage (opérateur) |
+
+## Après HIL — calibrations du robot réel
+
+Ces tâches sont les seules qui exigent un geste sur le robot. Elles ne bloquent ni la
+simulation ni le HIL, et elles sont donc **rangées après** : les faire maintenant
+coûterait du temps d'opérateur sans débloquer une seule ligne de code.
+
+| ID | Tâche | Statut | Dépend de | Critère | Preuve / constat | Commit | Acteur |
+|---|---|---|---|---|---|---|---|
+| P2-05 | Mesures robot sans rouler : hauteur du sol sous `base_link` | à faire | — | valeur datée, avec l'écart au modèle 7,6 cm expliqué | modèle : 7,6 cm (`/tf_static`) ; mesure de novembre : 6,4 cm | — | opérateur |
+| P2-06 | Mesures robot : damier devant l'Astra et devant la caméra du poignet | à faire | — | distorsion et focale du poignet connues à 5 % près | focale du poignet estimée entre 700 et 2 400 px, jamais mesurée | — | opérateur |
+| P2-07 | Mesures robot : recalage profondeur vers couleur | à faire | P2-06 | erreur de reprojection < 2 px sur 20 points | jamais mesuré | — | opérateur |
+| P2-08 | Mesures robot : netteté de la caméra du poignet à 20, 30, 40, 50 cm | à faire | P2-06 | une distance de netteté utilisable pour la seconde mesure, ou la conclusion « optique fixe inutilisable » | jamais mesuré ; si l'échec est confirmé, la sortie est un capteur de distance courte portée (type VL53L1X) | — | opérateur |
+| P2-09 | Mesures robot : zéros mécaniques des servos 3 et 4 | à faire | — | l'écart de 77 mm entre modèle et relevé est expliqué | `[J]` 2026-12-31 : point de préhension modèle (x 0,175 ; z 0,227) contre relevé (x 0,190 ; z 0,304) | — | opérateur |

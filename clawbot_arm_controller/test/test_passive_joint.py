@@ -2,7 +2,7 @@
 
 Contexte reel : le servo 4 du bras renvoie un angle invalide (-5 deg) ; le commander
 risquerait un saut. La trajectoire peut donc porter sa valeur sans qu'aucune consigne ne
-parte sur /servo_ctrl, tout en la publiant dans /arm/joint_states.
+parte sur /arm/servo_cmd_req, tout en la publiant dans /arm/joint_states.
 """
 
 import os
@@ -54,7 +54,7 @@ def test_le_servo_passif_ne_recoit_aucune_consigne():
     probe = Node('probe_passive')
     servos = []
     states = []
-    probe.create_subscription(Int32MultiArray, '/servo_ctrl',
+    probe.create_subscription(Int32MultiArray, '/arm/servo_cmd_req',
                               lambda m: servos.append(list(m.data)), 50)
     probe.create_subscription(JointState, '/arm/joint_states',
                               lambda m: states.append(dict(zip(m.name, m.position))), 50)

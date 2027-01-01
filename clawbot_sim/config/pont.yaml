@@ -28,8 +28,11 @@
   gz_type_name: "ignition.msgs.IMU"
   direction: GZ_TO_ROS
 
-# Odométrie : produite par le plugin mécanum de Gazebo (comptage des roues simulées).
-- ros_topic_name: "/odom"
+# Odométrie brute : produite par le plugin mécanum de Gazebo (comptage des roues simulées).
+# Elle porte le nom du robot, /odom_raw, et non /odom : c'est l'entrée de l'EKF, exactement
+# comme sur le robot. /odom devient la sortie du filtre, et non plus la sortie de Gazebo —
+# sans quoi la simulation contournerait la fusion qu'elle prétend reproduire.
+- ros_topic_name: "/odom_raw"
   gz_topic_name: "/odom"
   ros_type_name: "nav_msgs/msg/Odometry"
   gz_type_name: "ignition.msgs.Odometry"
@@ -77,7 +80,7 @@
   gz_type_name: "ignition.msgs.CameraInfo"
   direction: GZ_TO_ROS
 
-# TF odométrie : source unique tf_odom, à partir de /odom.
+# TF odométrie : source unique, l EKF (config/ekf.yaml), à partir de /odom_raw et /imu/data_raw.
 
 # Caméra de pince : le capteur XACRO déclare le topic Gazebo wrist_camera.
 # L'image est exploitable visuellement ; CameraInfo et repère optique doivent

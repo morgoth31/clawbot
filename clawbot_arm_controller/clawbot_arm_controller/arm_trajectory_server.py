@@ -104,7 +104,10 @@ class ArmTrajectoryServer(Node):
         # Type declare par une valeur sentinelle : rclpy deduit BYTE_ARRAY d'une liste
         # vide et refuse alors une surcharge STRING_ARRAY. La chaine vide est filtree.
         self.declare_parameter('passive_joints', [''])
-        self.declare_parameter('servo_topic', '/servo_ctrl')
+        # P2-01 : le contrôleur et la manette publient la même *demande*, que le garde du
+        # bras filtre. Viser /servo_ctrl contournait arm_guard — le sujet n'avait plus
+        # d'abonné sur le robot, et le bras devenait muet sans que rien ne le signale.
+        self.declare_parameter('servo_topic', '/arm/servo_cmd_req')
         self.declare_parameter('joint_states_topic', '/arm/joint_states')
 
         self.publish_rate_hz = float(self.get_parameter('publish_rate_hz').value)
