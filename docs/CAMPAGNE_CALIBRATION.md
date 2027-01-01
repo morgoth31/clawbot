@@ -71,12 +71,23 @@ Trois conclusions, et une limite.
    d'une vitesse réellement non atteinte par le MCU (commande en boucle ouverte). Les deux
    hypothèses donnent le même chiffre sur cales, et seule une mesure au sol les sépare.
 
-**Correction du 2026-12-31 (après remise à zéro de la pose et redémarrage du robot).** Le
-« facteur 2,04 » était un **artefact de projection**, pas une erreur d'échelle. Ces mesures
-lisent `pose.pose.position.x` dans un repère `odom` dont le lacet valait 126,4° : la base
-avançait bien de 0,300 m, mais cette distance se projetait sur l'axe `x` du repère à
-`cos 126,4° = −0,593`, et le signe s'inversait. Après remise à zéro de la pose, la même
-consigne mesurée sur le réflexe donne :
+**Correction du 2027-01-01 — l'explication par la projection est réfutée.** Le 2026-12-31 j'avais
+écrit que le « facteur 2,04 » était un artefact de projection. Le calcul complet ne le soutient pas :
+
+```
+cos(126,4°) = -0,5934        |cos| = 0,5934        1/|cos| = 1,685
+facteur observé = 2,04       rapport = 2,04 / 1,685 = 1,21
+un facteur 2,04 supposerait |cos| = 0,4902, soit un cap de 60,6° ou 119,4°
+```
+
+La projection sur `x` avec un lacet de 126,4° explique **1,69 au plus**, pas 2,04. Deux réserves de
+surcroît : le lacet de 126,4° a été relevé à un autre moment que les quatre essais du facteur, et ces
+essais mesuraient une consigne *et* une position, sans cap enregistré.
+
+**Statut : le facteur 2,04 est non établi.** L'hypothèse de projection est réfutée par le calcul ;
+l'hypothèse d'une erreur d'échelle reste possible et n'est pas démontrée. La mesure après remise à
+zéro (100,1 %) est une observation distincte : elle montre qu'une fois la pose remise à zéro la
+distance odométrique colle à la consigne, elle ne prouve pas que les 2,04 venaient du cap.
 
 ```
 consigne 0,100 m/s pendant 3,0 s (0,300 m attendus)
