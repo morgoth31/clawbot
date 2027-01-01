@@ -19,6 +19,7 @@ Aucune retroaction n'existe : le MCU ne publie pas la position du bras. Les vale
 redemarrage, le noeud repart de `initial_positions` et ignore ou se trouve le bras.
 """
 
+import json
 import math
 import threading
 import time
@@ -31,10 +32,12 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.exceptions import ParameterUninitializedException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from control_msgs.action import FollowJointTrajectory
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Int32MultiArray, String
+from std_srvs.srv import Trigger
 
 from clawbot_arm_controller.servo_mapping import (
     default_arm_specs,
@@ -64,8 +67,8 @@ class InvalidGoal(Exception):
 class ArmTrajectoryServer(Node):
     """Execute les trajectoires MoveIt sur les servos du bras."""
 
-    def __init__(self):
-        super().__init__('arm_trajectory_server')
+    def __init__(self, **kwargs):
+        super().__init__('arm_trajectory_server', **kwargs)
 
         # Le reflexe du S1 publie /safety/hold : on interrompt la trajectoire en cours.
         self._hold = False
@@ -175,6 +178,19 @@ class ArmTrajectoryServer(Node):
             JointState, self.get_parameter('joint_states_topic').value, 10)
 
         group = ReentrantCallbackGroup()
+
+        # P2-01 : armé, le garde refuse le bras tant qu'il n'est pas réservé. Les consignes
+        # parties avant l'ouverture seraient perdues, et jamais renvoyées (un servo n'est
+        # republié que si son angle change). La réservation se prend donc AVANT le geste.
+        self.declare_parameter('reservation_timeout_s', 1.5)
+        self.reservation_timeout_s = float(self.get_parameter('reservation_timeout_s').value)
+        self._surete = {}
+        self.create_subscription(
+            String, '/safety/state', self._on_safety_state,
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL), callback_group=group)
+        self._reserver = self.create_client(Trigger, '/safety/reserver_bras',
+                                            callback_group=group)
         self._joint_timer = self.create_timer(
             1.0 / float(self.get_parameter('joint_state_rate_hz').value),
             self._publish_joint_states)
@@ -224,6 +240,32 @@ class ArmTrajectoryServer(Node):
             self.get_logger().warning('safety hold recu : interruption des trajectoires')
         self._hold = bool(msg.data)
 
+    def _on_safety_state(self, msg):
+        try:
+            self._surete = json.loads(msg.data)
+        except ValueError:
+            self._surete = {}
+
+    def _reserver_bras(self):
+        """Rend '' si le bras est disponible, sinon la raison du refus.
+
+        Sans le service (ancien arbitre), rien n'est demandé : le garde reste seul juge.
+        """
+        if not self._reserver.service_is_ready() or self._surete.get('bras_reserve'):
+            return ''
+        if self._surete.get('state') in ('SAFE_IDLE', 'READY_DISARMED', 'MAINTENANCE'):
+            return ''                       # desarme et immobile : le garde autorise deja
+        limite = time.monotonic() + self.reservation_timeout_s
+        future = self._reserver.call_async(Trigger.Request())
+        while time.monotonic() < limite:
+            if future.done() and not future.result().success:
+                return future.result().message
+            if future.done() and self._surete.get('bras_reserve'):
+                time.sleep(0.1)             # le garde lit le meme etat : lui laisser un cycle
+                return ''
+            time.sleep(0.01)
+        return 'reservation non obtenue en %.1f s' % self.reservation_timeout_s
+
     def _handle_accepted(self, goal_handle, which):
         with self._lock:
             previous = self._active[which]
@@ -243,7 +285,18 @@ class ArmTrajectoryServer(Node):
             self.get_logger().error('objectif invalide : %s' % exc.message)
             return result
 
+        refus = self._reserver_bras()
+        if refus:
+            goal_handle.abort()
+            result.error_code = INVALID_GOAL
+            result.error_string = 'bras non reserve : %s' % refus
+            self.get_logger().error(result.error_string)
+            return result
+
         specs = self._specs(which)
+        # Une consigne deja envoyee a pu etre refusee par le garde : chaque geste repart de zero.
+        for spec in specs:
+            self._last_sent_deg.pop(spec.joint, None)
         samples = interpolate(waypoints, self.sample_period_s)
         self.get_logger().info(
             'execution %s : %d echantillons sur %.2f s'

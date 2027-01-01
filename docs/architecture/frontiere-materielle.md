@@ -17,7 +17,7 @@ Ce sont les seules choses qui peuvent faire bouger quelque chose. Il y a exactem
 | Sujet | Type | Unité | Repère | Cadence | QoS | Éditeur unique | Destinataire |
 |---|---|---|---|---|---|---|---|
 | `/cmd_vel_safe` | `geometry_msgs/Twist` | m·s⁻¹, rad·s⁻¹ | `base_link`, plan | 50 Hz (tick 20 ms) | défaut, *volatile* | `reflex_translation` (S1) | roues : pont Gazebo en sim, MCU en HIL et robot |
-| `/arm/servo_cmd_safe` | `std_msgs/Int32MultiArray` | degrés servo | — | à l'événement, ≤ 10 Hz | défaut, *volatile* | `arm_guard` | servos : `servos_simules` en sim, MCU en HIL et robot |
+| `/arm/servo_cmd_safe` | `std_msgs/Int32MultiArray` `[servo 1-6, angle]`, un servo par message | degrés servo | — | à l'événement, ≤ 10 Hz | défaut, *volatile* | `arm_guard` | servos : `servos_simules` en sim, MCU en HIL et robot |
 
 Aucun autre nœud ne crée d'éditeur sur ces deux sujets. C'est la règle que
 `tests/test_unites_coherentes.py` vérifie déjà pour `/cmd_vel_safe`, et le contrat l'étend au
@@ -52,7 +52,7 @@ nœud de sûreté a demandé.
 |---|---|---|---|---|---|---|
 | `/scan` | `sensor_msgs/LaserScan` | m, rad | `laser_link` | 10 Hz | `qos_profile_sensor_data` (BEST_EFFORT) | `scan_cadre` (sim) / pilote LiDAR |
 | `/odom_raw` | `nav_msgs/Odometry` | m, m·s⁻¹ | `odom` → `base_footprint` | 20 Hz | défaut | `base_driver` (robot, HIL) / pont Gazebo (sim) |
-| `/imu/data_raw` | `sensor_msgs/Imu` | m·s⁻², rad·s⁻¹ | `imu_link` | 10 Hz (`imu_rate_hz`) | `qos_profile_sensor_data` | `base_driver` / pont Gazebo |
+| `/imu/data_raw` | `sensor_msgs/Imu` | m·s⁻², rad·s⁻¹ | `imu_link` | 10 Hz (`imu_rate_hz`) | `qos_profile_sensor_data` | `base_driver` / `scan_cadre` (sim) |
 | `/voltage` | `std_msgs/Float32` | V | — | 10 Hz | défaut | `base_driver` / `materiel_factice` |
 | `/arm/servo_angles` | `std_msgs/Int32MultiArray` | degrés servo | — | 10 Hz | défaut | `capteurs_factices` (sim) / `base_driver` (robot) |
 | `/camera/color/image_raw` | `sensor_msgs/Image` | — | `astra_optical_frame` | 15 Hz | `qos_profile_sensor_data` | pont Gazebo / pilote caméra |
