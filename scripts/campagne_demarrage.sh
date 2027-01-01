@@ -15,6 +15,10 @@ BACKEND=${BACKEND:-sim}
 IMAGE=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble}
 JETON=${CLAWBOT_JETON_SIM:-/tmp/clawbot_sim_jeton}
 SONDES=${SONDES:-legeres}
+# Moteur de rendu : cpu (défaut historique), ecran (GPU + écran de la station), headless (GPU + EGL).
+# Le 2027-01-01, toutes les campagnes tournaient en `cpu`, c'est-à-dire llvmpipe : 2 Hz de scan.
+RENDU=${RENDU:-cpu}
+XAUTH=${XAUTHORITY:-/run/user/1000/gdm/Xauthority}
 HORO=$(date '+%Y%m%dT%H%M%S')
 SORTIE="$RACINE/.campagne/$HORO"
 ECHECS=0
@@ -39,6 +43,9 @@ mkdir -p "$SORTIE"
 
 for i in $(seq 1 "$N"); do
     essai="$SORTIE/essai-$(printf '%02d' "$i")"
+    # Le répertoire est monté sous /ws dans le conteneur : la sonde doit recevoir le chemin *du
+    # conteneur*, pas le chemin de l'hôte (sinon elle tente d'écrire dans /home/omar, absent).
+    essai_ws="/ws/.campagne/$HORO/essai-$(printf '%02d' "$i")"
     mkdir -p "$essai"
     echo "=== essai $i/$N ==="
     nom="campagne-$$-$i"
@@ -49,15 +56,36 @@ for i in $(seq 1 "$N"); do
     if [ "$BACKEND" = sim ] && docker info 2>/dev/null | grep -qi nvidia; then
         args+=(--gpus all)
     fi
+    # Rendu : sans ces réglages, la bibliothèque GL du conteneur retombe sur Mesa (llvmpipe) et le
+    # LiDAR ne tient pas 10 Hz. `ecran` passe par GLX sur l'écran de la station ; `headless` par
+    # l'EGL device, en montant l'ICD NVIDIA de l'hôte (celui de l'image ne contient que Mesa).
+    case "$RENDU" in
+        ecran)
+            args+=(-e NVIDIA_DRIVER_CAPABILITIES=all -e DISPLAY="${DISPLAY:-:1}"
+                   -e XAUTHORITY=/tmp/.Xauthority -v /tmp/.X11-unix:/tmp/.X11-unix
+                   -v "$XAUTH:/tmp/.Xauthority:ro")
+            ;;
+        headless)
+            args+=(-e NVIDIA_DRIVER_CAPABILITIES=all -e CLAWBOT_HEADLESS_RENDERING=true
+                   -e EGL_PLATFORM=surfaceless
+                   -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro)
+            ;;
+        cpu) : ;;
+        *) echo "RENDU inconnu : $RENDU (cpu|ecran|headless)" >&2; exit 2 ;;
+    esac
     echo "charge_avant: $(cut -d' ' -f1-3 /proc/loadavg)" > "$essai/meta.txt"
     echo "gazebo_avant: $(pgrep -cf '[i]gn gazebo')" >> "$essai/meta.txt"
+    echo "rendu_demande: $RENDU" >> "$essai/meta.txt"
+    echo "gpu_avant: $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader 2>/dev/null | head -1)" >> "$essai/meta.txt"
     docker run "${args[@]}" --entrypoint bash "$IMAGE" -lc "
         source /opt/ros/humble/setup.bash || exit 1
         source install/setup.bash || exit 1
+        bash /ws/clawbot_sim/scripts/verifier_rendu.sh >> $essai_ws/meta.txt 2>&1 || true
         ( timeout 200 ros2 launch clawbot_sim sim.launch.py backend:=$BACKEND headless:=true \
-              monde:=$MONDE jeton_operateur:=$JETON > $essai/sim.log 2>&1 & )
-        python3 /ws/clawbot_sim/scripts/mesure_demarrage.py --sortie $essai --monde $MONDE \
+              monde:=$MONDE jeton_operateur:=$JETON > $essai_ws/sim.log 2>&1 & )
+        python3 /ws/clawbot_sim/scripts/mesure_demarrage.py --sortie $essai_ws --monde $MONDE \
             --limite 120 --sondes $SONDES
+        nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader >> $essai_ws/meta.txt 2>/dev/null || true
     " || ECHECS=$((ECHECS + 1))
     # État propre garanti entre essais : le conteneur est --rm, mais un serveur Gazebo survivant
     # partagerait /clock avec l'essai suivant (constaté le 2026-12-31).

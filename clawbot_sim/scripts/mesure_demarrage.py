@@ -24,6 +24,7 @@ from pathlib import Path
 
 import rclpy
 from nav_msgs.msg import Odometry
+from rosgraph_msgs.msg import Clock
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 
@@ -65,6 +66,19 @@ def relever(limite: float) -> dict:
     # QoS « capteur » (best effort) : le LiDAR simulé publie en best effort, un abonnement fiable
     # reçoit zéro message et se croit muet. Mesuré le 2027-01-01 : « incompatible QoS » puis 0 scan.
     noeud.create_subscription(LaserScan, "/scan", sur_scan, qos_profile_sensor_data)
+
+    # Facteur temps réel : temps simulé écoulé / temps mural écoulé, sur la fenêtre de mesure.
+    bornes = {}
+
+    def sur_clock(msg) -> None:
+        maintenant = time.monotonic()
+        simule = msg.clock.sec + msg.clock.nanosec / 1e9
+        if "debut" not in bornes:
+            bornes["debut"] = (maintenant, simule)
+        bornes["fin"] = (maintenant, simule)
+
+    noeud.create_subscription(Clock, "/clock", sur_clock, 10)
+
     fin = time.monotonic() + limite
     while time.monotonic() < fin and faits["odom_messages"] == 0 and faits["scan_messages"] == 0:
         rclpy.spin_once(noeud, timeout_sec=0.2)
@@ -75,6 +89,10 @@ def relever(limite: float) -> dict:
     # L'odométrie ne publie qu'en mouvement : c'est l'éditeur qui prouve la chaîne, pas un message.
     faits["odom_editeurs"] = noeud.count_publishers("/odom")
     faits["scan_editeurs"] = noeud.count_publishers("/scan")
+    if "debut" in bornes and "fin" in bornes:
+        d_mural = bornes["fin"][0] - bornes["debut"][0]
+        d_simule = bornes["fin"][1] - bornes["debut"][1]
+        faits["rtf"] = round(d_simule / d_mural, 3) if d_mural > 0.5 else None
     noeud.destroy_node()
     rclpy.shutdown()
     return faits
