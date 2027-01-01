@@ -135,6 +135,15 @@ class Arbitrator(Node):
         # Vitesse MESURÉE : `base_speed_zero` ne se déduit jamais d'une consigne.
         self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data)
 
+        # Une commande de bras *est* la demande de réservation. Sans cet abonnement, la
+        # réservation ne pouvait s'ouvrir que si le bras sortait du transport — or c'est
+        # `arm_guard` qui l'en empêchait, faute de réservation : chacun attendait l'autre.
+        # Constaté en simulation le 2027-01-02, rejeu base/rotation/bras : geste refusé, aucune
+        # réservation, base jamais bloquée.
+        if not self._avec_sortie:
+            self.create_subscription(Int32MultiArray, "/arm/servo_cmd_req",
+                                     self._sur_demande_bras, 10)
+
         self.create_subscription(Bool, "/teleop/deadman", self._on_deadman, 10)
         self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
         self.create_subscription(Float32, "/voltage", self.on_volt, 10)
@@ -337,6 +346,16 @@ class Arbitrator(Node):
         scan = evaluate_front_scan(self._last_scan_ranges, self._last_scan_acq_mono, now)
         batt = evaluate_battery(self._last_volt_v, self._last_volt_mono, now)
         return scan.status == QualityStatus.VALID and batt.status == QualityStatus.VALID
+
+    def _sur_demande_bras(self, _msg: Int32MultiArray) -> None:
+        """Une consigne de bras arrive : quelqu'un demande le bras, donc la réservation.
+
+        On ne regarde même pas le contenu : c'est l'*intention* de bouger qui compte, et une
+        consigne refusée plus tard par `arm_guard` laissera simplement la réservation se
+        refermer faute de mouvement. Lire les angles pour décider reviendrait à demander au
+        bras de bouger pour prouver qu'il veut bouger.
+        """
+        self.interlock.demander_bras(self._now_mono())
 
     def _tick_etat(self, now: float) -> None:
         """Mode P2-01 : armement, état, permis. Aucune vitesse n'est publiée."""
