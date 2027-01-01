@@ -18,7 +18,7 @@ import pytest
 
 rclpy = pytest.importorskip("rclpy")
 from clawbot_arm_controller.servo_mapping import default_arm_specs, default_gripper_spec  # noqa: E402
-from clawbot_sim.servos_simules import CibleServos, duree_s  # noqa: E402
+from clawbot_sim.servos_simules import CibleServos, VITESSE_RAD_S  # noqa: E402
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TRANSPORT = {"arm_joint1": 0.0, "arm_joint2": math.pi / 2, "arm_joint3": -math.pi / 2,
@@ -32,16 +32,46 @@ def cible():
     return c
 
 
+def jusqu_au_bout(c, groupe):
+    pas = []
+    while (r := c.avancer(groupe, 0.05)) is not None:
+        pas.append(r)
+        assert len(pas) < 1000
+    return pas
+
+
 def test_un_message_commande_un_servo_et_garde_les_autres():
-    groupe, noms, q = cible().consigne([2, 120])
-    assert groupe == "bras" and noms == AXES, "tous les axes : les buts partiels sont refusés"
+    c = cible()
+    c.consigne([2, 120])
+    noms, q = jusqu_au_bout(c, "bras")[-1]
+    assert noms == AXES, "tous les axes : les buts partiels sont refusés"
     assert q[1] == pytest.approx(math.radians(30))
     assert [q[i] for i in (0, 2, 3, 4)] == [TRANSPORT[AXES[i]] for i in (0, 2, 3, 4)]
+    assert c.avancer("pince", 0.05) is None
 
 
 def test_la_pince_est_le_servo_6():
-    groupe, noms, q = cible().consigne([6, 180])
-    assert (groupe, noms, q) == ("pince", ["grip_joint"], [0.0])
+    c = cible()
+    c.consigne([6, 180])
+    assert jusqu_au_bout(c, "pince")[-1] == (["grip_joint"], [0.0])
+    assert c.avancer("bras", 0.05) is None
+
+
+def test_un_grand_saut_reste_a_vitesse_limitee():
+    c = cible()
+    c.consigne([3, 101])
+    suite = [TRANSPORT["arm_joint3"]] + [q[2] for _, q in jusqu_au_bout(c, "bras")]
+    assert max(abs(b - a) for a, b in zip(suite, suite[1:])) <= VITESSE_RAD_S["bras"] * 0.05 + 1e-9
+
+
+def test_des_consignes_rapprochees_ne_font_pas_repartir_de_zero():
+    """Le défaut du 2027-01-01 : plus il arrivait de messages, moins le bras avançait."""
+    c = cible()
+    for k in range(20):
+        for servo in range(1, 6):
+            c.consigne([servo, 90])
+        c.avancer("bras", 0.05)
+    assert c.commande["arm_joint3"] == pytest.approx(TRANSPORT["arm_joint3"] + 20 * 0.045)
 
 
 @pytest.mark.parametrize("donnees", [[90, 180, 0, 0, 90, 149], [7, 90], [0, 90], [2]])
@@ -53,11 +83,6 @@ def test_format_inattendu_refuse(donnees):
 def test_sans_mesure_rien_ne_part():
     with pytest.raises(ValueError):
         CibleServos(default_arm_specs(), default_gripper_spec()).consigne([2, 120])
-
-
-def test_la_duree_suit_l_ampleur():
-    assert duree_s("pince", ["grip_joint"], [-0.01], {"grip_joint": 0.0}) == 0.35
-    assert duree_s("pince", ["grip_joint"], [-1.0], {"grip_joint": 0.0}) == pytest.approx(2.0)
 
 
 # ── chaîne complète ─────────────────────────────────────────────────────────────────────────
@@ -144,6 +169,9 @@ def test_le_bras_bouge_vraiment_par_toute_la_chaine(tmp_path):
             historique.append((surete.get("bras_reserve"), surete.get("permis_base")))
         n.create_subscription(JointState, "/joint_states", sur_joints, 10)
         n.create_subscription(String, "/safety/state", sur_etat, 10)
+        demandes = []
+        n.create_subscription(Int32MultiArray, "/arm/servo_cmd_req",
+                              lambda m: demandes.append(tuple(m.data)), 50)
         po, ps = n.create_publisher(Odometry, "/odom", 10), n.create_publisher(LaserScan, "/scan", 10)
         pi, pv = n.create_publisher(Imu, "/imu/data_raw", 10), n.create_publisher(Float32, "/voltage", 10)
         base = {"v": 0.0}
@@ -220,8 +248,24 @@ def test_le_bras_bouge_vraiment_par_toute_la_chaine(tmp_path):
         assert surete["bras_reserve"] and surete["hold"] is False
         assert all(p == "blocked" for res, p in historique if res)
 
+        # But à un SEUL point : le serveur part de la pose mesurée, aucune consigne ne saute.
+        demandes.clear()
+        pose2 = [0.35, -0.3, 0.2, 0.0, 0.0]
+        bras.tolerance_arrivee_deg = 3.0
+        assert geste([(3, pose2)]).error_code == 0
+        assert all(abs(q[a] - v) < 0.06 for a, v in zip(AXES, pose2)), q
+        for servo in range(1, 6):
+            suite = [a for s, a in demandes if s == servo]
+            assert max((abs(b - a) for a, b in zip(suite, suite[1:])), default=0) <= 6
+
+        # Bras bloqué à mi-course : l'action échoue au lieu d'annoncer un succès.
+        servos.cible.consigne = lambda donnees: (_ for _ in ()).throw(ValueError("bloqué"))
+        r = geste([(2, sortie)])
+        del servos.cible.consigne
+        assert r.error_code == ats.GOAL_TOLERANCE_VIOLATED and "arm_joint2" in r.error_string
+
         # Retour : la base retrouve son permis.
-        assert geste([(0, sortie), (2, depart)]).error_code == 0
+        assert geste([(2, depart)]).error_code == 0
         assert attendre(lambda: surete["permis_base"] == "autonomous", 5.0)
         assert not surete["bras_reserve"]
     finally:

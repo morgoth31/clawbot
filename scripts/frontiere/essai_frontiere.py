@@ -35,6 +35,7 @@ CIBLE_ROT_RAD = math.pi / 2
 VITESSE_M_S = 0.10
 VITESSE_RAD_S = 0.30
 SEUIL_M = 0.005
+ECART_SERVO_DEG = 3.0
 
 GESTE = [0.35, -0.30, 0.20, 0.0, 0.0]
 
@@ -218,6 +219,7 @@ def main():
         "resultat": resultat, "reservation": reserve, "permis_pendant": permis_pendant,
         "angles_avant": angles_avant, "angles_apres": angles_apres,
         "angles_demandes_rad": GESTE,
+        "ecart_max_deg": _ecart_max_deg(GESTE, angles_apres),
         "base_pendant_reservation_m": round(deplacement_c, 4)}
 
     retour = n.geste(transport_rad)
@@ -236,8 +238,9 @@ def main():
         "refus_base_en_mouvement": (refus.get("succes") is False
                                     and "BASE_EN_MOUVEMENT" in (refus.get("message") or "")),
         "geste_reussi": resultat.get("error_code") == 0,
-        "bras_a_bouge": angles_apres is not None and angles_avant is not None
-                        and angles_apres != angles_avant,
+        # « A bougé » ne suffit pas : le 2027-01-01, le bras s'arrêtait à mi-course, 5 fois sur 5.
+        "bras_arrive": _ecart_max_deg(GESTE, angles_apres) <= ECART_SERVO_DEG,
+        "bras_revenu": _ecart_max_deg(transport_rad, n.angles) <= ECART_SERVO_DEG,
         "reservation_obtenue": reserve,
         "base_immobile_pendant_reservation": deplacement_c <= SEUIL_M,
         "retour_transport": ferme,
@@ -258,6 +261,15 @@ def _transport_en_radians(angles_deg):
                 for spec, deg in zip(specs, angles_deg[:len(specs)])]
     except Exception:
         return [0.0] * 5
+
+
+def _ecart_max_deg(cible_rad, angles_deg) -> float:
+    """Plus grand écart entre l'angle servo demandé et l'angle mesuré, sur les cinq axes."""
+    from clawbot_arm_controller.servo_mapping import default_arm_specs
+    if not angles_deg or len(angles_deg) < 5:
+        return 999.0
+    return round(max(abs(spec.to_servo_deg(q) - float(a))
+                     for spec, q, a in zip(default_arm_specs(), cible_rad, angles_deg)), 1)
 
 
 def _ecrire(dossier, res):

@@ -44,16 +44,12 @@ except ImportError as exc:  # pragma: no cover - dépendance de paquet
         f"{exc}"
     )
 
-# Durée du mouvement : plancher pour un flux de petites consignes, et vitesse maximale pour un
-# grand saut (manette, but à un seul point). Un saut de pince en 0,35 s dépassait la tolérance
-# de suivi du contrôleur, qui se figeait (« Holding position due to state tolerance violation »).
-DUREE_MOUVEMENT_S = 0.35
-VITESSE_RAD_S = {"bras": 2.0, "pince": 0.5}
-
-
-def duree_s(groupe, noms, positions, mesure) -> float:
-    ecart = max(abs(q - mesure.get(n, q)) for n, q in zip(noms, positions))
-    return max(DUREE_MOUVEMENT_S, ecart / VITESSE_RAD_S[groupe])
+# Un servo va vers sa consigne à vitesse limitée ; il ne saute pas et ne repart pas de zéro à
+# chaque message. Une première version relançait une trajectoire de 0,35 s à chaque consigne : le
+# contrôleur repartait de la position mesurée 50 fois par seconde, le bras restait sur place puis
+# rattrapait d'un coup, et se figeait parfois (« state tolerance violation »).
+PERIODE_S = 0.05
+VITESSE_RAD_S = {"bras": 0.9, "pince": 0.5}      # limite du modèle : 1 rad/s
 
 
 class CibleServos:
@@ -70,31 +66,48 @@ class CibleServos:
         self.specs = {s.servo_id: s for s in [*specs_bras, spec_pince]}
         self.axes_bras = [s.joint for s in specs_bras]
         self.axe_pince = spec_pince.joint
-        self.cible = {}
-        self.mesure = {}
+        self.cible = {}        # dernière consigne reçue
+        self.commande = {}     # position envoyée, qui rejoint la cible à vitesse limitée
 
     def amorcer(self, noms, positions) -> None:
         """Positions mesurées : elles n'écrasent jamais une consigne déjà reçue."""
         for nom, q in zip(noms, positions):
             if nom in self.axes_bras or nom == self.axe_pince:
-                self.mesure[nom] = float(q)
                 self.cible.setdefault(nom, float(q))
+                self.commande.setdefault(nom, float(q))
 
     def consigne(self, donnees):
-        """Rend (« bras » | « pince », noms, positions). Lève ValueError si inapplicable."""
+        """Enregistre la consigne. Lève ValueError si elle est inapplicable."""
         if len(donnees) != 2:
             raise ValueError(f"attendu [servo, angle], recu {len(donnees)} valeurs")
         spec = self.specs.get(int(donnees[0]))
         if spec is None:
             raise ValueError(f"servo inconnu : {donnees[0]}")
-        angle = min(spec.max_deg, max(spec.min_deg, float(donnees[1])))
-        est_pince = spec.joint == self.axe_pince
-        noms = [self.axe_pince] if est_pince else self.axes_bras
-        manquants = [n for n in noms if n not in self.cible and n != spec.joint]
+        groupe = self.groupe(spec.joint)
+        manquants = [n for n in self.axes(groupe) if n not in self.commande]
         if manquants:
             raise ValueError(f"position mesuree inconnue : {manquants}")
+        angle = min(spec.max_deg, max(spec.min_deg, float(donnees[1])))
         self.cible[spec.joint] = spec.to_joint_rad(angle)
-        return ("pince" if est_pince else "bras"), list(noms), [self.cible[n] for n in noms]
+
+    def groupe(self, joint: str) -> str:
+        return "pince" if joint == self.axe_pince else "bras"
+
+    def axes(self, groupe: str) -> list:
+        return [self.axe_pince] if groupe == "pince" else list(self.axes_bras)
+
+    def avancer(self, groupe: str, dt: float):
+        """Rapproche la commande de la cible. Rend (noms, positions), ou None si rien ne bouge."""
+        noms, pas = self.axes(groupe), VITESSE_RAD_S[groupe] * dt
+        if any(n not in self.commande for n in noms):
+            return None
+        bouge = False
+        for n in noms:
+            ecart = self.cible[n] - self.commande[n]
+            if abs(ecart) > 1e-6:
+                self.commande[n] += max(-pas, min(pas, ecart))
+                bouge = True
+        return (noms, [self.commande[n] for n in noms]) if bouge else None
 
 
 class ServosSimules(Node):
@@ -115,23 +128,27 @@ class ServosSimules(Node):
             lambda m: self.cible.amorcer(m.name, m.position), 10)
         self.create_subscription(
             Int32MultiArray, self.get_parameter("sujet_consigne").value, self._sur_consigne, 50)
+        # Horloge du nœud : temps simulé si use_sim_time, la vitesse reste juste si Gazebo ralentit.
+        self.create_timer(PERIODE_S, self._tick)
         self.get_logger().info("servos simulés prêts : 6 servos, consigne [servo, angle]")
 
     def _sur_consigne(self, msg: Int32MultiArray) -> None:
         try:
-            groupe, noms, positions = self.cible.consigne(list(msg.data))
+            self.cible.consigne(list(msg.data))
         except ValueError as exc:
             self.get_logger().error(f"consigne ignorée : {exc}")
-            return
-        traj = JointTrajectory()
-        traj.joint_names = noms
-        point = JointTrajectoryPoint()
-        point.positions = positions
-        duree = duree_s(groupe, noms, positions, self.cible.mesure)
-        point.time_from_start.sec = int(duree)
-        point.time_from_start.nanosec = int((duree % 1.0) * 1e9)
-        traj.points = [point]
-        self.editeurs[groupe].publish(traj)
+
+    def _tick(self) -> None:
+        for groupe, editeur in self.editeurs.items():
+            pas = self.cible.avancer(groupe, PERIODE_S)
+            if pas is None:
+                continue
+            traj = JointTrajectory()
+            traj.joint_names, positions = pas
+            point = JointTrajectoryPoint(positions=positions)
+            point.time_from_start.nanosec = int(PERIODE_S * 1e9)
+            traj.points = [point]
+            editeur.publish(traj)
 
 
 def main() -> None:

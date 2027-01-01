@@ -179,6 +179,18 @@ class ArmTrajectoryServer(Node):
 
         group = ReentrantCallbackGroup()
 
+        # Mesure des servos : point de depart d'un but sans pose initiale, et controle final.
+        self._angles = []
+        self._angles_t = None
+        self.create_subscription(Int32MultiArray, '/arm/servo_angles', self._on_angles, 10,
+                                 callback_group=group)
+        # Ecart maximal (degres) admis a la fin d'un geste. 0 : aucun controle, comme avant.
+        # A n'activer sur le robot qu'apres calibration : la mesure du servo 4 y est invalide.
+        self.declare_parameter('tolerance_arrivee_deg', 0.0)
+        self.declare_parameter('delai_arrivee_s', 3.0)
+        self.tolerance_arrivee_deg = float(self.get_parameter('tolerance_arrivee_deg').value)
+        self.delai_arrivee_s = float(self.get_parameter('delai_arrivee_s').value)
+
         # P2-01 : armé, le garde refuse le bras tant qu'il n'est pas réservé. Les consignes
         # parties avant l'ouverture seraient perdues, et jamais renvoyées (un servo n'est
         # republié que si son angle change). La réservation se prend donc AVANT le geste.
@@ -246,6 +258,45 @@ class ArmTrajectoryServer(Node):
         except ValueError:
             self._surete = {}
 
+    def _on_angles(self, msg):
+        self._angles, self._angles_t = list(msg.data), time.monotonic()
+
+    def _mesure_deg(self, spec):
+        """Angle mesure du servo, ou None s'il est absent, perime ou invalide (-1, -5...)."""
+        if self._angles_t is None or time.monotonic() - self._angles_t > 1.5:
+            return None
+        if not 0 < spec.servo_id <= len(self._angles):
+            return None
+        angle = float(self._angles[spec.servo_id - 1])
+        return angle if spec.min_deg <= angle <= spec.max_deg else None
+
+    def _position_actuelle(self, specs):
+        """Radians : la mesure si elle est valide, sinon la derniere consigne."""
+        mesures = [self._mesure_deg(s) for s in specs]
+        with self._lock:
+            return [s.to_joint_rad(m) if m is not None else self._q[s.joint]
+                    for s, m in zip(specs, mesures)]
+
+    def _verifier_arrivee(self, goal_handle, specs, cible):
+        """'' si chaque servo mesurable est arrive, sinon la liste des ecarts."""
+        if self.tolerance_arrivee_deg <= 0.0:
+            return ''
+        limite = time.monotonic() + self.delai_arrivee_s
+        while True:
+            ecarts = []
+            for spec, q in zip(specs, cible):
+                if spec.joint in self._passive:
+                    continue
+                voulu, mesure = spec.to_servo_deg(q), self._mesure_deg(spec)
+                if mesure is None:
+                    ecarts.append('%s non mesure' % spec.joint)
+                elif abs(mesure - voulu) > self.tolerance_arrivee_deg:
+                    ecarts.append('%s a %.0f au lieu de %.0f' % (spec.joint, mesure, voulu))
+            if (not ecarts or time.monotonic() > limite or self._hold
+                    or goal_handle.is_cancel_requested):
+                return ', '.join(ecarts)
+            time.sleep(0.05)
+
     def _reserver_bras(self):
         """Rend '' si le bras est disponible, sinon la raison du refus.
 
@@ -305,6 +356,10 @@ class ArmTrajectoryServer(Node):
         # Une consigne deja envoyee a pu etre refusee par le garde : chaque geste repart de zero.
         for spec in specs:
             self._last_sent_deg.pop(spec.joint, None)
+        # Un but dont le premier point n'est pas a t = 0 veut dire « pars d'ou tu es ». Sans ce
+        # depart, un but a un seul point etait envoye d'un coup : saut des servos.
+        if waypoints[0][0] > 0.0:
+            waypoints.insert(0, (0.0, self._position_actuelle(specs)))
         samples = interpolate(waypoints, self.sample_period_s)
         self.get_logger().info(
             'execution %s : %d echantillons sur %.2f s'
@@ -335,6 +390,14 @@ class ArmTrajectoryServer(Node):
                 for spec, q in zip(specs, positions):
                     self._q[spec.joint] = q
             sent += self._publish_servos(specs, positions)
+
+        ecarts = self._verifier_arrivee(goal_handle, specs, samples[-1][1])
+        if ecarts:
+            goal_handle.abort()
+            result.error_code = GOAL_TOLERANCE_VIOLATED
+            result.error_string = 'pose non atteinte : ' + ecarts
+            self.get_logger().error(result.error_string)
+            return result
 
         goal_handle.succeed()
         result.error_code = SUCCESSFUL

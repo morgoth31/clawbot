@@ -458,7 +458,12 @@ def generate_launch_description() -> LaunchDescription:
             name="arm_trajectory_server",
             output="screen",
             parameters=[{"use_sim_time": sim_time},
-                        {"servo_topic": "/arm/servo_cmd_req"}],
+                        {"servo_topic": "/arm/servo_cmd_req",
+                         # Simulation seulement : un geste non arrivé doit échouer.
+                         # Le délai est long car le serveur compte en temps réel et Gazebo peut
+                         # tourner plus lentement ; l'action finit dès que la pose est atteinte.
+                         "tolerance_arrivee_deg": 3.0,
+                         "delai_arrivee_s": 20.0}],
             condition=IfCondition(backend_sim),
         ),
 
