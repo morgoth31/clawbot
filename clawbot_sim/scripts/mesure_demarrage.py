@@ -24,6 +24,7 @@ from pathlib import Path
 
 import rclpy
 from nav_msgs.msg import Odometry
+from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 
 
@@ -61,7 +62,9 @@ def relever(limite: float) -> dict:
         if duree > 1.0:
             faits["scan_frequence_hz"] = round(faits["scan_messages"] / duree, 2)
 
-    noeud.create_subscription(LaserScan, "/scan", sur_scan, 10)
+    # QoS « capteur » (best effort) : le LiDAR simulé publie en best effort, un abonnement fiable
+    # reçoit zéro message et se croit muet. Mesuré le 2027-01-01 : « incompatible QoS » puis 0 scan.
+    noeud.create_subscription(LaserScan, "/scan", sur_scan, qos_profile_sensor_data)
     fin = time.monotonic() + limite
     while time.monotonic() < fin and faits["odom_messages"] == 0 and faits["scan_messages"] == 0:
         rclpy.spin_once(noeud, timeout_sec=0.2)
@@ -69,6 +72,9 @@ def relever(limite: float) -> dict:
     fin = time.monotonic() + 6.0
     while time.monotonic() < fin:
         rclpy.spin_once(noeud, timeout_sec=0.2)
+    # L'odométrie ne publie qu'en mouvement : c'est l'éditeur qui prouve la chaîne, pas un message.
+    faits["odom_editeurs"] = noeud.count_publishers("/odom")
+    faits["scan_editeurs"] = noeud.count_publishers("/scan")
     noeud.destroy_node()
     rclpy.shutdown()
     return faits
@@ -87,7 +93,9 @@ def main() -> int:
     monde = Path(args.monde).stem
 
     faits = relever(args.limite)
-    faits["topics_modele"] = "/model/clawbot/" in cmd("ign", "topic", "-l", limite=8)
+    # Présence du modèle : la liste des modèles fait foi. `/model/clawbot/cmd_vel` est annoncé
+    # par le pont ros_gz_bridge (qui s'y abonne) même sans modèle : ce topic ne prouve rien.
+    faits["modele_present"] = "clawbot" in cmd("ign", "model", "--list")
     faits["horloge_simulee_s"] = 1.0 if cmd(
         "ign", "topic", "-e", "-t", f"/world/{monde}/clock", "-n", "2", limite=8).strip() else 0.0
     (sortie / "topics.txt").write_text(cmd("ign", "topic", "-l", limite=8))

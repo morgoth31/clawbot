@@ -20,13 +20,10 @@ NOM=${3:-clawbot}
 FICHIER=${4:-"$MODELES/$NOM/model.sdf"}
 
 for essai in 1 2 3 4 5 6 7 8 9 10; do
-    # Le modèle est présent si ses plugins ont publié leurs topics : `ign topic -l` répond
-    # vite, alors que `ign model --list` dépend du service d'état (SceneBroadcaster), qui
-    # expire sous charge et fait conclure « pose échouée » sur un robot pourtant posé.
-    if ign topic -l 2>/dev/null | grep -q "/model/$NOM/"; then
-        echo "modèle $NOM posé dans le monde $MONDE (essai $essai, topics du modèle présents)"
-        exit 0
-    fi
+    # La présence se vérifie dans la liste des modèles. Vérifier `/model/<nom>/` dans les topics
+    # était un faux positif : `ros_gz_bridge` s'abonne à `/model/clawbot/cmd_vel`, annonce donc ce
+    # topic, et cette version concluait « déjà présent » sans jamais poser le modèle — mesuré le
+    # 2027-01-01 : topic présent, modèle absent, aucun `/lidar`, contrôleurs jamais chargés.
     if ign model --list 2>/dev/null | grep -q -- "$NOM"; then
         echo "modèle $NOM déjà présent dans le monde $MONDE"
         exit 0

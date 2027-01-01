@@ -2,14 +2,18 @@
 
 Deux contrôles séparés, décidés par l'opérateur le 2027-01-01 :
 
-  - santé du capteur : `/scan` est publié, il porte 360 valeurs, aucune n'est NaN, et sa fréquence
-    atteint celle du profil ;
+  - santé du capteur : `/scan` porte 360 valeurs, aucune n'est NaN, des messages arrivent à la
+    fréquence du profil ;
   - conformité du monde : le nombre de retours observé correspond à ce qui est **déclaré** pour ce
     monde, avec sa tolérance.
 
 Un rayon sans obstacle (`inf`) n'est pas une panne : 36 retours sur 360 est la signature normale de
-`vide.sdf`, qui ne contient qu'un mur. Confondre les deux faisait passer un monde vide pour une panne
-de rendu.
+`vide.sdf`, qui ne contient qu'un mur.
+
+L'odométrie est jugée sur son **éditeur**, pas sur ses messages : mesuré le 2026-12-31, l'
+`OdometryPublisher` de Gazebo n'émet que lorsque la pose du modèle change. Au repos l'éditeur existe
+et rien ne sort. Exiger un message avant tout mouvement faisait conclure « la base ne publie pas » sur
+un démarrage parfaitement sain ; le scénario, lui, prouve les messages en mouvement.
 
 Une capture incomplète est indéterminée — jamais verte : elle ne prouve rien, et un essai indéterminé
 compte comme un échec dans une campagne.
@@ -29,9 +33,9 @@ PROFILS_MONDE = {
     "vide": {"retours": 36, "tolerance": 10, "frequence_hz": 8.0},
 }
 
-CHAMPS_REQUIS = ("odom_messages", "scan_messages", "scan_valeurs", "scan_nan",
-                 "scan_frequence_hz", "retours_valides", "retours_total",
-                 "topics_modele", "horloge_simulee_s")
+CHAMPS_REQUIS = ("odom_messages", "odom_editeurs", "scan_messages", "scan_editeurs",
+                 "scan_valeurs", "scan_nan", "scan_frequence_hz", "retours_valides",
+                 "retours_total", "modele_present", "horloge_simulee_s")
 
 
 def juger(releve: dict, monde: str) -> tuple[str, str]:
@@ -46,14 +50,21 @@ def juger(releve: dict, monde: str) -> tuple[str, str]:
 
     if releve["horloge_simulee_s"] <= 0.0:
         return ROUGE, "horloge simulee figee (/stats immobile)"
-    if not releve["topics_modele"]:
-        return ROUGE, "modele absent du monde (aucun topic /model/clawbot/)"
-    if releve["odom_messages"] <= 0:
-        return ROUGE, "aucune odometrie sur /odom pendant la fenetre"
+    # La présence se lit dans la liste des modèles, jamais dans les topics : le pont
+    # `ros_gz_bridge` s'abonne à `/model/clawbot/cmd_vel` et annonce donc ce topic même quand
+    # le modèle n'existe pas. Mesuré le 2027-01-01 : topic présent, modèle absent du monde.
+    if not releve["modele_present"]:
+        return ROUGE, "modele absent du monde (liste des modeles Gazebo)"
+
+    # Odométrie : l'éditeur suffit au démarrage (elle n'émet qu'en mouvement).
+    if releve["odom_messages"] <= 0 and releve["odom_editeurs"] <= 0:
+        return ROUGE, "aucune odometrie : ni message ni editeur sur /odom"
 
     # Contrôle 1 : le capteur fonctionne.
     if releve["scan_messages"] <= 0:
-        return ROUGE, "aucun scan publie"
+        if releve["scan_editeurs"] <= 0:
+            return ROUGE, "aucun scan : ni editeur sur /scan"
+        return ROUGE, "aucun message de scan en 6 s malgre un editeur"
     if releve["scan_valeurs"] != 360:
         return ROUGE, f"scan a {releve['scan_valeurs']} valeurs au lieu de 360"
     if releve["scan_nan"] != 0:
