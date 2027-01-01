@@ -56,6 +56,34 @@ controleurs_visibles() {
 
 horodate "début : monde=$MONDE nom=$NOM tentatives=$TENTATIVES délai=${DELAI_TENTATIVE}s échéance=${ECHEANCE}s"
 
+# Attendre que le transport Gazebo réponde *avant* la première création.
+#
+# Mesure du 2027-01-01 (30 essais) : les 28 essais verts ont tous posé le modèle à la **première**
+# tentative ; les 2 échecs sont exactement ceux où la première création a échoué et où une seconde a
+# été nécessaire. Dans ces deux cas, la capture (serveur vivant, âge 157-158 s, rtf 0,92) montre
+# `/world/piece/create`, `/state` et `/scene/info` annoncés mais **sans aucune adresse de
+# fournisseur**, des `SceneBroadcaster.cc:723 Timed out waiting for state` en série, et un
+# `spawner` qui n'arrive pas à joindre `/controller_manager/list_controllers` — alors que
+# `ros2 service list` en annonce le nom : troisième faux positif de la même famille.
+#
+# Donc : le monde tourne, la physique avance, mais le transport ne sert plus aucune requête. La
+# question posée ici est de savoir si c'est la création prématurée qui le met dans cet état ; d'où
+# une porte de disponibilité fondée sur le seul témoin qui ne peut pas mentir, la liste des modèles
+# du monde lui-même (elle doit au minimum contenir le sol).
+ATTENTE_MAX=${POSE_ATTENTE_SERVEUR_S:-30}
+debut_attente=$(date +%s)
+while :; do
+    if [ -n "$(ign model --list 2>/dev/null | tr -d '[:space:]')" ]; then
+        horodate "serveur prêt : le monde répond à la liste des modèles ($(( $(date +%s) - debut_attente ))s d'attente)"
+        break
+    fi
+    if [ $(( $(date +%s) - debut_attente )) -ge "$ATTENTE_MAX" ]; then
+        horodate "serveur muet après ${ATTENTE_MAX}s : la liste des modèles ne répond pas, création tentée quand même"
+        break
+    fi
+    sleep 1
+done
+
 for essai in $(seq 1 "$TENTATIVES"); do
     if modele_visible; then
         horodate "modèle $NOM déjà présent dans le monde $MONDE"
