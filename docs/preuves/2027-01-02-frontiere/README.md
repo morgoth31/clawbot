@@ -21,17 +21,28 @@ monde:=piece.sdf pose_initiale:=transport autorite:=etat odometrie:=pont`.
 | le bras bouge par l'action | **angles identiques avant/après** : 90, 180, 0, 0, 90, 149 | **échoué** |
 | base immobile pendant le geste | **0,2352 m** | voir ci-dessous |
 
-## Le bras ne bouge pas en simulation — défaut antérieur, pas une régression
+## Le bras ne bougeait pas — parce que `servos_simules` parlait un autre langage
 
 Les angles mesurés sont **rigoureusement identiques** avant et après le geste. La chaîne a
 pourtant été franchie dans l'ordre : but accepté par `arm_trajectory_server`, réservation
-ouverte par le nœud d'état, `arm_guard` qui laisse passer, `servos_simules` qui traduit et
-publie vers `bras_controller`. Rien ne bouge côté Gazebo.
+ouverte, `arm_guard` qui laisse passer, `servos_simules` qui publie vers `bras_controller`.
 
-Ce n'est pas nouveau : le 2026-12-31, une trajectoire de 20 s n'avait déjà rien déplacé, et
-`gz_ros2_control` journalisait `position_proportional_gain = 0.1` quelle que soit la valeur
-demandée. **Le bras simulé n'a jamais bougé.** Tant que ce défaut n'est pas traité, la moitié
-« bras » du contrat ne peut pas être démontrée, ni en simulation ni en HIL.
+**Ma première conclusion était fausse et je la corrige ici.** J'avais écrit que « le bras
+simulé n'a jamais bougé » et que c'était un défaut antérieur. Les preuves déjà versées disent
+le contraire : `docs/preuves/2027-01-01-carto/b9-pince.json` montre les articulations de la
+pince parcourir 0,265 rad sur 2 129 échantillons, et `b10-moveit.json` montre les quatre buts
+planifiés puis atteints. Le bras simulé bouge — quand on lui parle directement.
+
+La cause réelle est dans mon nœud : `/arm/servo_cmd_safe` porte **`[servo, angle]`, un servo par
+message** (`base_driver.py:252-257` : `msg.data[0] = servo_id`, `msg.data[1] = angle`), pas six
+angles d'un coup. `servos_simules` envoyait une trajectoire à six articulations ; le
+contrôleur la rejetait — « Joints on incoming trajectory don't match the controller joints » —
+et rien ne bougeait. Ce n'était donc **ni** un défaut de Gazebo, **ni** un défaut de
+`gz_ros2_control`, **ni** un problème de gain : c'était mon erreur de contrat, et elle masquait
+le fait que ce chemin n'avait jamais été éprouvé.
+
+`arm_trajectory_server` a de son côté répondu SUCCÈS sans jamais comparer les angles mesurés à
+ceux demandés : c'est ce qui a rendu la panne silencieuse pendant deux rejeux.
 
 ## Les 0,2352 m de base : mon critère était faux, pas la sûreté
 
