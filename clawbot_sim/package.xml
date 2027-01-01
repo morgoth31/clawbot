@@ -10,6 +10,10 @@
   <depend>std_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
+  <depend>trajectory_msgs</depend>
+  <!-- P2-01 / frontière matérielle : servos_simules traduit les degrés servo
+       en radians avec servo_mapping, sans en recopier les constantes. -->
+  <exec_depend>clawbot_arm_controller</exec_depend>
   <depend>tf2_ros</depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

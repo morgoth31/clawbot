@@ -1,6 +1,6 @@
 """Test de contrat du serveur d'action, sans materiel.
 
-Le noeud est lance dans le processus de test sur un domaine DDS isole : /servo_ctrl n'a
+Le noeud est lance dans le processus de test sur un domaine DDS isole : /arm/servo_cmd_req n'a
 alors aucun abonne (le pilote du bras tourne sur le domaine 28), donc rien ne bouge.
 Ce que ce test prouve : l'action accepte une trajectoire, l'echantillonne et publie une
 consigne par servo, dans l'ordre et jusqu'au point final. Il ne prouve pas que le bras
@@ -50,7 +50,7 @@ def stack():
     probe = Node('probe')
     servos = []
     states = []
-    probe.create_subscription(Int32MultiArray, '/servo_ctrl',
+    probe.create_subscription(Int32MultiArray, '/arm/servo_cmd_req',
                               lambda m: servos.append(list(m.data)), 50)
     probe.create_subscription(JointState, '/arm/joint_states',
                               lambda m: states.append(dict(zip(m.name, m.position))), 50)

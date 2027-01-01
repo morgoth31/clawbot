@@ -84,6 +84,14 @@ def generate_launch_description() -> LaunchDescription:
                            "clawbot_sim", "models")
     if not os.path.isdir(modeles):
         modeles = os.path.join(RACINE_DEPOT, "clawbot_sim", "models")
+    # Le fichier de l'EKF est celui du robot, pas une copie de simulation : c'est le même
+    # filtre, avec les mêmes cadences et les mêmes rejets. Une copie divergerait en silence.
+    chemin_ekf = os.path.join(RACINE_DEPOT, "config", "ekf.yaml")
+    if not os.path.exists(chemin_ekf):
+        chemin_ekf = os.path.join(os.path.dirname(partage_sim), "..", "..", "..", "..",
+                                  "config", "ekf.yaml")
+    chemin_ekf = os.path.abspath(chemin_ekf)
+
     pont = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
                         "clawbot_sim", "config", "pont.yaml")
     if not os.path.exists(pont):
@@ -203,6 +211,14 @@ def generate_launch_description() -> LaunchDescription:
                               description="ouvrir RViz2 (station avec écran)"),
         DeclareLaunchArgument("headless", default_value="true",
                               description="Gazebo sans interface graphique"),
+        DeclareLaunchArgument(
+            "odometrie", default_value="ekf",
+            description="chaîne d'odométrie : ekf (contrat §3, exige robot_localization) "
+                        "ou pont (mode dégradé, tf_odom recopie l'odométrie brute)"),
+        DeclareLaunchArgument(
+            "autorite", default_value="arbitre",
+            description="qui publie /safety/state et /safety/reflex_permit : l'arbitre "
+                        "historique (défaut) ou le nœud d'état de P2-01"),
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton",
                               description="fichier du jeton qui autorise l'armement de S1"),
         # Tension vue par le robot simulé : c'est une grandeur de sécurité (sous 10,5 V deux
@@ -374,14 +390,62 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[{"use_sim_time": sim_time}],
         ),
 
-        # L'arbre TF : Gazebo publie /odom, robot_state_publisher publie base_link -> les
-        # articulations, et personne ne reliait odom à base_link. Nav2 et SLAM refusent de
-        # travailler sans ; le scénario de déplacement, lui, ne s'en apercevait pas.
-        # En hil, `materiel_factice` publie déjà cette transformation.
+        # L'arbre TF est celui du robot, et il n'y en a qu'un : /odom_raw + /imu/data_raw
+        # entrent dans l'EKF, qui publie /odom et `odom -> base_footprint`. `tf_odom` recopiait
+        # /odom en TF, ce qui doublait l'EKF dès qu'on en ajoutait un et laissait, sinon, une
+        # odométrie qui n'était pas celle que le robot fusionne. Le mode `factice` le garde :
+        # il n'a pas d'EKF.
+        Node(
+            package="robot_localization",
+            executable="ekf_node",
+            name="ekf_filter_node",
+            output="screen",
+            parameters=[chemin_ekf, {"use_sim_time": sim_time}],
+            condition=IfCondition(PythonExpression(
+                ["'", backend, "' == 'sim' and '", LaunchConfiguration("odometrie"),
+                 "' == 'ekf'"])),
+        ),
+
+        # Mode dégradé, explicite : l'image de simulation ne fournit pas robot_localization.
+        # Ce nœud publie /odom et `odom -> base_footprint` depuis l'odométrie brute, ce que le
+        # contrat interdit. Il n'est lancé que si on le demande.
         Node(
             package="clawbot_sim",
             executable="tf_odom",
             name="tf_odom",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time, "sujet_entree": "/odom_raw",
+                         "republier_odom": True}],
+            condition=IfCondition(PythonExpression(
+                ["'", backend, "' == 'sim' and '", LaunchConfiguration("odometrie"),
+                 "' == 'pont'"])),
+        ),
+
+        # Bras : la chaîne du robot, au nœud près qui tient la place du MCU. Le garde exige
+        # /safety/state ; sans lui, aucune consigne n'atteint les servos.
+        Node(
+            package="clawbot_safety",
+            executable="arm_guard",
+            name="arm_guard",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time}],
+            condition=IfCondition(backend_sim),
+        ),
+
+        Node(
+            package="clawbot_arm_controller",
+            executable="arm_trajectory_server",
+            name="arm_trajectory_server",
+            output="screen",
+            parameters=[{"use_sim_time": sim_time},
+                        {"servo_topic": "/arm/servo_cmd_req"}],
+            condition=IfCondition(backend_sim),
+        ),
+
+        Node(
+            package="clawbot_sim",
+            executable="servos_simules",
+            name="servos_simules",
             output="screen",
             parameters=[{"use_sim_time": sim_time}],
             condition=IfCondition(backend_sim),
