@@ -52,7 +52,7 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
         t=$(date +%s)
         v=$(timeout 6 ros2 topic echo /clock --once --field clock.sec 2>/dev/null | head -1)
         echo "releve $i à $(date '+%H:%M:%S') (t=$t) : clock.sec=${v:-aucune reponse}"
-        [ "$i" = 1 ] && sleep 10
+        if [ "$i" = 1 ]; then sleep 10; fi
     done
 } >> "$dossier/echec-stats.txt" 2>&1
 
