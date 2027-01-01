@@ -34,7 +34,17 @@ def evenements(texte):
 
 
 def pid_serveur(evts, _texte=None):
-    """Le serveur est le processus qui ecrit SDF_PATH (aucun autre ne le fait)."""
+    """Le serveur gz-sim est le processus qui ajoute RMT_PORT.
+
+    Le lanceur ROS ecrit lui aussi SDF_PATH et IGN_FILE_PATH, pour son enfant : s'en servir comme
+    signature designait le lanceur, et le controle portait alors sur le mauvais processus.
+    """
+    for evt in evts:
+        if evt['variable'] == 'RMT_PORT':
+            return evt['pid']
+    for evt in evts:
+        if evt['variable'] in ('SDF_PATH', 'IGN_FILE_PATH') and evt['fils'] >= 2:
+            return evt['pid']
     for evt in evts:
         if evt['variable'] in ('SDF_PATH', 'IGN_FILE_PATH'):
             return evt['pid']
@@ -42,10 +52,11 @@ def pid_serveur(evts, _texte=None):
 
 
 def verdict(evts, pid):
+    """Juge le journal entier : un ajout dans n'importe quel processus, des qu'un autre fil vit,
+    est le danger. `pid` ne sert qu'a l'affichage du processus serveur."""
     if pid is None:
         return False, "aucun processus n'ecrit SDF_PATH : le journal ne couvre pas le serveur", []
-    coupables = [e for e in evts
-                 if e['pid'] == pid and e['action'].endswith('ajoute') and e['fils'] >= 2]
+    coupables = [e for e in evts if e['action'].endswith('ajoute') and e['fils'] >= 2]
     avant = [e for e in evts
              if e['pid'] == pid and e['action'].endswith('ajoute') and e['fils'] < 2]
     if coupables:

@@ -42,3 +42,25 @@ def test_un_ajout_avant_les_fils_ne_penalise_pas():
     evts = evenements(texte)
     ok, _, details = verdict(evts, pid_serveur(evts, texte))
     assert ok and [e["variable"] for e in details] == ["SDF_PATH"]   # signalé, pas pénalisé
+
+
+def test_le_serveur_est_le_processus_qui_ecrit_rmt_port():
+    """Le lanceur ROS ecrit aussi SDF_PATH (pour son enfant) : le serveur gz-sim, lui, ecrit
+    RMT_PORT. Sans cette distinction, le controle portait sur le lanceur et pas sur le serveur."""
+    texte = (
+        '148 pid=601 tid=601 fils=1 setenv-ajoute(SDF_PATH) existait=0 valeur=""\n'
+        '148 pid=605 tid=605 fils=1 setenv-ajoute(RMT_PORT) existait=0 valeur="1500"\n'
+        '154 pid=605 tid=605 fils=7 setenv-remplace(SDF_PATH) existait=1 valeur=""\n')
+    assert pid_serveur(evenements(texte)) == 605
+
+
+def test_un_ajout_dans_un_autre_processus_est_refuse():
+    """Le critere porte sur tout le journal : un ajout dans un processus non detecte est le danger."""
+    texte = (
+        '0 pid=601 tid=601 fils=1 demarrage\n'
+        '5 pid=601 tid=601 fils=1 setenv-ajoute(SDF_PATH) existait=0 valeur=""\n'
+        '9 pid=605 tid=605 fils=7 setenv-ajoute(IGN_FILE_PATH) existait=0 valeur=""\n')
+    evts = evenements(texte)
+    ok, message, details = verdict(evts, pid_serveur(evts))
+    assert not ok, message
+    assert len(details) == 1
