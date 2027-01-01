@@ -33,6 +33,13 @@ echo "capture_echec : essai $statut — collecte dans $essai" >&2
         --reqtype ignition.msgs.Empty --reptype ignition.msgs.Message --timeout 4000 2>&1 | head -20
     echo "=== /world/$monde/clock (2 messages, 10 s max) ==="
     timeout 10 ign topic -e -t "/world/$monde/clock" -n 2 2>&1 | head -20
+    # Les deux services de la chaîne de pose : `create` (ros_gz_sim) et `state` (SceneBroadcaster).
+    # Hypothèse à confronter : c'est `create` qui ne répond pas, donc le modèle n'existe jamais et le
+    # broadcaster expire en attendant un état qui ne viendra pas.
+    for service in create state scene/info; do
+        echo "=== service /world/$monde/$service ==="
+        timeout 10 ign service -i -s "/world/$monde/$service" 2>&1 | head -6
+    done
 } > "$essai/echec-stats.txt" 2>&1
 
 # 2. Threads du serveur : état noyau, wchan et pile noyau quand elle est lisible.
