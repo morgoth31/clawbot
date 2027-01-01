@@ -21,13 +21,12 @@ branchant : base, rotation et geste du bras doivent repasser les mêmes toléran
 
 | | |
 |---|---|
-| Statut | en cours |
-| Dépend de | P2-01 (fait, en relecture) |
+| Statut | en cours : il ne reste que le **geste du bras** |
+| Dépend de | P2-01 (fusionnée dans `feat/carto-prehension`, `eaf9424`) |
 | Acteur | Hermes |
-| Critère | base 0,30 m ± 2 cm, rotation 90° ± 2°, geste du bras par l'action, réservation ouverte, base bloquée pendant le geste, sur la chaîne EKF + `arm_guard` + `servos_simules` |
-| Blocage connu | **`robot_localization` est absent de l'image de simulation** de la station : l'EKF du contrat ne peut pas y tourner. Le mode `odometrie:=pont` existe, mais il viole le §3 du contrat et le dit à chaque démarrage. Décision attendue : reconstruire l'image avec le paquet, ou vendre le paquet dans le dépôt |
-| Preuve attendue | `docs/preuves/2027-01-02-frontiere/` |
-| Commit | — |
+| Acquis | désarmé immobile, base, rotation, refus en mouvement, base bloquée pendant la réservation : 5/5 ; arrêt en 0,31 s à la mort du nœud d'état : 5/5 |
+| Critère restant | 5 essais : chaque axe à 3° au plus de l'angle **demandé**, puis retour au transport à 3° au plus |
+| Preuve | `docs/preuves/2027-01-02-frontiere/` ; banc séparé : 25 gestes sur 25 après correctif |
 
 ## L'ordre du plan
 

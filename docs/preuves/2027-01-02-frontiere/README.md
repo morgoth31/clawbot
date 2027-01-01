@@ -85,7 +85,15 @@ la fenêtre de réservation, pas après l'avoir attendue.
 
 `mesure.json` — la mesure brute du rejeu (phases, angles, déplacements).
 
-## Série neuve du 2027-01-03 : **5/5 conforme**
+## Série neuve du 2027-01-03 : **base et permis conformes, geste non conforme**
+
+> **Relecture du 2027-01-01, 23 h 50 : le critère « geste » n'est pas tenu, 0/5.** Le but
+> `[0.35, -0.30, 0.20, 0, 0]` rad vaut `[110, 73, 101, 90, 90]` degrés servo ; la mesure est
+> `[105, 143, 34, 37, 90]`, identique cinq fois : le bras s'est figé à mi-course (« state tolerance
+> violation »), et l'action a répondu `error_code: 0`. La sonde vérifiait seulement que le bras
+> avait bougé. Causes : but à un seul point envoyé d'un coup par `arm_trajectory_server`, et
+> `servos_simules` qui relançait le mouvement à chaque message. Les dix autres critères restent
+> acquis. Série « geste » à refaire avec la sonde corrigée (`bras_arrive`, `bras_revenu`).
 
 Série refaite avec la sonde versée au dépôt (`scripts/frontiere/`), la préparation **sans**
 armement, et le retour au transport calculé depuis la pose mesurée. Cinq essais, un Gazebo
