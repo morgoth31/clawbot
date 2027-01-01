@@ -26,6 +26,7 @@ def _noeud_sim(context):
     share = get_package_share_directory('clawbot_moveit_config')
 
     chemin = LaunchConfiguration('urdf').perform(context)
+    execution = LaunchConfiguration('execution').perform(context).lower() == 'true'
     with open(chemin, encoding='utf-8') as handle:
         robot_description = handle.read()
     with open(os.path.join(share, 'config', 'clawbot_x3plus.srdf'), encoding='utf-8') as handle:
@@ -62,14 +63,14 @@ def _noeud_sim(context):
             'allowed_start_tolerance': 0.05,
         },
         'use_sim_time': True,
-        'allow_trajectory_execution': False,
+        'allow_trajectory_execution': execution,
         'publish_planning_scene': True,
         'publish_geometry_updates': True,
         'publish_state_updates': True,
         'publish_transforms_updates': True,
     }]
 
-    # Validation de planification seulement : pas de commande envoyée au bras.
+    # Par défaut, planification seule : aucune commande n'est envoyée au bras simulé.
     # Le support caméra est déjà décrit dans le modèle commun ; réévaluer les
     # collisions et l'ancienne scène mast avant d'autoriser l'exécution.
     return [Node(package='moveit_ros_move_group', executable='move_group',
@@ -79,5 +80,7 @@ def _noeud_sim(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('urdf', description='URDF exact généré pour cette session SIM'),
+        DeclareLaunchArgument('execution', default_value='false',
+                              description='true : les trajectoires partent vers Gazebo'),
         OpaqueFunction(function=_noeud_sim),
     ])
