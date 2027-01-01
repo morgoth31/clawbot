@@ -7,8 +7,8 @@
 #     régulateur oscille entre « ça ne bouge pas » et « c'est allé trop loin » ;
 #   - tolérance d'arrivée 0,12 m, volontairement sous le critère de sortie du lot (±0,20 m).
 #
-# Le topic de sortie reste `/cmd_vel` : l'arbitre réflexe en est le seul traducteur vers
-# `/cmd_vel_safe`, il conserve donc le dernier mot, y compris sur une consigne de Nav2.
+# La sortie est /cmd_vel/nav (voir launch/nav2_noyau.launch.py) : S1 et l'arbitre lisent ce
+# topic et gardent le dernier mot. /cmd_vel n'a plus aucun lecteur.
 #
 # `set_initial_pose` place le robot sur le waypoint `ouest` du catalogue au démarrage. C'est une
 # hypothèse de mise en route, pas une mesure : `scripts/poser_pose_initiale.py` permet de la

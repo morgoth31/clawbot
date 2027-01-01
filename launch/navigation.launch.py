@@ -44,8 +44,11 @@ def carte_du_catalogue() -> str:
 def generate_launch_description() -> LaunchDescription:
     carte = LaunchConfiguration("carte")
     parametres = LaunchConfiguration("params_file")
-    bringup = os.path.join(get_package_share_directory("nav2_bringup"), "launch",
-                           "bringup_launch.py")
+    # `bringup_launch.py` publie la vitesse sur /cmd_vel. Plus rien ne lit ce topic : S1 et
+    # l'arbitre n'écoutent que /cmd_vel/{teleop,hermes,nav,skill}. On garde la localisation
+    # du paquet officiel, et on lance les serveurs avec la bonne sortie.
+    localisation = os.path.join(get_package_share_directory("nav2_bringup"), "launch",
+                                "localization_launch.py")
 
     return LaunchDescription([
         # `autostart:=true` : les gestionnaires de cycle de vie activent les nœuds dès qu'ils
@@ -57,13 +60,14 @@ def generate_launch_description() -> LaunchDescription:
             "params_file", default_value=str(PARAMS),
             description="Paramètres Nav2 (cadres, vitesses, tolérances)"),
         IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(bringup),
+            PythonLaunchDescriptionSource(localisation),
             launch_arguments={
-                # slam:=False -> carte statique (map_server) + AMCL, et non SLAM Toolbox en ligne
-                "slam": "False",
                 "map": [DOSSIER_CARTES.as_posix(), "/", carte, ".yaml"],
                 "params_file": parametres,
                 "use_sim_time": "false",
                 "autostart": "true",
             }.items()),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(RACINE / "launch" / "nav2_noyau.launch.py")),
+            launch_arguments={"params_file": parametres}.items()),
     ])
