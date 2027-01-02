@@ -155,6 +155,15 @@ class Contexte:
         return self._bras().executer_pince(
             position_rad, duree_s, timeout_s, surveillance)
 
+    # ── navigation ───────────────────────────────────────────────────────────
+    def naviguer(self, but, tolerance_m, tolerance_rad, arret_max_s):
+        """Confie une pose du plan à Nav2 ; rend (issue, mesures)."""
+        from .bras import Issue
+
+        if self.serveur.navigateur is None:
+            return Issue(False, "CAPABILITY_INACTIVE", "nav2_msgs absent de ce poste"), {}
+        return self.serveur.navigateur.aller(self, but, tolerance_m, tolerance_rad, arret_max_s)
+
     @property
     def periode(self) -> float:
         return self.serveur.periode_s
@@ -202,7 +211,7 @@ class ServeurSkills(Node):
                  editeur=None, demarrer: bool = False, nom: str = "skill_server",
                  poses: str | Path | None = None, preconditions: str | Path | None = None,
                  executeur_bras=None, bail_state: str | Path | None = None,
-                 operator_token: str | None = None):
+                 operator_token: str | None = None, navigateur=None):
         super().__init__(nom)
         self.declare_parameter("registre", REGISTRE_PAR_DEFAUT)
         self.declare_parameter("snapshots_dir", SNAPSHOTS_PAR_DEFAUT)
@@ -313,6 +322,16 @@ class ServeurSkills(Node):
                 "skills de manipulation indisponibles")
         else:
             self.executeur_bras = ExecuteurMoveIt(self, self.etats)
+
+        # Nav2 est optionnel, comme MoveIt : sans lui, `navigate_to` refuse en le disant.
+        self.navigateur = navigateur
+        if navigateur is None:
+            try:
+                from .navigateur import Navigateur
+
+                self.navigateur = Navigateur(self)
+            except ImportError as erreur:
+                self.get_logger().warn(f"navigate_to indisponible : {erreur}")
 
         self._images: dict[str, object] = {}
         self._images_lock = threading.Lock()

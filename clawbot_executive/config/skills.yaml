@@ -71,7 +71,9 @@ skills:
     timeout_s: 5.0
 
   navigate_to:
-    description: "Va à une pose du plan (x, y, yaw) — refusé tant que la capacité navigation n'est pas servie."
+    description: >
+      Va à une pose du plan (x, y, yaw en mètres et radians, repère map) en évitant les
+      obstacles. Réussi seulement si la pose mesurée à l'arrivée est proche du but demandé.
     params_schema:
       type: object
       additionalProperties: false
@@ -83,6 +85,10 @@ skills:
         frame: {const: map}
     requires: [navigation]
     timeout_s: 120.0
+    # Écarts acceptés à l'arrivée, mesurés par TF : au-dessus des tolérances de Nav2
+    # (0,10 m / 0,15 rad en simulation, 0,12 m / 0,30 rad sur le robot).
+    # arret_max_s : durée d'un arrêt pour obstacle au-delà de laquelle on abandonne.
+    bornes: {ecart_max_m: 0.15, ecart_max_rad: 0.35, arret_max_s: 10.0}
 
   save_map:
     description: "Enregistre la carte courante sous un nom — refusé tant que la capacité mapping n'est pas servie."

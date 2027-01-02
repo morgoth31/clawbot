@@ -1,0 +1,151 @@
+[
+ {
+  "nom": "avant",
+  "but": {
+   "x": 0.8,
+   "y": 0.0
+  },
+  "issue": 0,
+  "code": "",
+  "message": "arrivé à 0.12 m du but demandé",
+  "mesure": "{\"x\": 0.682, \"y\": -0.007, \"yaw\": 0.02, \"ecart_m\": 0.118, \"ecart_rad\": 0.02}",
+  "vrai": [
+   0.681,
+   -0.007,
+   0.023
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 20.3,
+  "ecart_vrai_m": 0.119,
+  "reaction_s": null,
+  "avances": 393
+ },
+ {
+  "nom": "gauche, tourne",
+  "but": {
+   "x": 0.6,
+   "y": -0.9,
+   "yaw": -1.57
+  },
+  "issue": 0,
+  "code": "",
+  "message": "arrivé à 0.12 m du but demandé",
+  "mesure": "{\"x\": 0.652, \"y\": -0.794, \"yaw\": -1.841, \"ecart_m\": 0.118, \"ecart_rad\": 0.271}",
+  "vrai": [
+   0.654,
+   -0.804,
+   -1.826
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 31.9,
+  "ecart_vrai_m": 0.11,
+  "reaction_s": null,
+  "avances": 623
+ },
+ {
+  "nom": "annule",
+  "but": {
+   "x": -1.5,
+   "y": -1.0
+  },
+  "issue": 2,
+  "code": "",
+  "message": "navigation annulée",
+  "mesure": "",
+  "vrai": [
+   0.654,
+   -0.804,
+   -2.725
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 6.1,
+  "ecart_vrai_m": 2.162,
+  "reaction_s": 0.11,
+  "avances": 118
+ },
+ {
+  "nom": "arret urgence",
+  "but": {
+   "x": -1.5,
+   "y": -1.0
+  },
+  "issue": 1,
+  "code": "ESTOP_LATCHED",
+  "message": "arrêt de sûreté",
+  "mesure": "{}",
+  "vrai": [
+   0.397,
+   -0.843,
+   -3.116
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 6.1,
+  "ecart_vrai_m": 1.903,
+  "reaction_s": 0.11,
+  "avances": 118
+ },
+ {
+  "nom": "derriere",
+  "but": {
+   "x": -1.2,
+   "y": -0.8,
+   "yaw": 3.1
+  },
+  "issue": 0,
+  "code": "",
+  "message": "arrivé à 0.12 m du but demandé",
+  "mesure": "{\"x\": -1.084, \"y\": -0.81, \"yaw\": 3.099, \"ecart_m\": 0.117, \"ecart_rad\": 0.001}",
+  "vrai": [
+   -1.092,
+   -0.822,
+   3.098
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 40.0,
+  "ecart_vrai_m": 0.111,
+  "reaction_s": null,
+  "avances": 782
+ },
+ {
+  "nom": "hors de la piece",
+  "but": {
+   "x": 6.0,
+   "y": 6.0
+  },
+  "issue": 1,
+  "code": "GOAL_UNREACHABLE",
+  "message": "Nav2 a abandonné à 9.61 m du but (statut 6)",
+  "mesure": "{\"x\": -1.077, \"y\": -0.505, \"yaw\": -0.004, \"ecart_m\": 9.612, \"ecart_rad\": 0.004}",
+  "vrai": [
+   -1.085,
+   -0.517,
+   -0.003
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 51.2,
+  "ecart_vrai_m": 9.626,
+  "reaction_s": null,
+  "avances": 1004
+ },
+ {
+  "nom": "retour",
+  "but": {
+   "x": 0.0,
+   "y": 0.0
+  },
+  "issue": 0,
+  "code": "",
+  "message": "arrivé à 0.12 m du but demandé",
+  "mesure": "{\"x\": -0.089, \"y\": -0.079, \"yaw\": 0.285, \"ecart_m\": 0.119, \"ecart_rad\": 0.285}",
+  "vrai": [
+   -0.096,
+   -0.081,
+   0.272
+  ],
+  "glisse_apres_mm": 0.0,
+  "duree_s": 32.0,
+  "ecart_vrai_m": 0.126,
+  "reaction_s": null,
+  "avances": 625
+ }
+]

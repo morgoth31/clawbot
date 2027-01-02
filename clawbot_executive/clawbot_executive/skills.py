@@ -334,11 +334,21 @@ class DetectObjects(Skill):
 
 
 class NavigateTo(Skill):
-    """Déclaré, mais refusé tant que la capacité `navigation` n'est pas servie."""
+    """Va à une pose du plan par Nav2, puis vérifie la pose mesurée contre le but demandé."""
 
     def execute(self, ctx) -> Resultat:
-        return Resultat(FAILED, "CAPABILITY_INACTIVE",
-                        "navigation non pilotable à ce stade (Nav2 non servi)")
+        but = tuple(float(ctx.params.get(cle, 0.0)) for cle in ("x", "y", "yaw"))
+        if not all(math.isfinite(v) for v in but):
+            return Resultat(FAILED, "INVALID_PARAMS", "x, y et yaw doivent être des nombres finis")
+        bornes = self.definition.bornes
+        issue, mesures = ctx.naviguer(
+            but, tolerance_m=float(bornes.get("ecart_max_m", 0.15)),
+            tolerance_rad=float(bornes.get("ecart_max_rad", 0.35)),
+            arret_max_s=float(bornes.get("arret_max_s", 10.0)))
+        if issue.error_code == "ANNULE":
+            return Resultat(CANCELED, message=issue.message)
+        return Resultat(SUCCEEDED if issue.ok else FAILED, issue.error_code, issue.message,
+                        result_json=json.dumps(mesures), detail=mesures)
 
 
 class SaveMap(Skill):
