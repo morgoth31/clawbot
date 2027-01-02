@@ -4,10 +4,11 @@
 # par la preparation dans flux-<tentative>.json : c'est la preuve du rendu.
 set -o pipefail
 RACINE=$(cd "$(dirname "$0")/../.." && pwd)
-IMAGE_SIM=${IMAGE_SIM:-clawbot/lab-desktop:humble}
+IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-carto}
 JETON_SIM=${JETON_SIM:-/tmp/clawbot_sim_jeton}
-sortie=${1:-$RACINE/tests/frontiere/mcu}
-mkdir -p "$sortie"
+hote=${1:-$RACINE/tests/frontiere/mcu}
+mkdir -p "$hote"
+sortie="/ws/tests/frontiere/mcu"
 
 if docker ps --format '{{.Image}}' | grep -qx "$IMAGE_SIM"; then
     echo "un conteneur de $IMAGE_SIM tourne deja : arret" >&2
