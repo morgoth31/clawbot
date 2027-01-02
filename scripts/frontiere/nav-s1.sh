@@ -63,15 +63,11 @@ lancer_sim() {
     return 0
 }
 
-echo "--- $(date +%H:%M:%S) serveur de skills"
-timeout 3600 ros2 run clawbot_executive skill_server --ros-args \
-    -p registre:=/ws/clawbot_executive/config/skills.yaml > "$sortie/skills.log" 2>&1 &
-sk=$!
-sleep 8
-
+# `sim.launch.py` lance déjà `skill_server`. Un second serveur ici donnait deux réponses à
+# chaque but : deux clients Nav2 et deux bails pour la même action.
 prep=1
 for tentative in 1 2 3; do
-    lancer_sim "$tentative" || { kill $sk 2>/dev/null; exit 1; }
+    lancer_sim "$tentative" || exit 1
     echo "--- $(date +%H:%M:%S) preparation : mesure de flux puis PBIT (tentative $tentative)"
     python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base \
         --mesure-flux "$sortie/flux-$tentative.json" \
@@ -85,11 +81,10 @@ for tentative in 1 2 3; do
         continue
     fi
     echo "preparation en echec (code $prep) : arret, aucun but envoye" >&2
-    arreter_sim; kill $sk 2>/dev/null; exit $prep
+    arreter_sim; exit $prep
 done
 if [ $prep -ne 0 ]; then
     echo "trois preparations refusees : aucun but envoye" >&2
-    kill $sk 2>/dev/null
     arreter_sim
     exit $prep
 fi
@@ -100,7 +95,6 @@ code=$?
 echo "--- sortie de la sonde"
 tail -14 "$sortie/nav_s1.log"
 
-kill $sk 2>/dev/null
 arreter_sim
 echo "=== nav-s1 termine (code $code), mesures dans $sortie/nav_s1.json ==="
 exit $code

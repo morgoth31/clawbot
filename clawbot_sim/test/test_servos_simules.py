@@ -57,6 +57,25 @@ def test_la_pince_est_le_servo_6():
     assert c.avancer("bras", 0.05) is None
 
 
+def test_la_pince_pousse_sans_se_figer_puis_se_referme_si_l_objet_part():
+    """Objet à -0,5 rad : la consigne attend 0,04 rad plus loin. Objet parti : elle repart."""
+    c, butee, q = cible(), -0.5, 0.0
+    c.amorcer(["grip_joint"], [-1.0])
+    c.commande["grip_joint"] = q = -1.0
+    c.consigne([6, 180])                                     # fermeture complète : 0 rad
+    for _ in range(200):
+        c.mesurer(["grip_joint"], [q])
+        _, (commande,) = c.avancer("pince", 0.05)
+        assert abs(commande - q) <= 0.04 + 1e-9
+        q = min(commande, butee)
+    assert q == pytest.approx(butee) and commande == pytest.approx(butee + 0.04)
+    for _ in range(200):                                     # l'objet a disparu
+        c.mesurer(["grip_joint"], [q])
+        r = c.avancer("pince", 0.05)
+        q = r[1][0] if r else q
+    assert q == pytest.approx(0.0)
+
+
 def test_un_grand_saut_reste_a_vitesse_limitee():
     c = cible()
     c.consigne([3, 101])

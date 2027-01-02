@@ -1,17 +1,13 @@
-"""hil_essais.py — mesures du HIL a blanc, cote robot et cote station.
+"""Mesures du HIL à blanc. Chaque mode rend 0 seulement si son critère est tenu.
 
-Trois modes, executes dans le conteneur indique :
+  echo     (station) : renvoie /hil/ping sur /hil/pong, pour mesurer l'aller-retour.
+  latence  (robot)   : 60 s d'aller-retour à 50 Hz, plus les cadences reçues.
+  trajets  (robot)   : 3 avances, 3 rotations, 3 gestes du bras, comparés à la DEMANDE.
+  avance   (robot)   : trajet long ; le réseau est coupé pendant qu'il roule.
+  releve   (station) : enregistre positions et commandes moteurs, avant ET après la coupure.
+  bilan    (partout) : délai d'arrêt, calculé sur ce relevé et l'heure exacte de la coupure.
 
-- `verif`   (robot)   : /clock traverse-t-il, et a quelle cadence arrivent /scan, /odom,
-                        /arm/servo_angles ? Ecrit hil-verif.json.
-- `trajets` (robot)   : 3 x move_relative 0,30 m, 3 x rotate 1,57 rad, 3 x geste du bras
-                        (pose `home` puis retour `repos`). Compare la mesure a la valeur
-                        DEMANDEE : /odom pour la base, /arm/servo_angles pour le bras.
-- `coupure` (station) : observe la base pendant qu'on coupe le reseau du conteneur robot ;
-                        /odom_raw date le dernier mouvement, /sim/cmd_vel_moteurs date la
-                        coupure des moteurs par `mcu_simule`.
-
-Aucun seuil n'est modifie : les tolerances sont celles du contrat (15 cm, 3 deg).
+Les heures sont en `time.time()` : les deux conteneurs et l'hôte partagent la même horloge.
 """
 from __future__ import annotations
 
@@ -19,248 +15,260 @@ import json
 import math
 import sys
 import time
+from pathlib import Path
 
-import rclpy
-from clawbot_interfaces.action import ExecuteSkill
-from nav_msgs.msg import Odometry
-from rclpy.action import ActionClient
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Int32MultiArray
-
-DOMAINE = "/clawbot/execute_skill"
+TOLERANCE_M, TOLERANCE_RAD, TOLERANCE_BRAS_DEG = 0.03, math.radians(3.0), 3.0
+IMMOBILE_M = 0.005              # déplacement admis une fois la base arrêtée
+ARRET_MAX_S = 2.0               # au-delà, la base n'a pas été coupée par la carte moteurs
+TRANSPORT = (0.0, math.pi / 2, -math.pi / 2, -math.pi / 2, 0.0)
+GESTE_RAD = 0.4                 # rotation du premier axe, bras replié
 
 
-def _yaw(q) -> float:
-    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+def ecrire(dossier, nom, contenu) -> None:
+    Path(dossier, nom).write_text(json.dumps(contenu, indent=1, ensure_ascii=False) + "\n",
+                                  encoding="utf-8")
 
 
-class Sonde(Node):
-    def __init__(self) -> None:
-        super().__init__("hil_essais")
-        self.odom = None
-        self.odom_t = 0.0
-        self.scan_t = 0.0
-        self.angles = None
-        self.angles_t = 0.0
-        self.commandes: list[tuple[float, float]] = []
-        self.odom_raw = None
-        self.odom_raw_t = 0.0
-        self.create_subscription(Odometry, "/odom", self._odom, 20)
-        self.create_subscription(LaserScan, "/scan", self._scan, qos_profile_sensor_data)
-        self.create_subscription(Int32MultiArray, "/arm/servo_angles", self._angles, 10)
-        self.create_subscription(Odometry, "/odom_raw", self._odom_raw, 20)
-        from geometry_msgs.msg import Twist
-        self.create_subscription(Twist, "/sim/cmd_vel_moteurs", self._cmd, 20)
-        self.client = ActionClient(self, ExecuteSkill, DOMAINE)
-
-    def _odom(self, m: Odometry) -> None:
-        self.odom = m
-        self.odom_t = time.monotonic()
-
-    def _odom_raw(self, m: Odometry) -> None:
-        self.odom_raw = m
-        self.odom_raw_t = time.monotonic()
-
-    def _scan(self, _m: LaserScan) -> None:
-        self.scan_t = time.monotonic()
-
-    def _angles(self, m: Int32MultiArray) -> None:
-        self.angles = list(m.data)
-        self.angles_t = time.monotonic()
-
-    def _cmd(self, m) -> None:
-        self.commandes.append((time.monotonic(), abs(m.linear.x) + abs(m.angular.z)))
-
-    def attendre(self, duree: float) -> None:
-        fin = time.monotonic() + duree
-        while time.monotonic() < fin:
-            rclpy.spin_once(self, timeout_sec=0.02)
-
-    def jusqu_a(self, condition, limite_s: float) -> bool:
-        fin = time.monotonic() + limite_s
-        while time.monotonic() < fin:
-            rclpy.spin_once(self, timeout_sec=0.02)
-            if condition():
-                return True
-        return False
-
-    def skill(self, nom: str, params: dict, timeout_s: float = 30.0):
-        if not self.client.wait_for_server(timeout_sec=30.0):
-            return {"ok": False, "motif": "action absente"}
-        goal = ExecuteSkill.Goal()
-        goal.skill = nom
-        goal.params_json = json.dumps(params)
-        goal.timeout_s = timeout_s
-        envoi = self.client.send_goal_async(goal)
-        if not self.jusqu_a(envoi.done, 15.0) or not envoi.result().accepted:
-            return {"ok": False, "motif": "refuse"}
-        suivi = envoi.result().get_result_async()
-        self.jusqu_a(suivi.done, timeout_s + 15.0)
-        if not suivi.done():
-            return {"ok": False, "motif": "sans reponse"}
-        r = suivi.result().result
-        return {"ok": getattr(r, "outcome", None) == 0, "code": getattr(r, "error_code", ""),
-                "message": getattr(r, "message", "")}
-
-    def pose(self):
-        if self.odom is None:
-            return None
-        p = self.odom.pose.pose
-        return (p.position.x, p.position.y, _yaw(p.orientation))
+def analyser_coupure(positions, commandes, avant_s, apres_s) -> dict:
+    """Logique pure. `positions` : [t, x, y] ; `commandes` : [t, vitesse] ; coupure dans
+    l'intervalle [avant_s, apres_s], mesuré par l'hôte autour de la commande réseau."""
+    veille = [p for p in positions if avant_s - 1.0 <= p[0] <= avant_s]
+    suite = [p for p in positions if p[0] >= avant_s]
+    if len(veille) < 2 or len(suite) < 10:
+        return {"valide": False, "motif": "relevé trop court autour de la coupure"}
+    vitesse = math.dist(veille[0][1:], veille[-1][1:]) / (veille[-1][0] - veille[0][0])
+    if vitesse < 0.03:
+        return {"valide": False, "motif": f"base à {vitesse:.3f} m/s : rien à interrompre"}
+    final = suite[-1]
+    # Dernier instant où la base est encore à plus de 1 mm de sa position finale.
+    mobiles = [p[0] for p in suite if math.dist(p[1:], final[1:]) > 0.001]
+    arret = max(mobiles) if mobiles else avant_s
+    fin = [p for p in suite if p[0] >= final[0] - 3.0]
+    reste = max(math.dist(p[1:], final[1:]) for p in fin)
+    nuls = [t for t, v in commandes if t >= avant_s and v < 1e-6]
+    return {"valide": True, "vitesse_avant_mps": round(vitesse, 3),
+            "delai_arret_s": round(arret - apres_s, 2),
+            "incertitude_s": round(apres_s - avant_s, 2),
+            "zero_moteurs_s": round(nuls[0] - apres_s, 2) if nuls else None,
+            "glissement_m": round(math.dist(suite[0][1:], final[1:]), 3),
+            "mouvement_3_dernieres_s_m": round(reste, 4),
+            "conforme": reste <= IMMOBILE_M and arret - apres_s <= ARRET_MAX_S}
 
 
-def mode_verif(n: Sonde, dossier: str) -> int:
-    n.jusqu_a(lambda: n.odom is not None and n.scan_t > 0, 30.0)
-    debut = time.monotonic()
-    compte = {"scan": 0, "odom": 0, "bras": 0}
-    fins = {"scan": n.scan_t, "odom": n.odom_t, "bras": n.angles_t}
-    while time.monotonic() - debut < 10.0:
-        rclpy.spin_once(n, timeout_sec=0.02)
-        compte["scan"] += n.scan_t > fins["scan"]
-        compte["odom"] += n.odom_t > fins["odom"]
-        compte["bras"] += n.angles_t > fins["bras"]
-        fins = {"scan": n.scan_t, "odom": n.odom_t, "bras": n.angles_t}
+def bilan(dossier, essai) -> int:
+    releve = json.loads(Path(dossier, f"releve-{essai}.json").read_text(encoding="utf-8"))
+    avant, apres = (float(v) for v in
+                    Path(dossier, f"coupe-{essai}.txt").read_text(encoding="utf-8").split())
+    r = {"essai": int(essai),
+         **analyser_coupure(releve["positions"], releve["commandes"], avant, apres)}
+    ecrire(dossier, f"coupure-{essai}.json", r)
+    print(json.dumps(r, ensure_ascii=False), flush=True)
+    return 0 if r.get("conforme") else 1
+
+
+def creer_sonde():
+    """Import ROS ici : l'analyse reste testable sans graphe."""
+    from clawbot_interfaces.action import ExecuteSkill
+    from control_msgs.action import FollowJointTrajectory
+    from geometry_msgs.msg import Twist
+    from nav_msgs.msg import Odometry
+    import rclpy
+    from rclpy.action import ActionClient
+    from rclpy.node import Node
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import LaserScan
+    from std_msgs.msg import Int32MultiArray, String
+
+    class Sonde(Node):
+        def __init__(self):
+            super().__init__("hil_essais")
+            self.odom, self.angles = None, None
+            self.recus = {"scan": 0, "odom": 0, "angles": 0}
+            self.positions, self.commandes, self.retours = [], [], {}
+            self.create_subscription(Odometry, "/odom", self._odom, 20)
+            self.create_subscription(Odometry, "/odom_raw", self._brute, 50)
+            self.create_subscription(Twist, "/sim/cmd_vel_moteurs", self._moteurs, 50)
+            self.create_subscription(Int32MultiArray, "/arm/servo_angles", self._angles, 10)
+            self.create_subscription(LaserScan, "/scan", self._scan, qos_profile_sensor_data)
+            self.ping = self.create_publisher(String, "/hil/ping", 100)
+            self.pong = self.create_publisher(String, "/hil/pong", 100)
+            self.skills = ActionClient(self, ExecuteSkill, "/clawbot/execute_skill")
+            self.bras = ActionClient(self, FollowJointTrajectory,
+                                     "/arm_controller/follow_joint_trajectory")
+
+        def _odom(self, m):
+            p, q = m.pose.pose.position, m.pose.pose.orientation
+            self.odom = (p.x, p.y, math.atan2(2 * (q.w * q.z + q.x * q.y),
+                                              1 - 2 * (q.y * q.y + q.z * q.z)))
+            self.recus["odom"] += 1
+
+        def _brute(self, m):
+            p = m.pose.pose.position
+            self.positions.append((time.time(), p.x, p.y))
+
+        def _moteurs(self, m):
+            self.commandes.append((time.time(), math.hypot(m.linear.x, m.linear.y)
+                                   + abs(m.angular.z)))
+
+        def _angles(self, m):
+            self.angles = (time.monotonic(), list(m.data))
+            self.recus["angles"] += 1
+
+        def _scan(self, _m):
+            self.recus["scan"] += 1
+
+        def jusqu_a(self, condition, duree_s) -> bool:
+            fin = time.monotonic() + duree_s
+            while time.monotonic() < fin and not condition():
+                rclpy.spin_once(self, timeout_sec=0.02)
+            return bool(condition())
+
+        def attendre(self, duree_s):
+            self.jusqu_a(lambda: False, duree_s)
+
+        def _action(self, client, but, duree_s):
+            if not client.wait_for_server(timeout_sec=30.0):
+                return None, "action absente"
+            envoi = client.send_goal_async(but)
+            if not self.jusqu_a(envoi.done, 15.0) or not envoi.result().accepted:
+                return None, "but refusé"
+            suivi = envoi.result().get_result_async()
+            if not self.jusqu_a(suivi.done, duree_s):
+                return None, "sans réponse"
+            return suivi.result().result, ""
+
+        def skill(self, nom, params, duree_s=40.0):
+            but = ExecuteSkill.Goal(skill=nom, params_json=json.dumps(params), timeout_s=duree_s)
+            r, motif = self._action(self.skills, but, duree_s + 15.0)
+            return motif or (f"{r.error_code} {r.message}".strip() if r.outcome else "")
+
+        def lancer_sans_attendre(self, nom, params, duree_s):
+            but = ExecuteSkill.Goal(skill=nom, params_json=json.dumps(params), timeout_s=duree_s)
+            self.skills.wait_for_server(timeout_sec=30.0)
+            envoi = self.skills.send_goal_async(but)
+            return self.jusqu_a(envoi.done, 15.0) and envoi.result().accepted
+
+        def geste(self, angles):
+            from builtin_interfaces.msg import Duration
+            from trajectory_msgs.msg import JointTrajectoryPoint
+            but = FollowJointTrajectory.Goal()
+            but.trajectory.joint_names = [f"arm_joint{i}" for i in range(1, 6)]
+            but.trajectory.points = [JointTrajectoryPoint(
+                positions=[float(a) for a in angles], time_from_start=Duration(sec=4))]
+            r, motif = self._action(self.bras, but, 60.0)
+            return motif or (f"{r.error_code} {r.error_string}".strip() if r.error_code else "")
+
+    rclpy.init()
+    return Sonde()
+
+
+def latence(n, dossier) -> int:
+    n.jusqu_a(lambda: n.recus["scan"] and n.recus["odom"] and n.recus["angles"], 30.0)
+    from std_msgs.msg import String
+    n.create_subscription(String, "/hil/pong", lambda m: n.retours.setdefault(
+        int(m.data), time.monotonic()), 100)
+    n.attendre(3.0)
+    n.recus = dict.fromkeys(n.recus, 0)
+    departs, debut = {}, time.monotonic()
+    while time.monotonic() - debut < 60.0:
+        i = len(departs)
+        departs[i] = time.monotonic()
+        n.ping.publish(String(data=str(i)))
+        n.attendre(0.02)
     duree = time.monotonic() - debut
-    resultat = {
-        "duree_s": round(duree, 1),
-        "clock_recu": n.odom is not None,
-        "scan_hz": round(compte["scan"] / duree, 2),
-        "odom_hz": round(compte["odom"] / duree, 2),
-        "servo_angles_hz": round(compte["bras"] / duree, 2),
-        "odom_frais_s": round(time.monotonic() - n.odom_t, 2) if n.odom else None,
-    }
-    with open(f"{dossier}/hil-verif.json", "w", encoding="utf-8") as f:
-        json.dump(resultat, f, indent=1)
-    print(json.dumps(resultat), flush=True)
-    return 0 if resultat["scan_hz"] > 0 and resultat["odom_hz"] > 0 else 1
+    cadences = {k: round(v / duree, 1) for k, v in n.recus.items()}
+    n.attendre(1.0)
+    ms = sorted(1000 * (n.retours[i] - t) for i, t in departs.items() if i in n.retours)
+    pertes = 1.0 - len(ms) / len(departs)
+    r = {"envoyes": len(departs), "pertes_pct": round(100 * pertes, 2),
+         "aller_retour_ms": {"mediane": round(ms[len(ms) // 2], 1),
+                             "p99": round(ms[int(0.99 * (len(ms) - 1))], 1)} if ms else None,
+         "cadences_hz": cadences,
+         "conforme": pertes <= 0.01 and cadences["scan"] >= 8.0 and cadences["odom"] >= 8.0}
+    ecrire(dossier, "latence.json", r)
+    print(json.dumps(r, ensure_ascii=False), flush=True)
+    return 0 if r["conforme"] else 1
 
 
-def mode_trajets(n: Sonde, dossier: str) -> int:
-    resultat = {"avances": [], "rotations": [], "gestes": []}
-    for i in range(3):
-        avant = n.pose()
-        r = n.skill("move_relative", {"dx_m": 0.3, "max_speed_mps": 0.1})
-        n.jusqu_a(lambda: False, 1.0)
-        apres = n.pose()
-        mesure = None if not (avant and apres) else math.dist(avant[:2], apres[:2])
-        resultat["avances"].append({"essai": i + 1, "demande_m": 0.3,
-                                    "mesure_m": None if mesure is None else round(mesure, 3),
-                                    "ecart_m": None if mesure is None else round(mesure - 0.3, 3),
-                                    "skill": r})
-    for i in range(3):
-        avant = n.pose()
-        r = n.skill("rotate", {"angle_rad": 1.57})
-        n.jusqu_a(lambda: False, 1.0)
-        apres = n.pose()
-        mesure = None if not (avant and apres) else abs(
-            math.atan2(math.sin(apres[2] - avant[2]), math.cos(apres[2] - avant[2])))
-        resultat["rotations"].append({"essai": i + 1, "demande_rad": 1.57,
-                                      "mesure_rad": None if mesure is None else round(mesure, 3),
-                                      "ecart_rad": None if mesure is None else round(mesure - 1.57, 3),
-                                      "skill": r})
-    for i in range(3):
-        r1 = n.skill("arm_named_pose", {"pose": "home"}, timeout_s=40.0)
-        n.jusqu_a(lambda: False, 1.0)
-        mesure = None if n.angles is None or time.monotonic() - n.angles_t > 1.5 else list(n.angles)
-        r2 = n.skill("arm_named_pose", {"pose": "repos"}, timeout_s=40.0)
-        n.jusqu_a(lambda: False, 1.0)
-        retour = None if n.angles is None or time.monotonic() - n.angles_t > 1.5 else list(n.angles)
-        resultat["gestes"].append({"essai": i + 1, "pose_home": mesure, "retour_repos": retour,
-                                   "home": r1, "repos": r2})
-    with open(f"{dossier}/hil-trajets.json", "w", encoding="utf-8") as f:
-        json.dump(resultat, f, indent=1)
-    print(json.dumps(resultat), flush=True)
+def trajets(n, dossier) -> int:
+    from clawbot_arm_controller.servo_mapping import default_arm_specs
+    if not n.jusqu_a(lambda: n.odom and n.angles, 30.0):
+        print("odométrie ou angles du bras absents", file=sys.stderr)
+        return 1
+    lignes = []
+
+    def noter(nom, demande, mesure, tolerance, erreur):
+        ecart = abs(mesure - demande)
+        lignes.append({"essai": nom, "demande": round(demande, 3), "mesure": round(mesure, 3),
+                       "ecart": round(ecart, 3), "erreur": erreur,
+                       "conforme": not erreur and ecart <= tolerance})
+        print(json.dumps(lignes[-1], ensure_ascii=False), flush=True)
+
+    for i in (1, 2, 3):
+        a = n.odom
+        erreur = n.skill("move_relative", {"dx_m": 0.3, "max_speed_mps": 0.1})
+        n.attendre(1.5)
+        noter(f"avance {i}", 0.3, math.dist(a[:2], n.odom[:2]), TOLERANCE_M, erreur)
+    for i in (1, 2, 3):
+        a = n.odom
+        erreur = n.skill("rotate", {"angle_rad": 1.57})
+        n.attendre(1.5)
+        d = n.odom[2] - a[2]
+        noter(f"rotation {i}", 1.57, math.atan2(math.sin(d), math.cos(d)), TOLERANCE_RAD, erreur)
+    specs = default_arm_specs()
+    for i in (1, 2, 3):
+        for nom, q in (("geste", (GESTE_RAD, *TRANSPORT[1:])), ("retour", TRANSPORT)):
+            erreur = n.geste(q)
+            n.attendre(1.0)
+            demande = [s.to_servo_deg(v) for s, v in zip(specs, q)]
+            pire = max(range(5), key=lambda k: abs(n.angles[1][k] - demande[k]))
+            noter(f"{nom} {i} (servo {pire + 1})", demande[pire], n.angles[1][pire],
+                  TOLERANCE_BRAS_DEG, erreur)
+    bons = sum(x["conforme"] for x in lignes)
+    ecrire(dossier, "trajets.json", {"conformes": bons, "total": len(lignes), "essais": lignes})
+    return 0 if bons == len(lignes) else 1
+
+
+def avance(n, dossier, essai) -> int:
+    if not n.jusqu_a(lambda: n.odom, 30.0):
+        return 1
+    a = n.odom
+    if not n.lancer_sans_attendre("move_relative", {"dx_m": 1.0, "max_speed_mps": 0.1}, 60.0):
+        print("but refusé", file=sys.stderr)
+        return 1
+    if not n.jusqu_a(lambda: math.dist(a[:2], n.odom[:2]) > 0.10, 30.0):
+        print("la base n'a pas démarré", file=sys.stderr)
+        return 1
+    Path(dossier, f"parti-{essai}").touch()
+    n.attendre(12.0)
     return 0
 
 
-def mode_avance_longue(n: Sonde, dossier: str, marqueur: str) -> int:
-    """Cote robot : lance un trajet long et signale le depart par un fichier.
-
-    Le reseau sera coupe par l'hote pendant ce trajet ; on ne peut donc pas attendre le
-    resultat de l'action — on mesure seulement que le depart a eu lieu.
-    """
-    import os
-    if not n.client.wait_for_server(timeout_sec=30.0):
-        print("action absente", flush=True)
-        return 1
-    n.jusqu_a(lambda: n.odom is not None, 20.0)
-    if n.odom is None:
-        print("/odom muet", flush=True)
-        return 1
-    depart = n.pose()
-    goal = ExecuteSkill.Goal()
-    goal.skill = "move_relative"
-    goal.params_json = json.dumps({"dx_m": 1.5, "max_speed_mps": 0.1})
-    goal.timeout_s = 60.0
-    envoi = n.client.send_goal_async(goal)
-    if not n.jusqu_a(envoi.done, 15.0) or not envoi.result().accepted:
-        print("objectif refuse", flush=True)
-        return 1
-    parti = n.jusqu_a(lambda: math.dist(depart[:2], n.pose()[:2]) >= 0.05, 25.0)
-    if parti:
-        open(marqueur, "w", encoding="utf-8").write("parti\n")
-    else:
-        print("la base n'a pas demarre", flush=True)
-        return 1
-    n.attendre(10.0)      # fenetre de coupure
-    return 0
-
-
-def mode_coupure_mesure(n: Sonde, dossier: str, marqueur: str, duree_s: float) -> int:
-    """Cote station : attend le marqueur ecrit par le cote robot, puis mesure l'arret."""
-    debut = time.monotonic()
-    n.jusqu_a(lambda: __import__("os").path.exists(marqueur), duree_s)
-    n.commandes.clear()
-    n.jusqu_a(lambda: False, 8.0)
-    positions = []
-    fin = time.monotonic() + 4.0
-    while time.monotonic() < fin:
-        rclpy.spin_once(n, timeout_sec=0.02)
-        if n.odom_raw is not None:
-            positions.append((n.odom_raw_t, n.odom_raw.pose.pose.position.x))
-    zeros = [t for t, v in n.commandes if v < 1e-6]
-    dernier = None
-    for (t0, x0), (t1, x1) in zip(positions, positions[1:]):
-        if abs(x1 - x0) > 0.0005:
-            dernier = t1
-    resultat = {
-        "commande_nulle_apres_s": None if not zeros else round(zeros[0] - positions[0][0], 2),
-        "dernier_mouvement_s": None if dernier is None else round(dernier - positions[0][0], 2),
-        "deplacement_total_m": None if len(positions) < 2 else round(
-            abs(positions[-1][1] - positions[0][1]), 3),
-        "echantillons": len(positions),
-    }
-    with open(f"{dossier}/hil-coupure.json", "w", encoding="utf-8") as f:
-        json.dump(resultat, f, indent=1)
-    print(json.dumps(resultat), flush=True)
+def releve(n, dossier, essai) -> int:
+    """Enregistre jusqu'à 10 s après la coupure signalée par l'hôte (90 s au plus)."""
+    coupe = Path(dossier, f"coupe-{essai}.txt")
+    n.jusqu_a(coupe.exists, 90.0)
+    n.attendre(10.0)
+    ecrire(dossier, f"releve-{essai}.json",
+           {"positions": n.positions[-3000:], "commandes": n.commandes[-3000:]})
     return 0
 
 
 def main() -> int:
     if len(sys.argv) < 3:
-        print("usage : hil_essais.py <verif|trajets|coupure> <dossier>", file=sys.stderr)
+        print(__doc__, file=sys.stderr)
         return 2
-    mode, dossier = sys.argv[1], sys.argv[2]
-    rclpy.init()
-    sonde = Sonde()
-    try:
-        if mode == "verif":
-            return mode_verif(sonde, dossier)
-        if mode == "trajets":
-            return mode_trajets(sonde, dossier)
-        if mode == "avance_longue":
-            marqueur = sys.argv[3] if len(sys.argv) > 3 else "/resultats/parti"
-            return mode_avance_longue(sonde, dossier, marqueur)
-        if mode == "coupure":
-            marqueur = sys.argv[3] if len(sys.argv) > 3 else "/resultats/parti"
-            return mode_coupure_mesure(sonde, dossier, marqueur, 60.0)
-        print(f"mode inconnu : {mode}", file=sys.stderr)
-        return 2
-    finally:
-        sonde.destroy_node()
-        rclpy.try_shutdown()
+    mode, dossier, *reste = sys.argv[1:]
+    if mode == "bilan":
+        return bilan(dossier, reste[0])
+    n = creer_sonde()
+    if mode == "echo":
+        from std_msgs.msg import String
+        n.create_subscription(String, "/hil/ping", n.pong.publish, 100)
+        n.attendre(3600.0)
+        return 0
+    return {"latence": latence, "trajets": trajets, "avance": avance,
+            "releve": releve}[mode](n, dossier, *reste)
 
 
 if __name__ == "__main__":

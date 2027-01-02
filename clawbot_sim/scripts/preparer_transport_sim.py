@@ -36,9 +36,13 @@ def main():
     # Garde-fou conservé : pas de matériel joignable, et jamais le domaine du robot (28).
     # Le domaine 30 n'est plus imposé — c'est le numéro d'une session de banc, pas une
     # propriété de sûreté, et le figer empêchait toute autre session SIM de préparer le bras.
-    if (os.getenv('ROS_LOCALHOST_ONLY') != '1'
-            or os.getenv('ROS_DOMAIN_ID') == '28'
-            or glob.glob('/dev/ttyUSB*') or glob.glob('/dev/ttyACM*')):
+    # HIL à blanc : deux conteneurs sur un réseau Docker privé, donc pas de boucle locale. La
+    # variable seule ne suffit pas : domaine 30 exigé, aucun port série, et plus bas la
+    # provenance « physique: false » publiée par la simulation.
+    hil_blanc = os.getenv('CLAWBOT_HIL_BLANC') == '1' and os.getenv('ROS_DOMAIN_ID') == '30'
+    series = [p for motif in ('ttyUSB*', 'ttyACM*', 'ttyTHS*') for p in glob.glob(f'/dev/{motif}')]
+    if ((os.getenv('ROS_LOCALHOST_ONLY') != '1' and not hil_blanc)
+            or os.getenv('ROS_DOMAIN_ID') == '28' or series):
         raise SystemExit('Refus : exécuter uniquement dans le conteneur SIM local sans matériel.')
     import rclpy
     from rclpy.action import ActionClient

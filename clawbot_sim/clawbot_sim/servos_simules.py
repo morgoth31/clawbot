@@ -52,6 +52,10 @@ PERIODE_S = 0.05
 # Bras : la limite du modèle est 1 rad/s. Pince : le retard de suivi vaut vitesse / 10 ; à 0,5
 # rad/s il atteignait la tolérance du contrôleur (0,05 rad) et la pince se figeait.
 VITESSE_RAD_S = {"bras": 0.9, "pince": 0.3}
+# Un servo bloqué par un objet continue de pousser. Ici la consigne reste à cette distance de la
+# position mesurée : sous la tolérance du contrôleur (0,05 rad), qui sinon se fige au premier
+# contact. Figée, la pince restait à 95° même quand la balle n'était plus là.
+AVANCE_PINCE_RAD = 0.04
 
 
 class CibleServos:
@@ -70,6 +74,7 @@ class CibleServos:
         self.axe_pince = spec_pince.joint
         self.cible = {}        # dernière consigne reçue
         self.commande = {}     # position envoyée, qui rejoint la cible à vitesse limitée
+        self.mesure = {}       # position réelle de la pince, si elle est suivie
 
     def amorcer(self, noms, positions) -> None:
         """Positions mesurées : elles n'écrasent jamais une consigne déjà reçue."""
@@ -77,6 +82,12 @@ class CibleServos:
             if nom in self.axes_bras or nom == self.axe_pince:
                 self.cible.setdefault(nom, float(q))
                 self.commande.setdefault(nom, float(q))
+
+    def mesurer(self, noms, positions) -> None:
+        """Position réelle de la pince : c'est elle qui dit si un objet la retient."""
+        for nom, q in zip(noms, positions):
+            if nom == self.axe_pince:
+                self.mesure[nom] = float(q)
 
     def consigne(self, donnees):
         """Enregistre la consigne. Lève ValueError si elle est inapplicable."""
@@ -109,6 +120,10 @@ class CibleServos:
             if abs(ecart) > 1e-6:
                 self.commande[n] += max(-pas, min(pas, ecart))
                 bouge = True
+            if n in self.mesure:
+                retenu = self.mesure[n]
+                self.commande[n] = max(retenu - AVANCE_PINCE_RAD,
+                                       min(retenu + AVANCE_PINCE_RAD, self.commande[n]))
         return (noms, [self.commande[n] for n in noms]) if bouge else None
 
 
@@ -125,14 +140,16 @@ class ServosSimules(Node):
             nom: self.create_publisher(
                 JointTrajectory, self.get_parameter(f"controleur_{nom}").value, 10)
             for nom in ("bras", "pince")}
-        self.create_subscription(
-            JointState, "/joint_states",
-            lambda m: self.cible.amorcer(m.name, m.position), 10)
+        self.create_subscription(JointState, "/joint_states", self._sur_etat, 10)
         self.create_subscription(
             Int32MultiArray, self.get_parameter("sujet_consigne").value, self._sur_consigne, 50)
         # Horloge du nœud : temps simulé si use_sim_time, la vitesse reste juste si Gazebo ralentit.
         self.create_timer(PERIODE_S, self._tick)
         self.get_logger().info("servos simulés prêts : 6 servos, consigne [servo, angle]")
+
+    def _sur_etat(self, msg: JointState) -> None:
+        self.cible.amorcer(msg.name, msg.position)
+        self.cible.mesurer(msg.name, msg.position)
 
     def _sur_consigne(self, msg: Int32MultiArray) -> None:
         try:
