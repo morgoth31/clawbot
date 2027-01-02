@@ -192,7 +192,8 @@ def generate_launch_description() -> LaunchDescription:
     generation = subprocess.run(
         [sys.executable, generateur, "--sortie", SORTIE_MODELE, "--backend", "sim",
          "--collisions", "primitives", "--capteurs", CAPTEURS_SIM,
-         "--controleurs", controleurs_yaml, "--pose-initiale", pose_initiale],
+         "--controleurs", controleurs_yaml, "--pose-initiale", pose_initiale]
+        + (["--sans-sdf"] if "cote:=robot" in sys.argv else []),
         capture_output=True, text=True)
     if generation.returncode != 0:
         raise RuntimeError("génération de la description échouée :\n"

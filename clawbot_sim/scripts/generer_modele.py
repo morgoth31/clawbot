@@ -73,7 +73,7 @@ def _regler_portee_astra(sdf: str, portee_min_m: float) -> None:
 
 def generer(sortie: str, backend: str, collisions: str, controleurs: str,
             capteurs: str, pose_initiale: str = "zero",
-            portee_min_astra_m: float = 1.15) -> dict:
+            portee_min_astra_m: float = 1.15, sans_sdf: bool = False) -> dict | None:
     os.makedirs(sortie, exist_ok=True)
     urdf = os.path.join(sortie, "modele.urdf")
     sdf = os.path.join(sortie, "modele.sdf")
@@ -85,6 +85,8 @@ def generer(sortie: str, backend: str, collisions: str, controleurs: str,
              f"capteurs:={capteurs}", f"controleurs:={controleurs}",
              f"pose_initiale:={pose_initiale}"],
             stdout=flux, check=True)
+    if sans_sdf:
+        return None
 
     with open(sdf, "w", encoding="utf-8") as flux:
         conversion = subprocess.run([_commande("ign"), "sdf", "-p", urdf],
@@ -331,10 +333,16 @@ def main(argv: list[str] | None = None) -> int:
     # le contrat la donne a 1,15 m, la simulation doit voir la meme chose que le capteur.
     parseur.add_argument("--portee-min-astra", type=float, default=1.15,
                          help="portee minimale de la camera de profondeur astra, en metres")
+    # Côté robot du HIL : aucun Gazebo, donc ni SDF ni commande `ign` dans l'image.
+    parseur.add_argument("--sans-sdf", action="store_true",
+                         help="ne produit que l'URDF (côté robot du HIL)")
     args = parseur.parse_args(argv)
 
     rapport = generer(args.sortie, args.backend, args.collisions, args.controleurs,
-                      args.capteurs, args.pose_initiale, args.portee_min_astra)
+                      args.capteurs, args.pose_initiale, args.portee_min_astra, args.sans_sdf)
+    if rapport is None:
+        print("URDF produit ; SDF non demandé")
+        return 0
     print("\n".join(rapport["lignes"]))
     if rapport["mobiles_perdues"] or rapport["ecarts"] or rapport["ecarts_capteurs"]:
         print("ERREUR : la conversion a perdu ou déplacé un élément de la description",

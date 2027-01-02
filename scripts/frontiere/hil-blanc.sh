@@ -62,8 +62,17 @@ session() {        # simulation neuve, armée ; $1 = nom
     sleep 6
     dans "$STATION" "ros2 launch clawbot_sim sim.launch.py cote:=station $args" > "$SORTIE/$1-station.log" 2>&1 &
     echo "$(h) session $1 : attente des contrôleurs"
-    dans "$STATION" "timeout 260 python3 /ws/scripts/frontiere/attente_bras.py 240" > "$SORTIE/$1-attente.log" 2>&1 ||
-        { echo "$(h) contrôleurs absents : $(tail -1 "$SORTIE/$1-attente.log")" >&2; return 1; }
+    # Lecture du journal, et non appel au gestionnaire de contrôleurs : il vit dans Gazebo, et
+    # une question posée pendant la découverte réseau a fait planter Gazebo (2027-01-02,
+    # « failed to send response: cannot publish data »).
+    local pret=non
+    for _ in $(seq 1 120); do
+        grep -q "activated.*doigts_controller" "$SORTIE/$1-station.log" && { pret=oui; break; }
+        grep -qE "ign-[0-9]+\]: process has died" "$SORTIE/$1-station.log" && break
+        sleep 2
+    done
+    [ $pret = oui ] || { echo "$(h) contrôleurs absents, voir $1-station.log" >&2; return 1; }
+    sleep 5
     dans "$ROBOT" "timeout 200 python3 ${PREPARER:-/ws/clawbot_sim/scripts/preparer_transport_sim.py} --armer-base" > "$SORTIE/$1-preparation.json" 2>&1
     local code=$?
     echo "$(h) préparation (code $code) : $(tail -1 "$SORTIE/$1-preparation.json")"

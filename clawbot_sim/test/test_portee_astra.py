@@ -61,3 +61,16 @@ def test_le_defaut_correspond_au_contrat():
     source = CHEMIN.read_text(encoding="utf-8")
     assert 'default=1.15' in source
     assert "--portee-min-astra" in source
+
+
+def test_cote_robot_sans_sdf_ni_ign(tmp_path, monkeypatch):
+    """L'image du robot n'a pas `ign` : le demander arrêtait tout le côté robot du HIL."""
+    module, appels = _module(), []
+
+    def faux_run(commande, **_):
+        appels.append(commande[0])
+
+    monkeypatch.setattr(module, "_commande", lambda nom: nom)
+    monkeypatch.setattr(module.subprocess, "run", faux_run)
+    assert module.main(["--sortie", str(tmp_path), "--sans-sdf"]) == 0
+    assert appels == ["xacro"] and not (tmp_path / "modele.sdf").exists()

@@ -38,6 +38,15 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
         ros-humble-ros2-control \
         ros-humble-nav2-bringup \
         ros-humble-slam-toolbox \
+        ros-humble-xacro \
+        ros-humble-control-msgs \
+        ros-humble-trajectory-msgs \
+        ros-humble-moveit-msgs \
+        ros-humble-vision-msgs \
+        ros-humble-tf2-geometry-msgs \
+        ros-humble-cv-bridge \
+        ros-humble-rmw-fastrtps-cpp \
+        python3-yaml python3-jsonschema python3-opencv python3-numpy \
         python3-colcon-common-extensions \
         iproute2 iputils-ping procps \
     && rm -rf /var/lib/apt/lists/*
