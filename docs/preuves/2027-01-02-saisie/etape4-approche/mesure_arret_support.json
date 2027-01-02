@@ -1,0 +1,38 @@
+{
+  "essais": [
+    {
+      "essai": 1,
+      "outcome": 1,
+      "code": "SAFETY_OBSTACLE",
+      "message": "arrêt de sûreté",
+      "robot_x": 1.2564,
+      "balle_x": 1.56,
+      "dist_bord_m": 0.2436,
+      "dist_balle_m": 0.3036,
+      "dans_zone_saisie": true
+    },
+    {
+      "essai": 2,
+      "outcome": 1,
+      "code": "SAFETY_OBSTACLE",
+      "message": "arrêt de sûreté",
+      "robot_x": 1.2584,
+      "balle_x": 1.56,
+      "dist_bord_m": 0.2416,
+      "dist_balle_m": 0.3016,
+      "dans_zone_saisie": true
+    },
+    {
+      "essai": 3,
+      "outcome": 1,
+      "code": "SAFETY_OBSTACLE",
+      "message": "arrêt de sûreté",
+      "robot_x": 1.2579,
+      "balle_x": 1.56,
+      "dist_bord_m": 0.2421,
+      "dist_balle_m": 0.3021,
+      "dans_zone_saisie": true
+    }
+  ],
+  "tous_dans_zone_028_040": true
+}

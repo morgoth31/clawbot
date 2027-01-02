@@ -1,0 +1,140 @@
+<?xml version="1.0" ?>
+<!-- Monde de saisie autonome (Étape 4) : pièce fermée 6 x 6 m (reprise de piece.sdf),
+     support fixe de 12 cm de haut (dépasse le plan LiDAR à 10,8 cm) et balle rouge de 4 cm
+     posée à 6 cm du bord avant du support.
+
+     Bord avant du support : x = 1,50 m (centre à 1,65 m, profondeur 0,30 m, hauteur 0,12 m).
+     Centre de la balle    : x = 1,56 m, y = 0,00 m, z = 0,141 m (rayon 0,02 m).
+     Physique de la balle identique à scenario_pince.py (30 g, mu=1,2, amortissement).
+-->
+<sdf version="1.9">
+  <world name="mission_saisie">
+    <physics name="defaut" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.81</gravity>
+
+    <plugin filename="ignition-gazebo-physics-system"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="ignition-gazebo-user-commands-system"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="ignition-gazebo-scene-broadcaster-system"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="ignition-gazebo-sensors-system"
+            name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="ignition-gazebo-contact-system"
+            name="ignition::gazebo::systems::Contact"/>
+    <plugin filename="ignition-gazebo-imu-system"
+            name="ignition::gazebo::systems::Imu"/>
+
+    <light type="directional" name="soleil">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="sol">
+      <static>true</static>
+      <link name="lien">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <surface><friction><ode><mu>0.8</mu><mu2>0.8</mu2></ode></friction></surface>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+          <material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Quatre murs de 6 m de côté, 1 m de haut, 10 cm d'épaisseur. -->
+    <model name="mur_nord">
+      <static>true</static>
+      <pose>0 3 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>6.2 0.1 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.2 0.1 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_sud">
+      <static>true</static>
+      <pose>0 -3 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>6.2 0.1 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>6.2 0.1 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_est">
+      <static>true</static>
+      <pose>3 0 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.1 6.2 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 6.2 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="mur_ouest">
+      <static>true</static>
+      <pose>-3 0 0.5 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.1 6.2 1.0</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 6.2 1.0</size></box></geometry>
+          <material><ambient>0.5 0.5 0.55 1</ambient><diffuse>0.5 0.5 0.55 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Obstacle intérieur (repris de piece.sdf, hors axe du support). -->
+    <model name="obstacle">
+      <static>true</static>
+      <pose>-1.2 1.2 0.25 0 0 0.6</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.4 0.4 0.5</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.4 0.4 0.5</size></box></geometry>
+          <material><ambient>0.55 0.55 0.6 1</ambient><diffuse>0.55 0.55 0.6 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Support fixe de 12 cm de haut (dépasse le plan LiDAR à 10,8 cm).
+         Bord avant à x = 1,50 m (de 1,50 à 1,80 m), largeur 0,30 m. -->
+    <model name="support">
+      <static>true</static>
+      <pose>1.65 0.0 0.06 0 0 0</pose>
+      <link name="lien">
+        <collision name="c"><geometry><box><size>0.30 0.30 0.12</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.30 0.30 0.12</size></box></geometry>
+          <material><ambient>0.55 0.45 0.35 1</ambient><diffuse>0.55 0.45 0.35 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Balle rouge de 4 cm (30 g, mu=1,2), centre à 6 cm du bord avant (x = 1,56 m). -->
+    <model name="balle_rouge">
+      <pose>1.56 0.0 0.141 0 0 0</pose>
+      <link name="lien">
+        <inertial><mass>0.03</mass>
+          <inertia><ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz></inertia></inertial>
+        <velocity_decay><linear>0.05</linear><angular>0.2</angular></velocity_decay>
+        <collision name="c"><geometry><sphere><radius>0.02</radius></sphere></geometry>
+          <surface><friction><ode><mu>1.2</mu><mu2>1.2</mu2></ode></friction></surface></collision>
+        <visual name="v"><geometry><sphere><radius>0.02</radius></sphere></geometry>
+          <material><ambient>0.9 0.05 0.05 1</ambient><diffuse>0.9 0.05 0.05 1</diffuse>
+            <specular>0.25 0.25 0.25 1</specular></material></visual>
+      </link>
+    </model>
+
+    <gui fullscreen="false">
+      <plugin filename="GzScene3D" name="3D View">
+        <engine>ogre2</engine>
+        <camera>
+          <pose>3.2 -2.5 2.2 0 0.45 2.3</pose>
+        </camera>
+      </plugin>
+    </gui>
+  </world>
+</sdf>

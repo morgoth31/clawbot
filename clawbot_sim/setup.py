@@ -9,7 +9,7 @@ setup(
         # fonctionner depuis un clone neuf, sans chemin en dur.
         ("share/clawbot_sim/worlds", ["worlds/vide.sdf", "worlds/piece.sdf",
                                       "worlds/profondeur.sdf", "worlds/pince.sdf",
-                                      "worlds/mission.sdf"]),
+                                      "worlds/mission.sdf", "worlds/mission_saisie.sdf"]),
         ("share/clawbot_sim/launch", ["launch/sim.launch.py",
                                       "launch/navigation.launch.py",
                                       "launch/perception.launch.py"]),

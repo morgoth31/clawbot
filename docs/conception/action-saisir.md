@@ -22,7 +22,7 @@ par `grip_controller` — jamais l'un par l'autre, jamais en direct.
 
 | Code | Quand | Ce qui est publié |
 |---|---|---|
-| `POSITION_PERIMEE` | la position de la balle date de plus de 2 s, ou sa dernière mesure n'a pas été confirmée immobile | rien |
+| `POSITION_PERIMEE` | la position de la balle date de plus de 2 s, ou sa dernière mesure n'a pas été confirmée immobile *(exception pour l'approche uniquement : la caméra Astra étant aveugle sous 1,15 m, la position mémorisée dans `odom` avant l'avance reste valable jusqu'à 60 s tant que l'odométrie n'est pas perdue)* | rien |
 | `HORS_ATTEINTE` | `planifier` refuse : au-delà du rayon, sous la table, ou largeur incompatible | rien |
 | `BASE_EN_MOUVEMENT` | vitesse de base > 5 mm/s au moment de commencer, ou pendant l'approche | rien ; on attend l'arrêt, on ne le provoque pas |
 | `BRAS_NON_RESERVE` | la réservation `safety/reserver_bras` est refusée ou perdue en cours de geste | arrêt du bras sur la pose courante |

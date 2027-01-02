@@ -1,0 +1,685 @@
+{
+ "reussites": 9,
+ "essais_total": 10,
+ "conforme": false,
+ "essais": [
+  {
+   "essai": 1,
+   "depart": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "ok": false,
+   "approche_ok": false,
+   "code": "ODOM_LOST",
+   "message": "pose initiale indisponible",
+   "balle_base_gz": [
+    1.56,
+    0.0,
+    0.064
+   ],
+   "dans_zone_gz": false,
+   "plan_ok_gz": false,
+   "contact": false,
+   "etapes": []
+  },
+  {
+   "essai": 2,
+   "depart": [
+    -0.6,
+    0.5,
+    0.8
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3417,
+    0.0089,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.291,
+      0.281,
+      -0.218
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0003,
+     "balle_odom": [
+      1.5647,
+      0.0226,
+      0.1428
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.1303,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.111 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8694,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.850 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.0448,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.025 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1983,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.179 m"
+    }
+   ]
+  },
+  {
+   "essai": 3,
+   "depart": [
+    -0.5,
+    -0.6,
+    -0.7
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3452,
+    -0.0118,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.311,
+      -0.36,
+      0.281
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0002,
+     "balle_odom": [
+      1.5573,
+      0.0371,
+      0.1429
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": -0.0957,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.076 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8601,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.841 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": -0.0486,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.029 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1988,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.179 m"
+    }
+   ]
+  },
+  {
+   "essai": 4,
+   "depart": [
+    0.2,
+    0.8,
+    -1.2
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3453,
+    0.0067,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.437,
+      0.655,
+      -0.528
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0002,
+     "balle_odom": [
+      1.5686,
+      0.0459,
+      0.1445
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.0478,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.028 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8838,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.864 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.0498,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.030 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1996,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.180 m"
+    }
+   ]
+  },
+  {
+   "essai": 5,
+   "depart": [
+    0.1,
+    -0.9,
+    1.1
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3457,
+    0.0086,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.44,
+      -0.66,
+      0.532
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0003,
+     "balle_odom": [
+      1.5489,
+      0.0663,
+      0.1433
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.0965,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.077 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8623,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.843 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.048,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.029 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1985,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.179 m"
+    }
+   ]
+  },
+  {
+   "essai": 6,
+   "depart": [
+    -0.9,
+    0.0,
+    2.5
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3512,
+    0.0059,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.26,
+      -0.019,
+      0.015
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0003,
+     "balle_odom": [
+      1.5479,
+      0.05,
+      0.1428
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.0996,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.081 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8751,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.855 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.0492,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.030 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1991,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.180 m"
+    }
+   ]
+  },
+  {
+   "essai": 7,
+   "depart": [
+    -0.4,
+    0.9,
+    -0.5
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3451,
+    0.0067,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.366,
+      0.514,
+      -0.406
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0003,
+     "balle_odom": [
+      1.5588,
+      0.0408,
+      0.1451
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.1015,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.082 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.9262,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.908 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.0508,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.032 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1986,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.180 m"
+    }
+   ]
+  },
+  {
+   "essai": 8,
+   "depart": [
+    -0.4,
+    -0.8,
+    0.6
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.345,
+    0.0084,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.356,
+      -0.491,
+      0.387
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0001,
+     "balle_odom": [
+      1.5663,
+      0.0386,
+      0.1429
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": 0.0908,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.072 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8949,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.875 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": 0.0485,
+     "ok": true,
+     "code": "",
+     "message": "rotation de 0.029 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1993,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.180 m"
+    }
+   ]
+  },
+  {
+   "essai": 9,
+   "depart": [
+    0.3,
+    -0.7,
+    1.4
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3554,
+    -0.0138,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.444,
+      -0.667,
+      0.538
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.06 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0002,
+     "balle_odom": [
+      1.579,
+      0.0242,
+      0.1429
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": -0.166,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.147 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.853,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.833 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": -0.0476,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.028 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1994,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.180 m"
+    }
+   ]
+  },
+  {
+   "essai": 10,
+   "depart": [
+    -0.7,
+    -0.3,
+    -2.0
+   ],
+   "ok": true,
+   "approche_ok": true,
+   "code": "",
+   "message": "approche conforme",
+   "balle_base_gz": [
+    0.3448,
+    -0.0118,
+    0.064
+   ],
+   "dans_zone_gz": true,
+   "plan_ok_gz": true,
+   "contact": false,
+   "etapes": [
+    {
+     "etape": "nav_observation",
+     "but": [
+      0.268,
+      -0.142,
+      0.11
+     ],
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.10 m du but demandé"
+    },
+    {
+     "etape": "mesure_mediane",
+     "nb": 10,
+     "dispersion_m": 0.0002,
+     "balle_odom": [
+      1.587,
+      0.0394,
+      0.143
+     ]
+    },
+    {
+     "etape": "rotate_1",
+     "angle_rad": -0.1492,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.129 rad"
+    },
+    {
+     "etape": "move_1",
+     "dx_m": 0.8821,
+     "vitesse_mps": 0.15,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.863 m"
+    },
+    {
+     "etape": "rotate_ajust_2",
+     "angle_rad": -0.0499,
+     "ok": true,
+     "code": "",
+     "message": "rotation de -0.031 rad"
+    },
+    {
+     "etape": "move_2",
+     "dx_m": 0.1983,
+     "vitesse_mps": 0.1,
+     "ok": true,
+     "code": "",
+     "message": "arrivé à 0.179 m"
+    }
+   ]
+  }
+ ]
+}
