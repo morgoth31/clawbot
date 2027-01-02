@@ -1,0 +1,206 @@
+{
+ "avec_balle": [
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 94,
+    "apres_levee": 94,
+    "deux_secondes_apres": 94
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 94 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": false,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 94
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 94,
+    "apres_levee": 94,
+    "deux_secondes_apres": 94
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 94 au lieu de 109"
+  }
+ ],
+ "a_vide": [
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 108,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "fermeture_texte": ""
+  }
+ ]
+}

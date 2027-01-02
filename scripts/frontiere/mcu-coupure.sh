@@ -25,8 +25,9 @@ for essai in 1 2 3; do
     # et on efface son journal de bail, qui est persistant dans le conteneur.
     pkill -f "[s]kill_server" 2>/dev/null
     sleep 1
-    rm -f /var/lib/clawbot/goal_lease.json
-    echo "--- $(date +%H:%M:%S) essai $essai : lancement de la simulation (moteurs:=mcu)"
+    # `sim.launch.py` place le journal ICI, pas dans /var/lib : l'ancien chemin effaçait un
+    # fichier qui n'existe pas, et le bail de l'essai précédent était relu (GOAL_LEASE_HELD).
+    rm -f /tmp/clawbot_sim_bail.json
     echo "--- $(date +%H:%M:%S) essai $essai : lancement de la simulation (moteurs:=mcu)"
     timeout 600 ros2 launch clawbot_sim sim.launch.py monde:=piece.sdf headless:=true \
         odometrie:=ekf pose_initiale:=transport moteurs:=mcu \

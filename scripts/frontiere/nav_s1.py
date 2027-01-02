@@ -28,9 +28,21 @@ QOS_ESTOP = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
 ACTION = "/clawbot/execute_skill"
 _NOMBRE = r"(-?[\d.]+(?:e-?\d+)?)"
 
-#: Buts dans la pièce (x, y, yaw), atteignables depuis l'origine : la pièce fait 5 x 4 m.
+#: Boîte de piece.sdf : centre, angle, demi-côté ; et rayon du robot dans nav2.yaml.
+BOITE, RAYON_ROBOT_M = (1.2, 0.8, 0.6, 0.2), 0.22
+
+
+def distance_boite(x, y):
+    """Distance d'un point au bord de la boîte, zéro s'il est dedans."""
+    dx, dy, c, s = x - BOITE[0], y - BOITE[1], math.cos(BOITE[2]), math.sin(BOITE[2])
+    return math.hypot(max(abs(c * dx + s * dy) - BOITE[3], 0.0),
+                      max(abs(c * dy - s * dx) - BOITE[3], 0.0))
+
+
+#: Buts atteignables (x, y, yaw). Le but 8 valait (1,2 ; 0,5) : à 4,8 cm de la boîte pour un
+#: robot de 22 cm de rayon, donc impossible. Nav2 s'arrêtait au point libre le plus proche.
 BUTS = [(0.8, 0.0, 0.0), (0.6, -0.9, -1.57), (0.6, 0.9, 1.57), (0.0, 1.0, 1.57),
-        (-0.8, 0.0, 3.14), (-0.6, -0.9, -1.57), (0.0, -1.0, -1.57), (1.2, 0.5, 0.5),
+        (-0.8, 0.0, 3.14), (-0.6, -0.9, -1.57), (0.0, -1.0, -1.57), (1.6, 0.1, 0.5),
         (1.2, -0.5, -0.5), (0.3, 0.3, 0.0)]
 #: Trois buts assez loin pour être annulés en route.
 ANNULATIONS = [(1.6, 1.2, 0.9), (-1.6, 1.2, 2.2), (1.6, -1.2, -0.9)]
@@ -125,6 +137,14 @@ def main():
         if not n.client.wait_for_server(timeout_sec=60.0):
             print("action /clawbot/execute_skill absente", flush=True)
             return 1
+        for cible in BUTS + ANNULATIONS + ARRTETS:
+            if distance_boite(*cible[:2]) < RAYON_ROBOT_M + 0.10:
+                raise SystemExit(f"but impossible dans le banc : {cible}")
+        # Avant les arrêts d'urgence : ils restent verrouillés et refuseraient ce but à leur tour.
+        resultat["hors_piece"] = n.but("hors piece", HORS_PIECE, timeout_s=40.0)
+        print("hors piece -> outcome=%s %s %s" % (
+            resultat["hors_piece"].get("outcome"), resultat["hors_piece"].get("code"),
+            resultat["hors_piece"].get("message")), flush=True)
         for i, cible in enumerate(BUTS, 1):
             e = n.but("but %d" % i, cible)
             resultat["buts"].append(e)
@@ -143,10 +163,6 @@ def main():
             print("arret %d -> outcome=%s %s" % (i, e.get("outcome"), e.get("message")),
                   flush=True)
             n.attendre(4.0)
-        resultat["hors_piece"] = n.but("hors piece", HORS_PIECE, timeout_s=40.0)
-        print("hors piece -> outcome=%s %s" %
-              (resultat["hors_piece"].get("outcome"), resultat["hors_piece"].get("message")),
-              flush=True)
     finally:
         with open("%s/nav_s1.json" % dossier, "w", encoding="utf-8") as f:
             json.dump(resultat, f, indent=1, ensure_ascii=False)

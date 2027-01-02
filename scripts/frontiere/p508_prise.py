@@ -13,7 +13,6 @@ Aucune valeur n'est déduite de la consigne : on lit `/arm/servo_angles`, la mes
 """
 import importlib.util
 import json
-import math
 import sys
 import time
 
@@ -68,7 +67,12 @@ class Mesure(sc.Saisie):
         robot, avant = sc.pose(sc.ROBOT), (self.attendre_immobile(nom) if balle else None)
         if balle and (robot is None or avant is None):
             return {"tenu": False, "motif": "balle absente ou qui roule"}
-        cible = sc.dans_la_base((avant[0] if avant else (0.33, 0.0, 0.064)), *robot)
+        if robot is None:
+            return {"tenu": None, "motif": "pose du robot illisible"}
+        # À vide, on vise l'endroit où la balle serait posée, en repère MONDE comme `avant[0]` :
+        # 0,064 m était la hauteur dans `base_link`, donc un point sous la table.
+        vise = avant[0] if avant else (x, y, sc.TABLE_Z_M + sc.DIAMETRE_M / 2)
+        cible = sc.dans_la_base(vise, *robot)
         plan, motif = sc.planifier(cible, sc.DIAMETRE_M, sc.TABLE_Z_M - sc.BASE_Z_M)
         if plan is None:
             return {"tenu": False, "motif": motif}
@@ -79,13 +83,15 @@ class Mesure(sc.Saisie):
                  ("fermeture", lambda: self.serrer(plan.pince_serree)),
                  ("levee", lambda: self.vers(plan.levee)))
         mesures = {}
-        for nom, action in suite:
-            etapes[nom] = action()
-            if etapes[nom]["code"] != 0:
-                return {"tenu": False, "motif": nom, "etapes": etapes}
-            if nom == "fermeture":
+        # `etape`, pas `nom` : `nom` est celui de la balle, relu après la levée. Écrasé par
+        # « levee », il donnait une pose vide et « 0 balle tenue sur 10 » (2027-01-02, 11 h 03).
+        for etape, action in suite:
+            etapes[etape] = action()
+            if etapes[etape]["code"] != 0:
+                return {"balle": balle, "tenu": False, "motif": etape, "etapes": etapes}
+            if etape == "fermeture":
                 mesures["apres_fermeture"] = self.servo6(0.5)
-            if nom == "levee":
+            if etape == "levee":
                 mesures["apres_levee"] = self.servo6(0.5)
         mesures["deux_secondes_apres"] = self.servo6(2.0)
 
@@ -94,7 +100,11 @@ class Mesure(sc.Saisie):
         if balle:
             self.attendre(lambda: False, 0.5)
             apres = sc.pose(nom)
-            tenu = bool(leve and apres) and sc.tenue(avant[0][2], leve[0][2], apres[0][2])
+            if leve is None or apres is None:
+                # Une pose illisible n'est pas une balle perdue.
+                return {"balle": True, "tenu": None, "motif": "pose de la balle illisible",
+                        "servo6": mesures}
+            tenu = sc.tenue(avant[0][2], leve[0][2], apres[0][2])
         self.serrer(sc.GRIP_LARGE)
         return {"balle": balle, "tenu": tenu, "servo6": mesures,
                 "fermeture_texte": etapes["fermeture"].get("texte", "")}
