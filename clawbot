@@ -519,7 +519,7 @@ commande_pince() {
             exit 1
         fi
         # Le bras passe par arm_guard : il faut le PBIT et le bras en transport.
-        # `| tail -1` masquait le code de sortie : on le garde et on s'arrête net en cas
+        # Le tube vers tail masquait le code de sortie : on le garde et on s arrete net si
         # d'échec, au lieu de lancer dix essais qui échoueront tous au dégagement.
         timeout 200 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base \
             > /ws/tests/frontiere/pince/preparation.json 2>&1
