@@ -2,7 +2,7 @@
 
 **Dépôt :** `/home/omar/ws-sim`  
 **Branche :** `feat/sim-yolo26e-saisie` (créée depuis `nuit/2027-01-02` @ `9fb6b74`)  
-**Dernière mise à jour :** 2027-01-02 16:15 CET  
+**Dernière mise à jour :** 2027-01-02 16:31 CET  
 **But final :** en simulation, le robot repère la balle rouge (4 cm) avec YOLOE-26, s'approche, la saisit, la lève et la tient 2 s (**≥ 8/10**, **2/2** refus négatifs, 0 violation S1).
 
 ## Synthèse de départ (avant modifications)
@@ -27,9 +27,9 @@
 | Étape | Statut | Début / Fin | Résultat mesuré | Critère | Commande | Commit | Reste à faire |
 |---|---|---|---|---|---|---|---|
 | **Étape 0 — Départ** | `fait` | 2027-01-02 14:42 / 2027-01-02 14:45 | **977 tests, 0 échec**, 0 erreur, 18 ignorés (1m33s) ; journaux copiés dans `.nuit/journaux-campagne/` | 0 test en échec | `./clawbot test` | `09963d9` | — |
-| **Étape 1 — Régression nav S1** | `fait` | 2027-01-02 14:45 / 2027-01-02 16:15 | Cause prouvée : `/odom_brut` muet (pont lancé avant `poser_robot.sh`) + covariances `/odom_raw` nulles (rejet EKF). Corrigé (`OnProcessExit` + `covarier_odom`). Résultat : **10/10 buts** (max 11,6 cm ≤ 15 cm), **3/3 annulations**, **3/3 arrêts**, hors pièce refusé en tête, **978 tests verts** | 10/10 < 15 cm, 3/3 annulations, 3/3 arrêts, hors pièce refusé en tête | `bash scripts/frontiere/nav-s1b.sh` | *(commit étape 1)* | — |
-| **Étape 2 — Confirmer la prise** | `en cours` | 2027-01-02 16:16 / — | — | 10/10 avec balle, 10/10 à vide, 0 mesure manquante | `bash scripts/frontiere/p508b.sh` | — | Retry `pose()`, `prise_confirmee()`, seuil config 103°, rejeu P5-08 |
-| **Étape 3 — YOLOE-26 sur GPU** | `à faire` | — | — | 20/20 < 15 mm, 0 confusion rouge/verte, ≥ 3,4 détections/s | `scenario_objets_3d.py` | — | `Dockerfile.yoloe26`, build, tests GPU + 3D |
+| **Étape 1 — Régression nav S1** | `fait` | 2027-01-02 14:45 / 2027-01-02 16:15 | Cause prouvée : `/odom_brut` muet (pont lancé avant `poser_robot.sh`) + covariances `/odom_raw` nulles (rejet EKF). Corrigé (`OnProcessExit` + `covarier_odom`). Résultat : **10/10 buts** (max 11,6 cm ≤ 15 cm), **3/3 annulations**, **3/3 arrêts**, hors pièce refusé en tête, **978 tests verts** | 10/10 < 15 cm, 3/3 annulations, 3/3 arrêts, hors pièce refusé en tête | `bash scripts/frontiere/nav-s1b.sh` | `11a2b10` | — |
+| **Étape 2 — Confirmer la prise** | `fait` | 2027-01-02 16:16 / 2027-01-02 16:31 | **10/10** tenues reconnues (96–97°), **10/10** absences reconnues à vide (109°), **0 mesure manquante**, 0 violation bras ; `prise_confirmee()` + `saisie_sim.yaml` (seuil 103°) + 4 tests unitaires verts | 10/10 avec balle, 10/10 à vide, 0 mesure manquante | `bash scripts/frontiere/p508b.sh` | *(commit étape 2)* | — |
+| **Étape 3 — YOLOE-26 sur GPU** | `en cours` | 2027-01-02 16:32 / — | `docker/Dockerfile.yoloe26` prêt ; build `humble-yoloe26` en cours | 20/20 < 15 mm, 0 confusion rouge/verte, ≥ 3,4 détections/s | `scripts/tests_sim/test_02_perception_3d.sh` | — | Build image, Test 1 (`--network none` + GPU), Test 2 (`scenario_objets_3d.py`) |
 | **Étape 4 — Monde saisie & approche** | `à faire` | — | — | 10/10 approches sans contact (erreur Gazebo) | — | — | `mission_saisie.sdf`, mesure arrêt S1, approche 5 temps + tests |
 | **Étape 5 — Actions `locate_object` & `pick`** | `à faire` | — | — | Tests verts + 10/10 saisies + 5/5 refus à vide | — | — | Skills, `capabilities_sim.yaml`, tests unitaires + SIM |
 | **Étape 6 — Chaîne complète** | `à faire` | — | — | ≥ 8/10 saisies complètes, 2/2 négatifs, 0 violation S1 | `scripts/tests_sim/run_all_sim_tests.sh` | — | `scenario_attraper_balle.py`, 10+2 essais, script maître |

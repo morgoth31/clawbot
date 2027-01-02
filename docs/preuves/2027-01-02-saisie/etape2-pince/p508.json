@@ -1,0 +1,226 @@
+{
+ "avec_balle": [
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 97,
+    "apres_levee": 97,
+    "deux_secondes_apres": 97
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 97 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 97,
+    "apres_levee": 97,
+    "deux_secondes_apres": 97
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 97 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 97,
+    "apres_levee": 97,
+    "deux_secondes_apres": 97
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 97 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  },
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 96,
+    "apres_levee": 96,
+    "deux_secondes_apres": 96
+   },
+   "verdict_prise": "tenu",
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+  }
+ ],
+ "a_vide": [
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  },
+  {
+   "balle": false,
+   "tenu": null,
+   "servo6": {
+    "apres_fermeture": 109,
+    "apres_levee": 109,
+    "deux_secondes_apres": 109
+   },
+   "verdict_prise": "vide",
+   "fermeture_texte": ""
+  }
+ ]
+}

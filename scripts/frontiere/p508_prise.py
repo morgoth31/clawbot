@@ -15,12 +15,22 @@ import importlib.util
 import json
 import sys
 import time
+from pathlib import Path
 
 import rclpy
+import yaml
 from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Int32MultiArray
 
+from clawbot_executive.saisie import prise_confirmee
+
 CHEMIN = "/ws/clawbot_sim/scripts/scenario_pince.py"
+CONFIG_SAISIE = Path("/ws/clawbot_sim/config/saisie_sim.yaml")
+
+
+def _config_saisie() -> tuple[float, float]:
+    cfg = yaml.safe_load(CONFIG_SAISIE.read_text(encoding="utf-8"))
+    return float(cfg["seuil_prise_servo6_deg"]), float(cfg["age_max_angle_s"])
 
 
 def _charger():
@@ -106,7 +116,11 @@ class Mesure(sc.Saisie):
                         "servo6": mesures}
             tenu = sc.tenue(avant[0][2], leve[0][2], apres[0][2])
         self.serrer(sc.GRIP_LARGE)
+        seuil, age_max = _config_saisie()
+        verdict = prise_confirmee(mesures.get("deux_secondes_apres"), seuil,
+                                  age_s=0.0, age_max_s=age_max)
         return {"balle": balle, "tenu": tenu, "servo6": mesures,
+                "verdict_prise": verdict,
                 "fermeture_texte": etapes["fermeture"].get("texte", "")}
 
 
@@ -147,8 +161,9 @@ def _resume(resultat):
             serie = [v.get(cle) for v in valeurs]
             print(f"{nom} {cle}: {serie}")
         perdus = [i + 1 for i, e in enumerate(essais) if e.get("tenu") is False]
+        verdicts = [e.get("verdict_prise", "inconnu") for e in essais]
         print(f"{nom} tenus: {sum(1 for e in essais if e.get('tenu'))}/{len(essais)}"
-              f" | perdus: {perdus}")
+              f" | perdus: {perdus} | verdicts: {verdicts}")
 
 
 if __name__ == "__main__":

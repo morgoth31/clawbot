@@ -1,0 +1,5 @@
+# Configuration de confirmation de prise — SIMULATION UNIQUEMENT (Étape 2 / P5-08).
+# Mesures P5-08 sur balle de 4 cm : 96-97 deg tenue, 109 deg à vide.
+# Le vrai robot aura son propre fichier de configuration calibré sur matériel.
+seuil_prise_servo6_deg: 103.0
+age_max_angle_s: 1.5

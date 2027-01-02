@@ -167,3 +167,20 @@ def planifier(objet, largeur_m: float, sol_z: float, hauteur_m: float = 0.0,
                         tangage=t), ""
         motif = "RECUL_IMPOSSIBLE" if approche is None else "LEVEE_IMPOSSIBLE"
     return None, motif
+
+
+def prise_confirmee(angle_deg: float | None, seuil_deg: float,
+                    age_s: float | None = 0.0, age_max_s: float = 1.5) -> str:
+    """Détermine si un objet est tenu d'après l'angle mesuré du servo 6 (pince).
+
+    Retourne `"tenu"`, `"vide"` ou `"inconnu"`.
+    Un angle absent, négatif (servo muet = -1) ou plus vieux que `age_max_s` rend toujours
+    `"inconnu"`, jamais `"tenu"`. Le seuil vient de la configuration (simulation ou robot).
+    """
+    if angle_deg is None or age_s is None:
+        return "inconnu"
+    if not (math.isfinite(angle_deg) and math.isfinite(age_s) and math.isfinite(seuil_deg)):
+        return "inconnu"
+    if angle_deg < 0.0 or age_s < 0.0 or age_s > age_max_s:
+        return "inconnu"
+    return "tenu" if angle_deg <= seuil_deg else "vide"

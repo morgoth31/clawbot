@@ -7,8 +7,11 @@
 # Usage (dans le conteneur, /ws monté) : bash scripts/frontiere/p508.sh [dossier]
 set -o pipefail
 source /opt/ros/humble/setup.bash >/dev/null 2>&1
-[ -f /tmp/i/setup.bash ] && source /tmp/i/setup.bash >/dev/null 2>&1
-[ -f /ws/.nuit/i/setup.bash ] && source /ws/.nuit/i/setup.bash >/dev/null 2>&1
+if [ -f /tmp/i/setup.bash ]; then
+    source /tmp/i/setup.bash >/dev/null 2>&1
+elif [ -f /ws/.nuit/i/setup.bash ]; then
+    source /ws/.nuit/i/setup.bash >/dev/null 2>&1
+fi
 cd /ws || exit 1
 export ROS_DOMAIN_ID=30 ROS_LOCALHOST_ONLY=1
 sortie=${1:-/ws/tests/frontiere/p508}

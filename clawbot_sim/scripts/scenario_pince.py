@@ -73,12 +73,20 @@ def tenue(avant_z: float, leve_z: float, plus_tard_z: float) -> bool:
     return min(leve_z, plus_tard_z) - avant_z >= SEUIL_LEVEE_M
 
 
-def pose(nom: str):
-    try:
-        return lire_pose(subprocess.run(["ign", "model", "-m", nom, "-p"], capture_output=True,
-                                        text=True, timeout=20, check=False).stdout)
-    except (subprocess.SubprocessError, OSError):
-        return None
+def pose(nom: str, essais: int = 3):
+    """Lit la pose Gazebo du modèle `nom`, avec jusqu'à 3 tentatives en cas de lecture illisible."""
+    for i in range(max(1, essais)):
+        try:
+            sortie = subprocess.run(["ign", "model", "-m", nom, "-p"], capture_output=True,
+                                    text=True, timeout=20, check=False).stdout
+        except (subprocess.SubprocessError, OSError):
+            sortie = ""
+        p = lire_pose(sortie)
+        if p is not None:
+            return p
+        if i + 1 < essais:
+            time.sleep(0.2)
+    return None
 
 
 def sdf_balle(nom: str) -> str:
