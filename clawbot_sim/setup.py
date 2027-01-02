@@ -13,7 +13,7 @@ setup(
         ("share/clawbot_sim/launch", ["launch/sim.launch.py",
                                       "launch/navigation.launch.py",
                                       "launch/perception.launch.py"]),
-        ("share/clawbot_sim/config", ["config/pont.yaml", "config/slam.yaml",
+        ("share/clawbot_sim/config", ["config/pont.yaml", "config/pont_mcu.yaml", "config/slam.yaml",
                                       "config/nav2.yaml", "config/controleurs.yaml"]),
         ("share/clawbot_sim/models/clawbot",
          ["models/clawbot/model.sdf", "models/clawbot/model.config"]),

@@ -1,0 +1,109 @@
+# Pont ROS 2 <-> Gazebo (ros_gz_bridge, parameter_bridge --params-file).
+
+# Sens unique déclaré pour chaque flux : une donnée de capteur ne remonte que de Gazebo
+# vers ROS, une consigne ne descend que de ROS vers Gazebo. Un flux « bidirectionnel »
+# laisserait une boucle se refermer sur elle-même.
+
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "ignition.msgs.Clock"
+  direction: GZ_TO_ROS
+
+# LiDAR : Gazebo publie /lidar (gpu_lidar 360°, 10 Hz). Le pont rend /scan_brut, et non
+# /scan : le scan de Gazebo porte un cadre *scopé* (`clawbot/laser_link/lidar`) que l'arbre
+# TF ne connaît pas. Le réflexe l'ignore, SLAM Toolbox jette le scan, Nav2 refuse le goal.
+# `scan_cadre` réécrit le cadre et publie /scan — un seul endroit fait cette traduction.
+- ros_topic_name: "/scan_brut"
+  gz_topic_name: "/lidar"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "ignition.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+# IMU : le pilote réel publie /imu/data_raw ; la simulation doit porter le même nom,
+# sinon S1 et l'estimation d'attitude ne verraient rien. Le repère Gazebo est inconnu de TF :
+# `scan_cadre` le réécrit en imu_link et publie /imu/data_raw.
+- ros_topic_name: "/imu_brut"
+  gz_topic_name: "/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "ignition.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Odométrie brute : produite par le plugin mécanum de Gazebo (comptage des roues simulées).
+# Elle porte le nom du robot, /odom_raw, et non /odom : c'est l'entrée de l'EKF, exactement
+# comme sur le robot. /odom devient la sortie du filtre, et non plus la sortie de Gazebo —
+# sans quoi la simulation contournerait la fusion qu'elle prétend reproduire.
+- ros_topic_name: "/odom_raw"
+  gz_topic_name: "/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/joint_states"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "ignition.msgs.Model"
+  direction: GZ_TO_ROS
+
+# Consigne : c'est /cmd_vel_safe, la sortie de S1, qui pilote la base. Rien d'autre ne
+# doit atteindre les roues, ni en simulation ni sur le robot.
+# Le backend cinématique (VelocityControl) écoute /model/<modèle>/cmd_vel, pas un topic
+# global : c'est son interface, pas un choix de style.
+# Variante HIL / bloc 5 : la consigne descend par la CARTE MOTEURS SIMULEE, qui coupe les
+# moteurs apres `cmd_timeout_s` sans consigne, comme le pilote reel. Le pont doit donc
+# ecouter sa sortie, et non /cmd_vel_safe directement — sinon la simulation garderait la
+# derniere vitesse apres la mort de S1.
+- ros_topic_name: "/sim/cmd_vel_moteurs"
+  gz_topic_name: "/model/clawbot/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "ignition.msgs.Twist"
+  direction: ROS_TO_GZ
+
+# Caméra de profondeur (Astra). Gazebo publie la profondeur brute sur /astra en 32FC1 —
+# des mètres par pixel, sans facteur d'échelle — et les paramètres sur
+# /astra/camera_info (topic frère de l'image).
+# Les noms ROS sont ceux qu'attendent RTAB-Map et la vision.
+- ros_topic_name: "/camera/depth/image_raw"
+  gz_topic_name: "/astra/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/color/image_raw"
+  gz_topic_name: "/astra_rgb/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+
+# Jusqu'à ignition-sensors 6.8.1, une `depth_camera` publie les intrinsèques par défaut du SDF
+# (fx 277, cx 160) au lieu des siennes (fx 554, cx 320) : les positions 3D sont fausses d'un
+# facteur deux. Corrigé en amont en 6.9.0 (PR gz-sensors #486). Les deux capteurs de l'Astra
+# ont la même pose, le même champ et la même taille : on lit donc ceux de la couleur.
+- ros_topic_name: "/camera/depth/camera_info"
+  gz_topic_name: "/astra_rgb/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+
+# TF odométrie : source unique, l EKF (config/ekf.yaml), à partir de /odom_raw et /imu/data_raw.
+
+# Caméra de pince : le capteur XACRO déclare le topic Gazebo wrist_camera.
+# L'image est exploitable visuellement ; CameraInfo et repère optique doivent
+# être vérifiés avant une localisation métrique.
+- ros_topic_name: "/wrist_camera/image_raw"
+  gz_topic_name: "/wrist_camera/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/camera/color/camera_info"
+  gz_topic_name: "/astra_rgb/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/wrist_camera/camera_info"
+  gz_topic_name: "/wrist_camera/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "ignition.msgs.CameraInfo"
+  direction: GZ_TO_ROS

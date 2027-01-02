@@ -42,6 +42,21 @@ SORTIE_MODELE = "/tmp/clawbot_modele"
 # l'environnement (CLAWBOT_CAPTEURS=false) et non dans un argument de lancement, qui n'est pas
 # encore résolu à cet instant.
 CAPTEURS_SIM = os.environ.get("CLAWBOT_CAPTEURS", "true").lower()
+def _moteurs() -> str:
+    """Source de la consigne moteur, lue AVANT la resolution des arguments.
+
+    `safe` : le pont ecoute /cmd_vel_safe, comme toujours. `mcu` : il ecoute la sortie de
+    `mcu_simule` (/sim/cmd_vel_moteurs), qui coupe les moteurs apres cmd_timeout_s sans
+    consigne — c'est le chemin du HIL et du banc « S1 tue en route » (bloc 5).
+    """
+    for argument in sys.argv:
+        if argument.startswith("moteurs:="):
+            return argument.split(":=", 1)[1].strip()
+    return os.environ.get("CLAWBOT_MOTEURS", "safe")
+
+
+MOTEURS_MCU = _moteurs() == "mcu"
+
 RENDU_FLAGS = (["--headless-rendering"]
                if os.environ.get("CLAWBOT_HEADLESS_RENDERING", "false").lower() == "true"
                else [])
@@ -103,10 +118,11 @@ def generate_launch_description() -> LaunchDescription:
                                   "config", "ekf.yaml")
     chemin_ekf = os.path.abspath(chemin_ekf)
 
+    nom_pont = "pont_mcu.yaml" if MOTEURS_MCU else "pont.yaml"
     pont = os.path.join(os.path.dirname(partage_sim), "..", "..", "..",
-                        "clawbot_sim", "config", "pont.yaml")
+                        "clawbot_sim", "config", nom_pont)
     if not os.path.exists(pont):
-        pont = os.path.join(RACINE_DEPOT, "clawbot_sim", "config", "pont.yaml")
+        pont = os.path.join(RACINE_DEPOT, "clawbot_sim", "config", nom_pont)
     # Le monde est un argument : on joint le dossier d'installation et le nom demandé.
     chemin_monde = [os.path.join(partage_sim, "worlds") + os.sep, LaunchConfiguration("monde")]
 
@@ -269,6 +285,9 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument(
             "cote", default_value="tout",
             description="tout | station | robot — partage HIL des noeuds"),
+        DeclareLaunchArgument(
+            "moteurs", default_value="mcu" if MOTEURS_MCU else "safe",
+            description="safe (pont sur /cmd_vel_safe) | mcu (pont sur /sim/cmd_vel_moteurs)"),
 
         GroupAction([
             ExecuteProcess(
