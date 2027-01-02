@@ -1,0 +1,47 @@
+# Image SIM + YOLOE-26 sur GPU CUDA 12.6 (Étape 3).
+# Dérivée de clawbot/lab-desktop:humble-carto sans jamais modifier l'image de base.
+# Reste locale sur la station (licence AGPL Ultralytics non tranchée pour diffusion).
+FROM clawbot/lab-desktop:humble-carto
+
+ARG ULTRALYTICS_CLIP_COMMIT=12838137016b4d82e60128b8953ecfc91dde957f
+ARG YOLOE_URL=https://github.com/ultralytics/assets/releases/download/v8.4.0
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl ca-certificates git python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# PyTorch 2.7.1 + torchvision 0.22.1 en CUDA 12.6, numpy < 2 (requis par cv_bridge Humble)
+RUN pip3 install --no-cache-dir --index-url https://download.pytorch.org/whl/cu126 \
+        torch==2.7.1 torchvision==0.22.1 \
+    && pip3 install --no-cache-dir \
+        "numpy<2" \
+        ultralytics==8.4.272 \
+        "git+https://github.com/ultralytics/CLIP.git@${ULTRALYTICS_CLIP_COMMIT}" \
+    && pip3 install --no-cache-dir --force-reinstall "numpy<2"
+
+# Vérification de compatibilité ROS Humble + OpenCV + cv_bridge + PyTorch + Ultralytics + CLIP
+# Ubuntu 22.04 fournit setuptools 59 qui ne lit pas [project] de pyproject.toml (wheel UNKNOWN).
+RUN pip3 install --no-cache-dir --upgrade setuptools wheel \
+    && pip3 install --no-cache-dir --no-build-isolation --force-reinstall --no-deps \
+        "git+https://github.com/ultralytics/CLIP.git@${ULTRALYTICS_CLIP_COMMIT}" \
+    && pip3 install --no-cache-dir ftfy regex \
+    && bash -lc 'source /opt/ros/humble/setup.bash && python3 -c "\
+import numpy as np, cv2, cv_bridge, rclpy, torch, ultralytics, clip; \
+from ultralytics.nn.text_model import MobileCLIPTS; \
+assert int(np.__version__.split(\".\")[0]) < 2, f\"numpy trop recent: {np.__version__}\"; \
+print(\"OK:\", np.__version__, torch.__version__, ultralytics.__version__, clip.__file__)"'
+
+# Téléchargement hors-ligne des poids YOLOE-26 et MobileCLIP2 + contrôle SHA-256 strict
+RUN mkdir -p /opt/clawbot/models/yoloe26 \
+    && curl -fSL "${YOLOE_URL}/yoloe-26s-seg.pt" -o /opt/clawbot/models/yoloe26/yoloe-26s-seg.pt \
+    && curl -fSL "${YOLOE_URL}/mobileclip2_b.ts" -o /opt/clawbot/models/yoloe26/mobileclip2_b.ts \
+    && printf '%s\n' \
+        '48f24206bc8680d60cbbfa296b0140da849669b9515058b72f5a945142df0654  /opt/clawbot/models/yoloe26/yoloe-26s-seg.pt' \
+        '35d7f213e4d75f38514e4656ad3cb91158bd33e3805d8ac349f23b186f66982f  /opt/clawbot/models/yoloe26/mobileclip2_b.ts' \
+        | sha256sum -c - \
+    && chmod -R a+rX /opt/clawbot/models/yoloe26
+
+ENV CLAWBOT_YOLOE_MODELE=/opt/clawbot/models/yoloe26/yoloe-26s-seg.pt \
+    CLAWBOT_YOLOE_ENCODEUR=/opt/clawbot/models/yoloe26/mobileclip2_b.ts \
+    YOLO_OFFLINE=True \
+    YOLO_AUTOINSTALL=False

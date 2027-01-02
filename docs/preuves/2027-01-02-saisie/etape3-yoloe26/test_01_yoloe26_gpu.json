@@ -1,0 +1,27 @@
+Creating new Ultralytics Settings v0.0.8 file ✅ 
+View Ultralytics Settings with 'yolo settings' or at '/tmp/.config/Ultralytics/settings.json'
+Update Settings with 'yolo settings key=value', i.e. 'yolo settings runs_dir=path/to/dir'. For help see https://docs.ultralytics.com/usage/settings
+{
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "torch": "2.7.1+cu126",
+  "ultralytics": "8.4.272",
+  "numpy": "1.26.4",
+  "device": "cuda",
+  "taille": 960,
+  "latence_ms_mediane": 9.75,
+  "detections_balle": [
+    {
+      "class": "balle_rouge",
+      "class_id": 0,
+      "confidence": 0.281,
+      "bbox": {
+        "x1": 276,
+        "y1": 230,
+        "x2": 364,
+        "y2": 319
+      }
+    }
+  ],
+  "detections_vide": [],
+  "ok": true
+}
