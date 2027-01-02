@@ -17,7 +17,13 @@ import rclpy
 from clawbot_interfaces.action import ExecuteSkill
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool
+
+#: L'arbitre s'abonne en TRANSIENT_LOCAL + RELIABLE : un éditeur VOLATILE ne lui délivre
+#: rien (mesure : « incompatible QoS … DURABILITY »). L'arrêt d'urgence doit être lu.
+QOS_ESTOP = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 ACTION = "/clawbot/execute_skill"
 _NOMBRE = r"(-?[\d.]+(?:e-?\d+)?)"
@@ -59,7 +65,7 @@ class Sonde(Node):
     def __init__(self):
         super().__init__("nav_s1")
         self.client = ActionClient(self, ExecuteSkill, ACTION)
-        self.estop = self.create_publisher(Bool, "/safety/estop", 10)
+        self.estop = self.create_publisher(Bool, "/safety/estop", QOS_ESTOP)
 
     def attendre(self, s):
         fin = time.monotonic() + s

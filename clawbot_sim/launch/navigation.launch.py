@@ -66,6 +66,10 @@ def generate_launch_description() -> LaunchDescription:
             "headless": sans_ecran,
             "jeton_operateur": jeton,
             "backend": "sim",
+            # Sans cet argument le monde charge le bras a zero, et le passage zero ->
+            # transport depasse la tolerance du controleur : le bras n'arrive jamais en
+            # transport, et preparer_transport_sim refuse d'armer la base.
+            "pose_initiale": LaunchConfiguration("pose_initiale"),
         }.items(),
     )
 
@@ -108,6 +112,8 @@ def generate_launch_description() -> LaunchDescription:
                               description="fichier de monde dans clawbot_sim/worlds"),
         DeclareLaunchArgument("headless", default_value="true"),
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton"),
+        DeclareLaunchArgument("pose_initiale", default_value="transport",
+                              description="pose articulaire au chargement : zero | transport"),
         LogInfo(msg=["clawbot nav : pièce fermée, SLAM Toolbox, Nav2 -> ", TOPIC_NAV]),
         sim,
         slam,
