@@ -143,3 +143,16 @@ essais (permis `blocked` désarmé, base 0,3050-0,3129 m, rotation 0,81-1,41°, 
 plus aucune poursuite de trajectoire ne décroche.
 
 Preuves : `serie-geste/essai-1.json` à `essai-5.json`.
+
+## Correction de nommage : l'essai « 0/10 » n'était pas B.9
+
+Le fichier `b9-b10/ancien-scenario-pince-0-sur-10.json` portait le nom `b9.json`. **C'est une
+erreur de ma part.** Cet essai n'était pas B.9 : c'était `scenario_pince.py`, un scénario de
+saisie écrit pour un bras qui n'existe plus. Il envoyait un but de trois articulations
+(`arm_joint1` à `arm_joint3`) là où `arm_trajectory_server` en exige cinq, d'où le refus
+`objectif arm refuse : articulations ['arm_joint1', 'arm_joint2', 'arm_joint3'], attendu
+['arm_joint1', 'arm_joint2', 'arm_joint3', 'arm_joint4', 'arm_joint5']`, et 10 violations de
+tolérance côté bras. La mesure est conservée telle quelle ; seul le nom change.
+
+Ce refus est une **protection**, pas un défaut : un but partiel ne doit pas être exécuté. Le
+serveur n'a pas été modifié pour l'accepter.
