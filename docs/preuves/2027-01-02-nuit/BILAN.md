@@ -70,6 +70,14 @@ le dixième échoue en `EFFECT_NOT_VERIFIED` à 0,312 m et reste **classé, non 
 Annulations 3/3, arrêts 3/3. Le but hors pièce est refusé pour la mauvaise raison
 (`ESTOP_LATCHED`). **Critère 10/10 non atteint.**
 
+## Reprise du 2 janvier, 10 h 29 → 10 h 51 — bloc 5
+
+Voir `bloc5.md`. Tests unitaires : **6 sur 6**. Coupure de S1 en plein trajet : base
+**immobile** après l'arrêt (0 à 0,3 mm sur 4 s), délai **0,36 à 0,54 s** (0,3 s de
+`cmd_timeout_s` + période d'échantillonnage de `/odom`). En revanche la **série de 3 essais
+n'est pas complète** : `GOAL_LEASE_HELD` (bail résiduel) et `NO_PROGRESS` au premier essai.
+Verdict : partiel.
+
 ## Décisions et écarts
 
 - **Bloc 6, écart assumé** : le code n'est **pas** compilé dans l'image. Les paquets `clawbot_*`

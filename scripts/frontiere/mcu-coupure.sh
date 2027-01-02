@@ -19,16 +19,14 @@ for essai in 1 2 3; do
     # Un serveur PAR essai : le goal laisse en vol par la mort de S1 garde le bail, et le
     # suivant serait refuse en GOAL_LEASE_HELD (mesure du 2027-01-02, 10 h 35). Le fichier
     # de bail est propre a l'essai, pour la meme raison.
-    # `ros2 run` ne tue pas le noeud qu'il lance : sans ce pkill, le serveur de l'essai
-    # precedent survit avec son goal bloque et repond GOAL_LEASE_HELD (mesure du 10 h 39).
+    # `sim.launch.py` lance DEJA le serveur de skills (server-5) : en ajouter un second
+    # donnait deux serveurs pour la meme action, et le bail du premier refusait le goal du
+    # suivant (GOAL_LEASE_HELD, mesures de 10 h 35 et 10 h 44). On garde celui du lancement
+    # et on efface son journal de bail, qui est persistant dans le conteneur.
     pkill -f "[s]kill_server" 2>/dev/null
     sleep 1
-    rm -f "/tmp/bail-$essai.json"
-    ros2 run clawbot_executive skill_server --ros-args \
-        -p registre:=/ws/clawbot_executive/config/skills.yaml \
-        -p bail_state:="/tmp/bail-$essai.json" > "$sortie/skills-$essai.log" 2>&1 &
-    sk=$!
-    sleep 6
+    rm -f /var/lib/clawbot/goal_lease.json
+    echo "--- $(date +%H:%M:%S) essai $essai : lancement de la simulation (moteurs:=mcu)"
     echo "--- $(date +%H:%M:%S) essai $essai : lancement de la simulation (moteurs:=mcu)"
     timeout 600 ros2 launch clawbot_sim sim.launch.py monde:=piece.sdf headless:=true \
         odometrie:=ekf pose_initiale:=transport moteurs:=mcu \
@@ -50,7 +48,6 @@ for essai in 1 2 3; do
         [ $? -ne 0 ] && code=1
         cp -f "$sortie/mcu-coupure.json" "$sortie/mcu-coupure-$essai.json" 2>/dev/null
     fi
-    kill $sk 2>/dev/null
     pkill -f "[s]kill_server" 2>/dev/null
     kill -INT $sim 2>/dev/null
     sleep 3
