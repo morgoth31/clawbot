@@ -7,6 +7,9 @@
 # Ce script ne modifie rien hors de /tmp et ne s'arrête pas sur un outil absent : il dit
 # alors « non mesurable », ce qui est aussi une information.
 set -o pipefail
+# Sans cette ligne, `ros2` n'est pas dans le PATH et le contrôle DDS est annoncé
+# « non mesurable » alors que l'image porte la pile ROS.
+[ -f /opt/ros/humble/setup.bash ] && source /opt/ros/humble/setup.bash
 echecs=0
 
 ok() { echo "OK   $1"; }

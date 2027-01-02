@@ -21,9 +21,15 @@
     <Discovery>
       <ParticipantIndex>auto</ParticipantIndex>
       <MaxAutoParticipantIndex>32</MaxAutoParticipantIndex>
+      <!-- Le pair se donne au lancement, en remplacant ce commentaire par le bloc
+             Peers ci-dessous et STATION_IP par l'adresse de la station sur le cable.
+             Tant qu'il est absent, la decouverte repose sur le multicast du cable
+             (AllowMulticast spdp ci-dessus), ce qui suffit sur un lien direct.
       <Peers>
         <Peer address="STATION_IP" />
       </Peers>
+      -->
+        <!-- bloc Peers a activer au lancement -->
     </Discovery>
   </Domain>
 </CycloneDDS>
