@@ -1,0 +1,24 @@
+{
+  "description": "10 positions nominales + 2 essais négatifs fixés avant le premier essai (Étape 6)",
+  "monde": "mission_saisie.sdf",
+  "support_x_bord_m": 1.50,
+  "support_z_m": 0.12,
+  "balle_x_m": 1.56,
+  "balle_diametre_m": 0.04,
+  "nominaux": [
+    {"id": 1,  "depart": [0.0,  0.0,  0.0],  "balle_y":  0.00},
+    {"id": 2,  "depart": [-0.5, 0.4,  0.6],  "balle_y":  0.02},
+    {"id": 3,  "depart": [-0.4, -0.5, -0.5], "balle_y": -0.02},
+    {"id": 4,  "depart": [0.1,  0.6, -0.9],  "balle_y":  0.03},
+    {"id": 5,  "depart": [0.1, -0.6,  0.9],  "balle_y": -0.03},
+    {"id": 6,  "depart": [-0.7, 0.0,  1.8],  "balle_y":  0.01},
+    {"id": 7,  "depart": [-0.3, 0.7, -0.4],  "balle_y": -0.01},
+    {"id": 8,  "depart": [-0.3, -0.7, 0.4],  "balle_y":  0.04},
+    {"id": 9,  "depart": [-0.6, 0.3, -1.2],  "balle_y": -0.04},
+    {"id": 10, "depart": [-0.6, -0.3, 1.2],  "balle_y":  0.00}
+  ],
+  "negatifs": [
+    {"id": "neg_1_aucune_balle", "type": "aucune_balle", "depart": [0.0, 0.0, 0.0]},
+    {"id": "neg_2_balle_verte",  "type": "balle_verte",  "depart": [0.0, 0.0, 0.0], "balle_y": 0.00}
+  ]
+}

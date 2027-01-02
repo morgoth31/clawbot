@@ -1,0 +1,21 @@
+{
+ "type": "negatif",
+ "essai": {
+  "id": "neg_2_balle_verte",
+  "type": "balle_verte",
+  "depart": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "balle_y": 0.0
+ },
+ "ok": true,
+ "locate_object": {
+  "ok": false,
+  "code": "OBJECT_NOT_FOUND",
+  "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+  "detail": {}
+ },
+ "motif": ""
+}

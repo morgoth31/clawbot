@@ -1,0 +1,24 @@
+{
+ "type": "nominal",
+ "essai": {
+  "id": 2,
+  "depart": [
+   -0.5,
+   0.4,
+   0.6
+  ],
+  "balle_y": 0.02
+ },
+ "ok": false,
+ "balle_avant_gz": [
+  1.56,
+  0.02,
+  0.14
+ ],
+ "depart_nav": {
+  "ok": false,
+  "code": "EFFECT_NOT_VERIFIED",
+  "message": "Nav2 annonce l'arrivée, mesure à 0.64 m et 8° du but demandé"
+ },
+ "motif": "DEPART_EFFECT_NOT_VERIFIED"
+}

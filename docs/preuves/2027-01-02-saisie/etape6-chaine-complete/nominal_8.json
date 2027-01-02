@@ -1,0 +1,70 @@
+{
+ "type": "nominal",
+ "essai": {
+  "id": 8,
+  "depart": [
+   -0.3,
+   -0.7,
+   0.4
+  ],
+  "balle_y": 0.04
+ },
+ "ok": true,
+ "balle_avant_gz": [
+  1.56,
+  0.04,
+  0.14
+ ],
+ "depart_nav": {
+  "ok": true,
+  "code": "",
+  "message": "arrivé à 0.10 m du but demandé"
+ },
+ "locate_object": {
+  "ok": true,
+  "code": "",
+  "message": "balle_rouge localisé dans odom",
+  "detail": {
+   "label": "balle_rouge",
+   "phrase": "red ball",
+   "frame": "odom",
+   "point": [
+    1.5615,
+    0.0345,
+    0.1446
+   ],
+   "mesures": 5,
+   "dispersion_m": 0.0001,
+   "depuis": 56.8
+  }
+ },
+ "approche": {
+  "ok": true,
+  "code": "",
+  "message": "approche conforme",
+  "balle_odom": [
+   1.5583,
+   0.0372,
+   0.1432
+  ],
+  "balle_base": [
+   0.3493,
+   -0.0099,
+   0.0672
+  ]
+ },
+ "pick": {
+  "ok": true,
+  "code": "",
+  "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+  "verdict_prise": "tenu",
+  "angle_servo6_deg": 97.0,
+  "juge_pince": true
+ },
+ "juge_gazebo": {
+  "tenu": true,
+  "montee_t0_mm": 55.9,
+  "montee_t2_mm": 56.1
+ },
+ "contradiction_juges": false
+}

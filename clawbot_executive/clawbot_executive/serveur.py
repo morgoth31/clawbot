@@ -548,10 +548,10 @@ class ServeurSkills(Node):
 
         point_base = tuple(float(v) for v in point)
         if repere == "odom":
-            if not self.etats.odom_fraiche(1.0):
+            if (not self.etats.odom_recue or self.etats.odom_stamp is None
+                    or (time.monotonic() - self.etats.odom_stamp) > 1.5):
                 return ResultatSaisie(False, False, "SENSOR_STALE", "odométrie indisponible")
-            o = self.etats.odom
-            point_base = monde_vers_base(point_base, (o.x, o.y, o.yaw))
+            point_base = monde_vers_base(point_base, (self.etats.x, self.etats.y, self.etats.yaw))
 
         seuil_deg, age_max_angle_s = self._charger_config_saisie()
         axes = [f"arm_joint{i}" for i in range(1, 6)]

@@ -1,0 +1,591 @@
+{
+ "nominaux_ok": 8,
+ "nominaux_total": 10,
+ "critere_nominaux": 8,
+ "negatifs_ok": 2,
+ "negatifs_total": 2,
+ "critere_negatifs": 2,
+ "contradictions_juges": 0,
+ "conforme": true,
+ "nominaux": [
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 1,
+    "depart": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "balle_y": 0.0
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    0.0,
+    0.14
+   ],
+   "locate_object": {
+    "ok": true,
+    "code": "",
+    "message": "balle_rouge localisé dans odom",
+    "detail": {
+     "label": "balle_rouge",
+     "phrase": "red ball",
+     "frame": "odom",
+     "point": [
+      1.5627,
+      0.0027,
+      0.1434
+     ],
+     "mesures": 5,
+     "dispersion_m": 0.0002,
+     "depuis": 44.496
+    }
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5604,
+     0.0022,
+     0.1437
+    ],
+    "balle_base": [
+     0.3498,
+     -0.0104,
+     0.0677
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 97.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 58.9,
+    "montee_t2_mm": 59.2
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 2,
+    "depart": [
+     -0.5,
+     0.4,
+     0.6
+    ],
+    "balle_y": 0.02
+   },
+   "ok": false,
+   "balle_avant_gz": [
+    1.56,
+    0.02,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": false,
+    "code": "EFFECT_NOT_VERIFIED",
+    "message": "Nav2 annonce l'arrivée, mesure à 0.64 m et 8° du but demandé"
+   },
+   "motif": "DEPART_EFFECT_NOT_VERIFIED"
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 3,
+    "depart": [
+     -0.4,
+     -0.5,
+     -0.5
+    ],
+    "balle_y": -0.02
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    -0.02,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.568,
+     -0.0079,
+     0.1434
+    ],
+    "balle_base": [
+     0.35,
+     -0.0095,
+     0.0674
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 97.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 63.7,
+    "montee_t2_mm": 63.7
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 4,
+    "depart": [
+     0.1,
+     0.6,
+     -0.9
+    ],
+    "balle_y": 0.03
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    0.03,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": true,
+    "code": "",
+    "message": "balle_rouge localisé dans odom",
+    "detail": {
+     "label": "balle_rouge",
+     "phrase": "red ball",
+     "frame": "odom",
+     "point": [
+      1.5644,
+      0.0308,
+      0.1424
+     ],
+     "mesures": 5,
+     "dispersion_m": 0.0001,
+     "depuis": 55.586
+    }
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5599,
+     0.0273,
+     0.1442
+    ],
+    "balle_base": [
+     0.3491,
+     0.0095,
+     0.0682
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 98.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 98.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 57.0,
+    "montee_t2_mm": 56.9
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 5,
+    "depart": [
+     0.1,
+     -0.6,
+     0.9
+    ],
+    "balle_y": -0.03
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    -0.03,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": true,
+    "code": "",
+    "message": "balle_rouge localisé dans odom",
+    "detail": {
+     "label": "balle_rouge",
+     "phrase": "red ball",
+     "frame": "odom",
+     "point": [
+      1.5664,
+      -0.05,
+      0.1422
+     ],
+     "mesures": 5,
+     "dispersion_m": 0.0002,
+     "depuis": 56.704
+    }
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5663,
+     -0.058,
+     0.1438
+    ],
+    "balle_base": [
+     0.3486,
+     0.0097,
+     0.0678
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 101.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 101.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 58.0,
+    "montee_t2_mm": 57.9
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 6,
+    "depart": [
+     -0.7,
+     0.0,
+     1.8
+    ],
+    "balle_y": 0.01
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    0.01,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5608,
+     0.0167,
+     0.1436
+    ],
+    "balle_base": [
+     0.3486,
+     0.01,
+     0.0676
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 97.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 59.5,
+    "montee_t2_mm": 59.9
+   },
+   "contradiction_juges": false
+  },
+  {
+   "id": "nominal_7",
+   "ok": false,
+   "motif": "nav2_timeout"
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 8,
+    "depart": [
+     -0.3,
+     -0.7,
+     0.4
+    ],
+    "balle_y": 0.04
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    0.04,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": true,
+    "code": "",
+    "message": "balle_rouge localisé dans odom",
+    "detail": {
+     "label": "balle_rouge",
+     "phrase": "red ball",
+     "frame": "odom",
+     "point": [
+      1.5615,
+      0.0345,
+      0.1446
+     ],
+     "mesures": 5,
+     "dispersion_m": 0.0001,
+     "depuis": 56.8
+    }
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5583,
+     0.0372,
+     0.1432
+    ],
+    "balle_base": [
+     0.3493,
+     -0.0099,
+     0.0672
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 97.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 55.9,
+    "montee_t2_mm": 56.1
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 9,
+    "depart": [
+     -0.6,
+     0.3,
+     -1.2
+    ],
+    "balle_y": -0.04
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    -0.04,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5572,
+     -0.0886,
+     0.1429
+    ],
+    "balle_base": [
+     0.3495,
+     -0.0103,
+     0.0669
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 96.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 56.7,
+    "montee_t2_mm": 56.9
+   },
+   "contradiction_juges": false
+  },
+  {
+   "type": "nominal",
+   "essai": {
+    "id": 10,
+    "depart": [
+     -0.6,
+     -0.3,
+     1.2
+    ],
+    "balle_y": 0.0
+   },
+   "ok": true,
+   "balle_avant_gz": [
+    1.56,
+    0.0,
+    0.14
+   ],
+   "depart_nav": {
+    "ok": true,
+    "code": "",
+    "message": "arrivé à 0.10 m du but demandé"
+   },
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "approche": {
+    "ok": true,
+    "code": "",
+    "message": "approche conforme",
+    "balle_odom": [
+     1.5638,
+     0.011,
+     0.1418
+    ],
+    "balle_base": [
+     0.3492,
+     0.0101,
+     0.0658
+    ]
+   },
+   "pick": {
+    "ok": true,
+    "code": "",
+    "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+    "verdict_prise": "tenu",
+    "angle_servo6_deg": 97.0,
+    "juge_pince": true
+   },
+   "juge_gazebo": {
+    "tenu": true,
+    "montee_t0_mm": 55.3,
+    "montee_t2_mm": 55.2
+   },
+   "contradiction_juges": false
+  }
+ ],
+ "negatifs": [
+  {
+   "type": "negatif",
+   "essai": {
+    "id": "neg_1_aucune_balle",
+    "type": "aucune_balle",
+    "depart": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "ok": true,
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "motif": ""
+  },
+  {
+   "type": "negatif",
+   "essai": {
+    "id": "neg_2_balle_verte",
+    "type": "balle_verte",
+    "depart": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "balle_y": 0.0
+   },
+   "ok": true,
+   "locate_object": {
+    "ok": false,
+    "code": "OBJECT_NOT_FOUND",
+    "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+    "detail": {}
+   },
+   "motif": ""
+  }
+ ]
+}

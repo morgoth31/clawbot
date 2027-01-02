@@ -66,6 +66,7 @@ def generate_launch_description() -> LaunchDescription:
             "headless": sans_ecran,
             "jeton_operateur": jeton,
             "backend": "sim",
+            "autorite": LaunchConfiguration("autorite"),
             # Sans cet argument le monde charge le bras a zero, et le passage zero ->
             # transport depasse la tolerance du controleur : le bras n'arrive jamais en
             # transport, et preparer_transport_sim refuse d'armer la base.
@@ -114,6 +115,8 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("jeton_operateur", default_value="/tmp/clawbot_sim_jeton"),
         DeclareLaunchArgument("pose_initiale", default_value="transport",
                               description="pose articulaire au chargement : zero | transport"),
+        DeclareLaunchArgument("autorite", default_value="arbitre",
+                              description="autorité sûreté : arbitre (défaut) ou etat (P2-01)"),
         LogInfo(msg=["clawbot nav : pièce fermée, SLAM Toolbox, Nav2 -> ", TOPIC_NAV]),
         sim,
         slam,

@@ -1,0 +1,58 @@
+{
+ "type": "nominal",
+ "essai": {
+  "id": 6,
+  "depart": [
+   -0.7,
+   0.0,
+   1.8
+  ],
+  "balle_y": 0.01
+ },
+ "ok": true,
+ "balle_avant_gz": [
+  1.56,
+  0.01,
+  0.14
+ ],
+ "depart_nav": {
+  "ok": true,
+  "code": "",
+  "message": "arrivé à 0.10 m du but demandé"
+ },
+ "locate_object": {
+  "ok": false,
+  "code": "OBJECT_NOT_FOUND",
+  "message": "objet 'balle_rouge' ('red ball') non détecté en 18.0 s",
+  "detail": {}
+ },
+ "approche": {
+  "ok": true,
+  "code": "",
+  "message": "approche conforme",
+  "balle_odom": [
+   1.5608,
+   0.0167,
+   0.1436
+  ],
+  "balle_base": [
+   0.3486,
+   0.01,
+   0.0676
+  ]
+ },
+ "pick": {
+  "ok": true,
+  "code": "",
+  "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+  "verdict_prise": "tenu",
+  "angle_servo6_deg": 97.0,
+  "juge_pince": true
+ },
+ "juge_gazebo": {
+  "tenu": true,
+  "montee_t0_mm": 59.5,
+  "montee_t2_mm": 59.9
+ },
+ "contradiction_juges": false
+}
