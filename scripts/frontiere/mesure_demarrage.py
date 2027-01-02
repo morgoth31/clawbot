@@ -13,6 +13,7 @@ import time
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Imu, LaserScan
 from nav_msgs.msg import Odometry
@@ -29,7 +30,10 @@ class Mesure(Node):
         self.compte = {nom: 0 for nom in SUJETS}
         self.create_subscription(Clock, "/clock", self._sur_horloge, 10)
         self.create_subscription(Odometry, "/odom", lambda m: self._vu("odom"), 10)
-        self.create_subscription(LaserScan, "/scan", lambda m: self._vu("scan"), 10)
+        # /scan est un flux capteur : BEST_EFFORT. Un abonné RELIABLE ne reçoit rien et le
+        # relevé concluait à tort « scan jamais publié » (mesure du 2027-01-02).
+        self.create_subscription(LaserScan, "/scan", lambda m: self._vu("scan"),
+                                 qos_profile_sensor_data)
         self.create_subscription(Imu, "/imu/data_raw", lambda m: self._vu("imu"), 10)
         self.create_subscription(Float32, "/voltage", lambda m: self._vu("voltage"), 10)
         self.create_subscription(Int32MultiArray, "/arm/servo_angles",

@@ -116,6 +116,13 @@ commande_sim() {
     # --user : build/ et install/ doivent appartenir à l'appelant, pas à root.
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                # Rendu : la recette de commande_sil, et non le repli logiciel. Sans ces
+                # variables Gazebo ecrit « Unable to open display ... Trying to run in
+                # headless mode » et rend en logiciel : mesure du 2027-01-02, /clock
+                # n'avancait qu'a 6 % du temps reel et le LiDAR tombait a 0,55 Hz.
+                -e NVIDIA_DRIVER_CAPABILITIES=all
+                -e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
     if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
@@ -412,6 +419,13 @@ commande_mission() {
 
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                # Rendu : la recette de commande_sil, et non le repli logiciel. Sans ces
+                # variables Gazebo ecrit « Unable to open display ... Trying to run in
+                # headless mode » et rend en logiciel : mesure du 2027-01-02, /clock
+                # n'avancait qu'a 6 % du temps reel et le LiDAR tombait a 0,55 Hz.
+                -e NVIDIA_DRIVER_CAPABILITIES=all
+                -e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
 
@@ -453,6 +467,13 @@ commande_pince() {
 
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                # Rendu : la recette de commande_sil, et non le repli logiciel. Sans ces
+                # variables Gazebo ecrit « Unable to open display ... Trying to run in
+                # headless mode » et rend en logiciel : mesure du 2027-01-02, /clock
+                # n'avancait qu'a 6 % du temps reel et le LiDAR tombait a 0,55 Hz.
+                -e NVIDIA_DRIVER_CAPABILITIES=all
+                -e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
 
@@ -530,6 +551,13 @@ commande_profondeur() {
 
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                # Rendu : la recette de commande_sil, et non le repli logiciel. Sans ces
+                # variables Gazebo ecrit « Unable to open display ... Trying to run in
+                # headless mode » et rend en logiciel : mesure du 2027-01-02, /clock
+                # n'avancait qu'a 6 % du temps reel et le LiDAR tombait a 0,55 Hz.
+                -e NVIDIA_DRIVER_CAPABILITIES=all
+                -e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
 
@@ -575,6 +603,13 @@ commande_nav() {
 
     local args=(--rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp
                 -e ROS_DOMAIN_ID=30 -e ROS_LOCALHOST_ONLY=1
+                # Rendu : la recette de commande_sil, et non le repli logiciel. Sans ces
+                # variables Gazebo ecrit « Unable to open display ... Trying to run in
+                # headless mode » et rend en logiciel : mesure du 2027-01-02, /clock
+                # n'avancait qu'a 6 % du temps reel et le LiDAR tombait a 0,55 Hz.
+                -e NVIDIA_DRIVER_CAPABILITIES=all
+                -e CLAWBOT_HEADLESS_RENDERING=true -e EGL_PLATFORM=surfaceless
+                -v /usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
                 -v "$RACINE":/ws -w /ws)
     docker info 2>/dev/null | grep -qi nvidia && args+=(--gpus all)
 
