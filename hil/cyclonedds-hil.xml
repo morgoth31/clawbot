@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DDS du côté robot, domaine 30, interface du CÂBLE.
+
+  Le Jetson a deux adresses dans le même sous-réseau : eno1 (192.168.1.29) sur le câble,
+  wlP1p1s0 (192.168.1.47) en Wi-Fi. Sans interface imposée, Cyclone DDS choisit, et la
+  latence dépend de ce choix : c'est la raison d'être de ce fichier.
+
+  Le pair (la station) est donné explicitement : deux machines d'un même sous-réseau ne se
+  trouvent pas de façon déterministe autrement. Remplacer STATION_IP par l'adresse de la
+  station sur le câble au lancement, par sed, plutôt que d'éditer ce fichier.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="30">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="eno1" priority="default" multicast="default" />
+      </Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>32</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer address="STATION_IP" />
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

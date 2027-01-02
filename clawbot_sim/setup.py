@@ -27,5 +27,6 @@ setup(
         "perception_balle = clawbot_sim.perception_balle:main",
         "mimic_pince = clawbot_sim.mimic_pince:main",
         "servos_simules = clawbot_sim.servos_simules:main",
+        "mcu_simule = clawbot_sim.mcu_simule:main",
     ]},
 )
