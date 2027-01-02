@@ -155,6 +155,88 @@ class BackendMoteur:
         return nms(detections)
 
 
+class BackendYoloe:
+    """YOLOE-26 : détecte ce que décrit une phrase, sans réentraînement (P5-07).
+
+    Le modèle d'image et l'encodeur de texte sont deux fichiers. L'encodeur (254 Mo) ne sert
+    qu'à changer de vocabulaire : il est chargé au besoin, puis libéré, et chaque phrase
+    encodée est gardée. Chercher de nouveau le même objet ne coûte donc rien.
+
+    `ultralytics` est importé ici et nulle part ailleurs. Il télécharge et installe tout seul
+    ce qui lui manque : sur un robot c'est exclu, donc les deux fichiers sont exigés **avant**
+    l'import et l'installation automatique est coupée.
+
+    `taille` vaut 960 et non 640 : une balle de 4 cm fait 12 à 19 pixels entre 1,15 et 1,8 m.
+    Mesuré sur 100 images simulées au seuil 0,4 : 19 balles sur 70 en 640, 66 sur 70 en 960.
+    """
+
+    nom = "yoloe"
+
+    def __init__(self, modele: str, encodeur: str, objets: dict[str, str],
+                 taille: int = 960, conf_min: float = 0.25) -> None:
+        import os
+        from pathlib import Path
+
+        for fichier in (modele, encodeur):
+            if not Path(fichier).is_file():
+                raise FileNotFoundError(f"fichier YOLOE absent : {fichier}")
+        os.environ["YOLO_OFFLINE"] = "True"
+        os.environ["YOLO_AUTOINSTALL"] = "False"
+        import torch
+        from ultralytics import YOLOE
+
+        self._torch = torch
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self._modele = YOLOE(modele)
+        self._modele.to(self.device)
+        self._encodeur = str(Path(encodeur).resolve())
+        self._taille = int(taille)
+        self._conf_min = float(conf_min)
+        self._phrases: dict[str, object] = {}
+        self._verrou = threading.Lock()      # façade HTTP et minuterie : deux threads
+        self.objets: dict[str, str] = {}
+        self.definir_objets(objets)
+
+    def _encoder(self, phrases: list[str]) -> None:
+        """Encode les phrases inconnues, puis rend la mémoire de l'encodeur."""
+        nouvelles = [p for p in phrases if p not in self._phrases]
+        if not nouvelles:
+            return
+        from ultralytics.nn.text_model import MobileCLIPTS
+
+        encodeur = MobileCLIPTS(self._torch.device(self.device), weight=self._encodeur)
+        with self._torch.inference_mode():
+            vecteurs = encodeur.encode_text(encodeur.tokenize(nouvelles))
+        for phrase, vecteur in zip(nouvelles, vecteurs):
+            self._phrases[phrase] = vecteur.detach().clone()
+        del encodeur
+        if self.device == "cuda":
+            self._torch.cuda.empty_cache()
+
+    def definir_objets(self, objets: dict[str, str]) -> None:
+        """Remplace le vocabulaire ; en cas d'échec, l'ancien reste actif."""
+        etiquettes, phrases = list(objets), list(objets.values())
+        with self._verrou:
+            self._encoder(phrases)
+            reseau = self._modele.model
+            type_poids = next(reseau.parameters()).dtype
+            with self._torch.inference_mode():
+                lot = self._torch.stack([self._phrases[p] for p in phrases]).unsqueeze(0)
+                plongements = reseau.model[-1].get_tpe(lot.to(type_poids))
+            self._modele.set_classes(phrases, plongements)
+            self.objets = dict(objets)
+            self.noms = dict(enumerate(etiquettes))
+
+    def inferer(self, image) -> list:
+        from .posttraitement import detections_depuis_lignes
+
+        with self._verrou:
+            resultat = self._modele.predict(image, imgsz=self._taille, conf=self._conf_min,
+                                            device=self.device, verbose=False)[0]
+            return detections_depuis_lignes(resultat.boxes.data.cpu().numpy().tolist(),
+                                            self.noms, self._conf_min)
+
+
 NOMS_COCO = {
     0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 4: "airplane", 5: "bus",
     6: "train", 7: "truck", 8: "boat", 9: "traffic light", 10: "fire hydrant",
@@ -174,10 +256,14 @@ NOMS_COCO = {
 }
 
 
-def charger_backend(nom: str, modele: str | None = None):
-    """Choisit le backend : factice, moteur TensorRT (.engine) ou torch (.pt)."""
+def charger_backend(nom: str, modele: str | None = None, **yoloe):
+    """Choisit le backend : factice, YOLOE, moteur TensorRT (.engine) ou torch (.pt)."""
     if nom == "fake":
         return BackendFactice()
+    if nom == "yoloe":
+        # Pas de repli : YOLOv5 ne connaît pas les phrases demandées, il rendrait d'autres
+        # classes sous le même topic et personne ne verrait la substitution.
+        return BackendYoloe(modele, **yoloe)
     if modele and str(modele).endswith(".engine"):
         try:
             return BackendMoteur(str(modele))

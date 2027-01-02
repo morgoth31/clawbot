@@ -125,16 +125,22 @@ class Filtre:
     def __init__(self, n: int = 5, ecart_max_m: float = 0.02, age_max_s: float = 1.5) -> None:
         self.n, self.ecart_max_m, self.age_max_s = n, ecart_max_m, age_max_s
         self._points: dict[str, list[tuple[float, np.ndarray]]] = {}
+        self.motif = ""             # pourquoi le dernier `ajouter` a rendu None
+        self.mesures = 0            # mesures encore valables pour cette classe
 
     def ajouter(self, classe: str, t: float, point) -> np.ndarray | None:
         """Rend la médiane si les `n` dernières mesures tiennent dans `ecart_max_m`."""
         suite = [(a, p) for a, p in self._points.get(classe, []) if 0 <= t - a <= self.age_max_s]
         suite = (suite + [(t, np.asarray(point, dtype=float))])[-self.n:]
         self._points[classe] = suite
+        self.motif, self.mesures = "", len(suite)
         if len(suite) < self.n:
+            self.motif = "MESURES_INSUFFISANTES"
             return None
         nuage = np.stack([p for _, p in suite])
         mediane = np.median(nuage, axis=0)
         if np.linalg.norm(nuage - mediane, axis=1).max() > self.ecart_max_m:
+            # Objet en mouvement, ou deux objets de la même classe vus en alternance.
+            self.motif = "CIBLE_INSTABLE"
             return None
         return mediane

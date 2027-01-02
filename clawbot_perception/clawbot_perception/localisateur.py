@@ -17,7 +17,7 @@ import tf2_geometry_msgs  # noqa: F401 — enregistre la conversion PointStamped
 from geometry_msgs.msg import PointStamped
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import String
@@ -49,8 +49,13 @@ class Localisateur(Node):
         self.info: CameraInfo | None = None
         self.tampon = Buffer()
         self.ecoute = TransformListener(self.tampon, self)
+        # « Au mieux », la moitié des images de 1,2 Mo se perdent sous charge, et chaque perte
+        # devient un PROFONDEUR_DESYNCHRONISEE. En « fiable », 16 sur 16 reçues (simulation,
+        # 2027-01-02). Jamais par défaut : face à un pilote qui publie « au mieux », un
+        # abonné fiable ne reçoit rien du tout.
+        fiable = bool(p("profondeur_fiable", False).value)
         self.create_subscription(Image, "profondeur", self.images.append,
-                                 qos_profile_sensor_data)
+                                 QoSProfile(depth=10) if fiable else qos_profile_sensor_data)
         self.create_subscription(CameraInfo, "camera_info", self._sur_info,
                                  qos_profile_sensor_data)
         self.create_subscription(Detection2DArray, "detections", self._sur_detections, 10)
@@ -117,6 +122,10 @@ class Localisateur(Node):
             fixe = tf2_geometry_msgs.do_transform_point(point, tf).point
             stable = self.filtre.ajouter(hypothese.class_id, t, (fixe.x, fixe.y, fixe.z))
             if stable is None:
+                # Un silence ne dit pas si l'objet est absent ou si la détection est trop
+                # lente : il faut `n` mesures en `age_max_s`, soit 3,4 Hz par défaut.
+                self._refuser(self.filtre.motif, hypothese.class_id,
+                              mesures=self.filtre.mesures, attendues=self.filtre.n)
                 continue
             sortie.detections.append(self._vers_3d(sortie.header, hypothese, stable, mesure))
         if sortie.detections:

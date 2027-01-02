@@ -62,3 +62,15 @@ def test_filtre_exige_des_mesures_concordantes_et_recentes():
     assert f.ajouter("balle", 0.4, (1.0, 0.004, 0)) is not None
     assert f.ajouter("balle", 0.6, (1.3, 0, 0)) is None      # saut : plus de concordance
     assert f.ajouter("balle", 5.0, (1.3, 0, 0)) is None      # les anciennes ont expiré
+
+
+def test_le_filtre_dit_pourquoi_il_se_tait():
+    f = Filtre(n=2, ecart_max_m=0.02, age_max_s=1.0)
+    f.ajouter("balle", 0.0, (1, 0, 0))
+    assert (f.motif, f.mesures) == ("MESURES_INSUFFISANTES", 1)
+    f.ajouter("balle", 0.2, (1.3, 0, 0))
+    assert f.motif == "CIBLE_INSTABLE"
+    f.ajouter("balle", 0.4, (1.3, 0, 0))
+    assert f.motif == "" and f.mesures == 2
+    f.ajouter("balle", 3.0, (1.3, 0, 0))                     # détecteur trop lent
+    assert (f.motif, f.mesures) == ("MESURES_INSUFFISANTES", 1)

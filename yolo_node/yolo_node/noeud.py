@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import (HistoryPolicy, QoSProfile, ReliabilityPolicy,
+from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy,
                        qos_profile_sensor_data)
 from rclpy.executors import ExternalShutdownException
 from sensor_msgs.msg import CompressedImage, Image
@@ -24,9 +24,14 @@ from vision_msgs.msg import Detection2DArray
 
 from .backend import charger_backend
 from .posttraitement import DerniereImage, json_detections, nms, vers_detection2d_array
+from .vocabulaire import VocabulaireInvalide, lire_demande, valider
 
 QOS_IMAGE = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                        history=HistoryPolicy.KEEP_LAST)
+
+# L'accusé est mémorisé : un demandeur arrivé après le changement doit pouvoir le lire.
+QOS_ETAT = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                      durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 
 class YoloNode(Node):
@@ -44,10 +49,14 @@ class YoloNode(Node):
         self.declare_parameter("image_topic", "/wrist_camera/image_raw")
         self.declare_parameter("detections_topic", "/perception/detections")
 
+        # Détection par description (backend `yoloe` seulement).
+        self.declare_parameter("encodeur", "")
+        self.declare_parameter("objets", '{"balle_rouge": "red ball"}')
+        self.declare_parameter("taille", 960)
+
         self.max_rate_hz = float(self.get_parameter("max_rate_hz").value)
-        self.backend = backend if backend is not None else charger_backend(
-            self.get_parameter("backend").value, self.get_parameter("modele").value)
         self.conf_min = float(self.get_parameter("conf_min").value)
+        self.backend = backend if backend is not None else self._charger()
         image_topic = str(self.get_parameter("image_topic").value)
         detections_topic = str(self.get_parameter("detections_topic").value)
         self.tampon = DerniereImage()
@@ -62,6 +71,12 @@ class YoloNode(Node):
 
         self.sub_image = self.create_subscription(Image, image_topic,
                                                   self._sur_image, QOS_IMAGE)
+        if hasattr(self.backend, "definir_objets"):
+            self.pub_vocabulaire = self.create_publisher(
+                String, "/perception/vocabulaire/etat", QOS_ETAT)
+            self.create_subscription(String, "/perception/vocabulaire",
+                                     self._sur_vocabulaire, 10)
+            self._annoncer_vocabulaire("", True)
         periode = 1.0 / max(self.max_rate_hz, 0.1)
         self.timer = self.create_timer(periode, self._tick)
 
@@ -71,6 +86,39 @@ class YoloNode(Node):
         self.get_logger().info(
             f"yolo_node pret : backend={self.backend.nom} max_rate_hz={self.max_rate_hz} "
             f"image={image_topic} sortie={detections_topic}")
+
+    # ── modèle et vocabulaire ────────────────────────────────────────────────
+    def _charger(self):
+        nom = str(self.get_parameter("backend").value)
+        modele = str(self.get_parameter("modele").value)
+        if nom != "yoloe":
+            return charger_backend(nom, modele)
+        return charger_backend(
+            nom, modele, encodeur=str(self.get_parameter("encodeur").value),
+            objets=valider(json.loads(str(self.get_parameter("objets").value))),
+            taille=int(self.get_parameter("taille").value), conf_min=self.conf_min)
+
+    def _sur_vocabulaire(self, message: String) -> None:
+        """Change ce que l'on cherche. Une demande refusée laisse l'ancien vocabulaire."""
+        identifiant = ""
+        try:
+            identifiant, objets = lire_demande(message.data)
+            self.backend.definir_objets(objets)
+        except VocabulaireInvalide as erreur:
+            self._annoncer_vocabulaire(erreur.identifiant, False, str(erreur))
+        except Exception as erreur:                # noqa: BLE001 — rendu au demandeur
+            self.get_logger().error(f"vocabulaire non appliqué : {erreur}")
+            self._annoncer_vocabulaire(identifiant, False, f"{type(erreur).__name__}: {erreur}")
+        else:
+            self._annoncer_vocabulaire(identifiant, True)
+
+    def _annoncer_vocabulaire(self, identifiant: str, applique: bool, motif: str = "") -> None:
+        # `depuis` : seules les détections d'images plus récentes viennent de ce vocabulaire.
+        instant = self.get_clock().now().nanoseconds * 1e-9
+        self.pub_vocabulaire.publish(String(data=json.dumps(
+            {"id": identifiant, "applique": applique, "motif": motif[:300],
+             "objets": dict(self.backend.objets), "depuis": round(instant, 3)},
+            ensure_ascii=False)))
 
     # ── image ────────────────────────────────────────────────────────────────
     def _sur_image(self, message: Image) -> None:
