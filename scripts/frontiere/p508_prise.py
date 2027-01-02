@@ -1,0 +1,132 @@
+"""P5-08 — la prise est-elle confirmée ? Mesure de l'angle du servo 6, trois instants.
+
+On relève l'angle du servo 6 (dernier des six, celui de la pince) :
+
+1. **après la fermeture** — les mors viennent de se refermer ;
+2. **après la levée** — le bras a monté, la balle est censée suivre ;
+3. **2 s plus tard** — le stabilisé, celui qui dit si la prise tient.
+
+Deux séries : dix essais **avec balle**, dix essais **à vide** (mêmes mouvements, aucune balle
+créée). Les valeurs sont données telles quelles : aucun seuil n'est proposé ici.
+
+Aucune valeur n'est déduite de la consigne : on lit `/arm/servo_angles`, la mesure du bus.
+"""
+import importlib.util
+import json
+import math
+import sys
+import time
+
+import rclpy
+from rclpy.qos import qos_profile_sensor_data
+from std_msgs.msg import Int32MultiArray
+
+CHEMIN = "/ws/clawbot_sim/scripts/scenario_pince.py"
+
+
+def _charger():
+    spec = importlib.util.spec_from_file_location("scenario_pince", CHEMIN)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+sc = _charger()
+
+
+class Mesure(sc.Saisie):
+    """La même saisie, avec lecture du servo 6 aux trois instants qui comptent."""
+
+    def __init__(self):
+        super().__init__()
+        self.angles = None
+        self.create_subscription(Int32MultiArray, "/arm/servo_angles",
+                                 self._sur_angles, qos_profile_sensor_data)
+
+    def _sur_angles(self, m):
+        self.angles = list(m.data)
+
+    def servo6(self, attente_s=1.0):
+        """Angle mesuré du servo 6, après avoir laissé tourner le nœud."""
+        self.attendre(lambda: False, attente_s)
+        return self.angles[-1] if self.angles else None
+
+    def essai_mesure(self, balle: bool, x: float, y: float) -> dict:
+        etapes = {"degagement": self.vers(sc.TRANSPORT)}
+        if etapes["degagement"]["code"] != 0:
+            return {"tenu": False, "motif": "degagement", "etapes": etapes}
+        if balle:
+            sc.creer_balle("balle", x, y)
+        robot, avant = sc.pose(sc.ROBOT), (self.attendre_immobile("balle") if balle else None)
+        if balle and (robot is None or avant is None):
+            return {"tenu": False, "motif": "balle absente ou qui roule"}
+        cible = sc.dans_la_base((avant[0] if avant else (0.33, 0.0, 0.064)), *robot)
+        plan, motif = sc.planifier(cible, sc.DIAMETRE_M, sc.TABLE_Z_M - sc.BASE_Z_M)
+        if plan is None:
+            return {"tenu": False, "motif": motif}
+
+        suite = (("ouverture", lambda: self.serrer(plan.pince_ouverte)),
+                 ("approche", lambda: self.vers(plan.approche)),
+                 ("descente", lambda: self.vers(plan.saisie)),
+                 ("fermeture", lambda: self.serrer(plan.pince_serree)),
+                 ("levee", lambda: self.vers(plan.levee)))
+        mesures = {}
+        for nom, action in suite:
+            etapes[nom] = action()
+            if etapes[nom]["code"] != 0:
+                return {"tenu": False, "motif": nom, "etapes": etapes}
+            if nom == "fermeture":
+                mesures["apres_fermeture"] = self.servo6(0.5)
+            if nom == "levee":
+                mesures["apres_levee"] = self.servo6(0.5)
+        mesures["deux_secondes_apres"] = self.servo6(2.0)
+
+        leve = sc.pose("balle") if balle else None
+        tenu = None
+        if balle:
+            self.attendre(lambda: False, 0.5)
+            apres = sc.pose("balle")
+            tenu = bool(leve and apres) and sc.tenue(avant[0][2], leve[0][2], apres[0][2])
+        self.serrer(sc.GRIP_LARGE)
+        return {"balle": balle, "tenu": tenu, "servo6": mesures,
+                "fermeture_texte": etapes["fermeture"].get("texte", "")}
+
+
+def main():
+    dossier = sys.argv[1]
+    rclpy.init()
+    n = Mesure()
+    resultat = {"avec_balle": [], "a_vide": []}
+    try:
+        for client, nom in ((n.bras, "arm_controller"), (n.pince, "grip_controller")):
+            if not client.wait_for_server(timeout_sec=60.0):
+                print(f"action {nom} absente", file=sys.stderr)
+                return 1
+        for numero, (x, y) in enumerate(sc.POSITIONS, 1):
+            print(f"balle {numero}/10", flush=True)
+            resultat["avec_balle"].append(n.essai_mesure(True, x, y))
+        for numero, (x, y) in enumerate(sc.POSITIONS, 1):
+            print(f"a vide {numero}/10", flush=True)
+            resultat["a_vide"].append(n.essai_mesure(False, x, y))
+    finally:
+        with open(f"{dossier}/p508.json", "w", encoding="utf-8") as f:
+            json.dump(resultat, f, indent=1, ensure_ascii=False)
+        _resume(resultat)
+        n.destroy_node()
+        rclpy.try_shutdown()
+    return 0
+
+
+def _resume(resultat):
+    for nom, essais in resultat.items():
+        valeurs = [e.get("servo6", {}) for e in essais]
+        for cle in ("apres_fermeture", "apres_levee", "deux_secondes_apres"):
+            serie = [v.get(cle) for v in valeurs]
+            print(f"{nom} {cle}: {serie}")
+        perdus = [i + 1 for i, e in enumerate(essais) if e.get("tenu") is False]
+        print(f"{nom} tenus: {sum(1 for e in essais if e.get('tenu'))}/{len(essais)}"
+              f" | perdus: {perdus}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

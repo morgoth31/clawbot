@@ -534,7 +534,22 @@ def generate_launch_description() -> LaunchDescription:
                            # logiciel il lui faut plus de cinq secondes pour apparaître, et
                            # le `spawner` abandonne alors en silence (contrôleurs chargés
                            # mais inactifs, aucun mouvement du bras).
-                           "--controller-manager-timeout", "120"],
+                           "--controller-manager-timeout", "120",
+                           # Même raison pour la bascule elle-même : mesuré sur cet hôte
+                           # (charge 5-6, rendu logiciel) « Switch controller timed out after
+                           # 5.000000 seconds! » puis « Failed to activate controller :
+                           # bras_controller » et le `spawner` meurt : la chaîne ne démarre
+                           # pas du tout. 60 s est une attente de démarrage, pas un chien de
+                           # garde : rien n'est publié et aucune sécurité n'est désarmée.
+                           "--switch-timeout", "60",
+                           # Et le délai d'attente de la RÉPONSE du service, distinct des deux
+                           # autres : mesuré dans tests/frontiere/pince/sim.log, à 10 s le
+                           # `spawner` abandonne l'appel alors que la bascule a déjà eu lieu —
+                           # « Failed getting a result from ... switch_controller in 10.0
+                           # (Attempt 1 of 3) », puis la reprise trouve « bras_controller is
+                           # not inactive ... cannot be activated » et annule tout en STRICT.
+                           # Le bras finit actif, la pince inactive : bascule partielle.
+                           "--service-call-timeout", "60"],
                 output="screen",
                 condition=IfCondition(backend_sim),
             ),

@@ -46,7 +46,11 @@ class TfOdom(Node):
         self.declare_parameter("republier_odom", True)
         self.pub = TransformBroadcaster(self)
         self.pub_odom = (
-            self.create_publisher(Odometry, "/odom", qos_profile_sensor_data)
+            # QoS fiabilité RELIABLE en sortie, comme l'EKF (`robot_localization` publie en
+            # RELIABLE) : un abonné écrit pour l'EKF doit recevoir /odom sans savoir d'où elle
+            # vient. Mesuré : en BEST_EFFORT, `attente_odom.py` refusait la connexion
+            # (« incompatible QoS … RELIABILITY ») et la base semblait ne pas publier.
+            self.create_publisher(Odometry, "/odom", 10)
             if bool(self.get_parameter("republier_odom").value) else None)
         entree = self.get_parameter("sujet_entree").value
         self.get_logger().warning(

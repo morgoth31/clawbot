@@ -25,7 +25,7 @@ RACINE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_TEST=${CLAWBOT_IMAGE_TEST:-clawbot/ci:humble}
 # Image par défaut : celle qui porte le correctif d'attente URDF bornée (gz_ros2_control 0.7.21).
 # L'image non corrigée reste disponible sous le tag :humble pour comparer.
-IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-urdf}
+IMAGE_SIM=${CLAWBOT_IMAGE_SIM:-clawbot/lab-desktop:humble-carto}
 # Image du serveur MCP : `clawbot/ci:humble` parce que le paquet Python `mcp` n'est pas dans
 # l'image de simulation (constaté : ModuleNotFoundError dans lab-desktop, présent dans ci).
 IMAGE_MCP=${CLAWBOT_IMAGE_MCP:-clawbot/ci:humble}
@@ -300,6 +300,9 @@ commande_demo() {
 
     docker run -d --name "$nom_sim" "${args[@]}" --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
+        # Démo : DEUX conteneurs partagent /ws/install (le second fait `docker exec` et source
+        # /ws/install). La compilation reste in-repo ici ; la déplacer casserait le lien entre
+        # les deux. Changement proposé, non appliqué : voir le compte rendu.
         colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
         source install/setup.bash
         exec ros2 launch clawbot_sim sim.launch.py monde:=$monde headless:=$headless_arg \
@@ -417,8 +420,8 @@ commande_mission() {
     docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
         --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
-        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
-        source install/setup.bash
+        colcon build --build-base /tmp/b --install-base /tmp/i >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source /tmp/i/setup.bash
         ( timeout 500 ros2 launch clawbot_sim navigation.launch.py monde:=mission.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/mission.log 2>&1 & )
         sleep 12
         if ! timeout 150 python3 /ws/clawbot_sim/scripts/attente_odom.py 150 /odom 0; then
@@ -458,23 +461,47 @@ commande_pince() {
     docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
         --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
-        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
-        source install/setup.bash
-        ( timeout 2400 ros2 launch clawbot_sim sim.launch.py monde:=pince.sdf headless:=true autorite:=etat jeton_operateur:=$JETON_SIM >/tmp/pince.log 2>&1 & )
+        # Compilation hors de /ws : install/ peut contenir des restes appartenant à un autre
+        # utilisateur (constaté : 26 entrées root), et un build in-repo échoue alors sur un
+        # « Permission denied » qui n'a rien à voir avec le code.
+        colcon build --build-base /tmp/b --install-base /tmp/i >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source /tmp/i/setup.bash
+        # En backend sim, /odom ne vient que de l'EKF : sans robot_localization, /odom n'existe
+        # pas et le bras comme la base paraissent muets. L'image humble-urdf ne l'a pas ;
+        # humble-carto si (Dockerfile.carto).
+        # Aucun accent grave dans cette chaine : entre guillemets doubles, il declencherait une
+        # substitution de commande sur l'hote (mesure : 'spawner: command not found').
+        # pose_initiale:=transport : sans cet argument le monde charge le bras à ZÉRO, et le
+        # passage zéro -> transport dépasse la tolérance du contrôleur (mesure dans sim.log :
+        # « State tolerances failed for joint 1 : Position Error -0.963665, Tolerance 0.900000 »).
+        # La préparation répond alors « trajectoire non terminée : ne pas armer la base », le
+        # bras n'est jamais en transport, la base n'est jamais armée, et le premier geste est
+        # refusé : « bras non reserve : DEMANDE_ENREGISTREE (attendu 1.5 s) ». Tous les rejeux
+        # de banc passaient cet argument ; la commande l'avait perdu.
+        mkdir -p /ws/tests/frontiere/pince
+        ( timeout 3600 ros2 launch clawbot_sim sim.launch.py monde:=pince.sdf headless:=true autorite:=etat odometrie:=ekf pose_initiale:=transport jeton_operateur:=$JETON_SIM >/ws/tests/frontiere/pince/sim.log 2>&1 & )
         sleep 12
         if ! timeout 120 python3 /ws/clawbot_sim/scripts/attente_odom.py 120 /odom 0; then
             echo 'la base ne publie pas : diagnostic' >&2
-            grep -iE 'error|echec' /tmp/pince.log | head -5 >&2
+            grep -iE 'error|echec|failed to activate|aborting' /ws/tests/frontiere/pince/sim.log | tail -8 >&2
             exit 1
         fi
-        # /joint_states vient déjà du pont Gazebo ; ne pas créer un deuxième éditeur.
-        timeout 60 ros2 run controller_manager spawner bras_controller --controller-manager /controller_manager 2>&1 | tail -2
-        timeout 60 ros2 run controller_manager spawner pince_controller --controller-manager /controller_manager 2>&1 | tail -2
+        # Les contrôleurs sont chargés par sim.launch.py (TimerAction de 12 s, délai 120 s) :
+        # deux appels a spawner ici les rechargeraient en parallele, et l'un des deux perdrait
+        # la course. On attend donc qu'ils soient actifs, au lieu de dormir douze secondes.
+        # Aucun accent grave dans cette chaine : entre guillemets doubles, il declencherait une
+        # substitution de commande sur l'hote (mesure : 'spawner: command not found').
+        if ! timeout 700 python3 /ws/scripts/frontiere/attente_bras.py 660; then
+            echo 'la chaine du bras ne demarre pas : diagnostic' >&2
+            timeout 30 ros2 control list_controllers >&2 || true
+            grep -iE 'error|echec|failed to activate|aborting' /ws/tests/frontiere/pince/sim.log | tail -8 >&2
+            exit 1
+        fi
         # Le bras passe par arm_guard : il faut le PBIT et le bras en transport.
         timeout 200 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base | tail -1
         timeout 1800 python3 /ws/clawbot_sim/scripts/scenario_pince.py
         code=\$?
-        grep -iE 'error|traceback' /tmp/pince.log | head -3
+        grep -iE 'error|traceback' /ws/tests/frontiere/pince/sim.log | head -3
         exit \$code
     "
 }
@@ -502,8 +529,8 @@ commande_profondeur() {
     docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
         --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
-        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
-        source install/setup.bash
+        colcon build --build-base /tmp/b --install-base /tmp/i >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source /tmp/i/setup.bash
         ( timeout 200 ros2 launch clawbot_sim sim.launch.py monde:=profondeur.sdf headless:=true jeton_operateur:=$JETON_SIM >/tmp/prof.log 2>&1 & )
         sleep 10
         if ! timeout 120 python3 /ws/clawbot_sim/scripts/attente_odom.py 120 /odom; then
@@ -547,8 +574,8 @@ commande_nav() {
     docker run --name "$nom" "${args[@]}" -v "$JETON_SIM:$JETON_SIM:ro" \
         -v "$RACINE/rapports":/ws/rapports --entrypoint bash "$IMAGE_SIM" -lc "
         source /opt/ros/humble/setup.bash || exit 1
-        colcon build >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
-        source install/setup.bash
+        colcon build --build-base /tmp/b --install-base /tmp/i >/tmp/b.log 2>&1 || { tail -5 /tmp/b.log; exit 1; }
+        source /tmp/i/setup.bash
         cd /tmp
         ( timeout 400 ros2 launch clawbot_sim navigation.launch.py headless:=true jeton_operateur:=$JETON_SIM >/tmp/nav.log 2>&1 & )
         sleep 12

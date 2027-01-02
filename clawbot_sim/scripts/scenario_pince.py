@@ -94,12 +94,15 @@ def sdf_balle(nom: str) -> str:
 </link></model></sdf>"""
 
 
-def _lancer(commande: list[str]) -> str:
+def _lancer(commande: list[str], garder_sortie: bool = False) -> str:
     try:
-        return subprocess.run(commande, capture_output=True, text=True, timeout=30,
-                              check=False).stdout
+        termine = subprocess.run(commande, capture_output=True, text=True, timeout=30,
+                                 check=False)
     except (subprocess.SubprocessError, OSError):
         return ""
+    if garder_sortie:
+        return (termine.stdout or "") + (termine.stderr or "")
+    return termine.stdout
 
 
 def creer_balle(nom: str, x: float, y: float) -> None:
@@ -107,9 +110,16 @@ def creer_balle(nom: str, x: float, y: float) -> None:
     par faire planter le moteur physique."""
     with tempfile.NamedTemporaryFile("w", suffix=".sdf", delete=False) as f:
         f.write(sdf_balle(nom))
-    _lancer(["ros2", "run", "ros_gz_sim", "create", "-world", MONDE, "-name", nom, "-file", f.name,
-             "-x", str(x), "-y", str(y), "-z", str(TABLE_Z_M + DIAMETRE_M / 2 + 0.001)])
+    sortie = _lancer(["ros2", "run", "ros_gz_sim", "create", "-world", MONDE, "-name", nom,
+                      "-file", f.name,
+                      "-x", str(x), "-y", str(y), "-z", str(TABLE_Z_M + DIAMETRE_M / 2 + 0.001)],
+                     garder_sortie=True)
     os.unlink(f.name)
+    # Une création qui échoue en silence se lisait « balle absente ou qui roule » : le motif
+    # accusait la balle alors que le service de création n'avait rien fait.
+    if "OK creation" not in sortie:
+        print(f"creation de {nom} en ({x}, {y}) SANS succes : {sortie.strip()[-300:]}",
+              file=sys.stderr, flush=True)
 
 
 def retirer(nom: str) -> None:

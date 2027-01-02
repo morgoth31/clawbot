@@ -348,7 +348,14 @@ class ArmTrajectoryServer(Node):
         if refus:
             goal_handle.abort()
             result.error_code = INVALID_GOAL
-            result.error_string = 'bras non reserve : %s' % refus
+            # L'état du garde au moment du refus, joint au message : sans lui, « bras non
+            # reserve » ne dit pas si la base était immobile, si une mesure manquait, ou si
+            # l'état était verrouillé. Mesuré : ce sont trois causes distinctes.
+            etat = ' | '.join('%s=%s' % (cle, self._surete.get(cle))
+                              for cle in ('state', 'reason', 'bras_reserve', 'hold',
+                                          'base_speed_zero', 'permis_base', 'resume_required')
+                              if cle in self._surete)
+            result.error_string = 'bras non reserve : %s [%s]' % (refus, etat)
             self.get_logger().error(result.error_string)
             return result
 
