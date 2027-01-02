@@ -14,14 +14,17 @@ export ROS_DOMAIN_ID=30 ROS_LOCALHOST_ONLY=1
 sortie=${1:-/ws/tests/frontiere/mcu}
 mkdir -p "$sortie"
 
-echo "--- $(date +%H:%M:%S) serveur de skills"
-timeout 1800 ros2 run clawbot_executive skill_server --ros-args \
-    -p registre:=/ws/clawbot_executive/config/skills.yaml > "$sortie/skills.log" 2>&1 &
-sk=$!
-sleep 6
-
 code=0
 for essai in 1 2 3; do
+    # Un serveur PAR essai : le goal laisse en vol par la mort de S1 garde le bail, et le
+    # suivant serait refuse en GOAL_LEASE_HELD (mesure du 2027-01-02, 10 h 35). Le fichier
+    # de bail est propre a l'essai, pour la meme raison.
+    rm -f "/tmp/bail-$essai.json"
+    ros2 run clawbot_executive skill_server --ros-args \
+        -p registre:=/ws/clawbot_executive/config/skills.yaml \
+        -p bail_state:="/tmp/bail-$essai.json" > "$sortie/skills-$essai.log" 2>&1 &
+    sk=$!
+    sleep 6
     echo "--- $(date +%H:%M:%S) essai $essai : lancement de la simulation (moteurs:=mcu)"
     timeout 600 ros2 launch clawbot_sim sim.launch.py monde:=piece.sdf headless:=true \
         odometrie:=ekf pose_initiale:=transport moteurs:=mcu \
@@ -43,12 +46,12 @@ for essai in 1 2 3; do
         [ $? -ne 0 ] && code=1
         cp -f "$sortie/mcu-coupure.json" "$sortie/mcu-coupure-$essai.json" 2>/dev/null
     fi
+    kill $sk 2>/dev/null
     kill -INT $sim 2>/dev/null
     sleep 3
     pkill -f "[i]gn gazebo" 2>/dev/null
     sleep 2
 done
 
-kill $sk 2>/dev/null
 echo "=== mcu-coupure termine (code $code) ==="
 exit $code

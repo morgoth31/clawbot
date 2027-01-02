@@ -20,6 +20,12 @@ from clawbot_interfaces.action import ExecuteSkill
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import String
+
+#: Etat des capacites : RELIABLE + TRANSIENT_LOCAL (l'editeur ne republie qu'au changement).
+QOS_ETAT = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                      durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 ACTION = "/clawbot/execute_skill"
 #: Deplacement minimal avant de tuer S1 : 5 cm, pour etre sur que le trajet a commence.
@@ -34,12 +40,29 @@ class Sonde(Node):
     def __init__(self) -> None:
         super().__init__("mcu_coupure")
         self.positions: list[tuple[float, float, float]] = []
+        self.etat_capacites: str | None = None
         self.create_subscription(Odometry, "/odom", self._odom, 20)
+        self.create_subscription(String, "/clawbot/capabilities/state",
+                                 self._capacites, QOS_ETAT)
         self.client = ActionClient(self, ExecuteSkill, ACTION)
 
     def _odom(self, msg: Odometry) -> None:
         p = msg.pose.pose.position
         self.positions.append((time.monotonic(), p.x, p.y))
+
+    def _capacites(self, msg: String) -> None:
+        self.etat_capacites = msg.data
+
+    def capacites_pretes(self) -> bool:
+        """`base` et `lidar` ACTIVE : sans elles, move_relative est refuse (mesure du 10 h 31)."""
+        if not self.etat_capacites:
+            return False
+        try:
+            charge = json.loads(self.etat_capacites)
+        except ValueError:
+            return False
+        etats = {c.get("name"): c.get("state") for c in charge.get("capabilities", [])}
+        return etats.get("base") == "ACTIVE" and etats.get("lidar") == "ACTIVE"
 
     def attendre(self, duree: float) -> None:
         fin = time.monotonic() + duree
@@ -62,6 +85,9 @@ class Sonde(Node):
         if not self.positions:
             print("/odom muet", flush=True)
             return 1
+        if not self.jusqu_a(self.capacites_pretes, 45.0):
+            print(f"capacites non actives : {self.etat_capacites}", flush=True)
+            return 1
         depart = self.positions[-1][1]
         goal = ExecuteSkill.Goal()
         goal.skill = "move_relative"
@@ -74,6 +100,12 @@ class Sonde(Node):
         parti = self.jusqu_a(lambda: abs(self.positions[-1][1] - depart) >= DEPART_M, 25.0)
         if not parti:
             print("la base n'a pas demarre : aucun trajet a interrompre", flush=True)
+            suivi = envoi.result().get_result_async()
+            if self.jusqu_a(suivi.done, 3.0):
+                r = suivi.result().result
+                print(f"  skill move_relative : outcome={getattr(r, 'outcome', None)} "
+                      f"code={getattr(r, 'error_code', '')} "
+                      f"message={getattr(r, 'message', '')}", flush=True)
             return 1
         avant = self.positions[-1][1]
         t_kill = time.monotonic()
