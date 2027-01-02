@@ -11,23 +11,25 @@ Branche : `nuit/2027-01-02`. Base : `feat/carto-prehension` @ `1c7b91c` + correc
 2. **Le HIL à blanc n'a pas été mesuré** : aucune comparaison SIL/HIL cette nuit. Le SIL donne
    **3 démarrages armés sur 3** et **10 prises tenues sur 10**.
 3. **Échecs et causes** : (a) rendu logiciel — cause prouvée, corrigée, RTF 0,052 → 0,95 ;
-   (b) PBIT demandé sur mesures périmées — cause prouvée, corrigée ; (c) `navigation` inactive —
-   cause **partiellement prouvée** : `base` ACTIVE, maillon suivant non confirmé, l'état complet des
-   capacités n'a pas été lu ; (d) P5-08 — sonde qui ne relève qu'un essai sur dix, cause probable non
-   prouvée.
-4. **Décisions qui t'attendent** : (a) pour débloquer `navigate_to`, abaisser `min_hz` de `lidar` dans
-   `capabilities_sim.yaml` ou corriger le débit réel de `/scan` en simulation ? Mon conseil : corriger
-   le débit, pas le seuil ; (b) la licence AGPL de YOLOE-26 reste à trancher avant toute diffusion
-   d'une image qui l'embarque.
-5. **Prochaine tâche, une seule** : relire `/clawbot/capabilities/state` en entier pendant un
-   lancement de `navigation.launch.py` et nommer le maillon inactif — c'est ce qui débloque
-   `navigate_to`, qui est sur le chemin critique.
+   (b) PBIT demandé sur mesures périmées — cause prouvée, corrigée dans `pince.sdf` ; (c) `navigate_to`
+   — deux tentatives : la première bloquée par `navigation` inactive (expliquée par `/scan` à 0,55 Hz
+   sous rendu logiciel), la seconde, avec le rendu corrigé, bloquée **avant tout but** par
+   `/safety/complete_pbit` refusé ou muet dans `piece.sdf` : la cause est donc le PBIT, pas la chaîne
+   de capacités, et elle n'est pas encore nommée ; (d) P5-08 — sonde qui ne relève qu'un essai sur
+   dix, cause probable non prouvée.
+4. **Décisions qui t'attendent** : (a) la licence AGPL de YOLOE-26, à trancher avant toute diffusion
+   d'une image qui l'embarque ; (b) si le PBIT refuse encore dans `piece.sdf`, faut-il aligner sa
+   fenêtre de fraîcheur sur la période réelle de `/scan` ou publier `/voltage` plus souvent ? Mon
+   conseil : d'abord nommer le motif exact du refus, ensuite décider.
+5. **Prochaine tâche, une seule** : lire la réponse brute de `/safety/complete_pbit` pendant un
+   lancement de `navigation.launch.py` sur `piece.sdf` — motif du refus, ou service muet. C'est ce qui
+   débloque `navigate_to`, qui est sur le chemin critique.
 
 | Bloc | Début, fin | Résultat mesuré / critère | Commit | Preuve | Reste à faire |
 |---|---|---|---|---|---|
 | 0 — État des lieux | 03 h 25 → 03 h 35 | disque 360 Go libres ; 10 images clawbot, aucune nouvelle ; charge 1,81 (5 min 5,16) ; GPU visible par Docker (CDI nvidia) ; aucun conteneur clawbot oublié ; jeton présent et non vide | b11c385 | ce fichier | — |
 | 1 — `./clawbot pince` | 03 h 35 → 07 h 40 | **critère atteint sur les deux volets** : 3 démarrages sur 3 avec `"base_armee": true`, `hold=False` tenu 3 s, pose mesurée = pose demandée `[90,180,0,0,90,149]` ; puis **10 prises sur 10** (montées 53,7 à 61,5 mm). Causes successives, toutes mesurées : rendu logiciel (RTF 0,052 → 0,95), PBIT demandé sur mesures périmées, délais du `spawner`, code de sortie de la préparation masqué | e3255dc, 799ed40, 0eb72e8 | `tests/frontiere/pince/saisie.json`, `tests/frontiere/demarrages/essais.txt` | — |
-| 2 — `navigate_to` avec S1 | 08 h 05 → 08 h 40 | **échec, non rejoué** : 17 essais rendent `capacité navigation inactive`, aucun but parti. `base` ACTIVE ; maillons `lidar` (`/scan` ≥ 8 Hz) → `mapping` (`/map`, mesuré 0,5 Hz) → `navigation` non départagés. L'état complet n'a pas été lu (sortie tronquée) | 799ed40 | `tests/frontiere/nav-s1/nav_s1.json`, `tests/frontiere/diag-capacites/` | relire l'état complet des capacités ; critère « 15 cm du but demandé » **non évalué** |
+| 2 — `navigate_to` avec S1 | 08 h 05 → 08 h 40 | **échec sur deux tentatives, et la seconde corrige la première lecture.** Tentative 1 (avant le rendu GPU) : 17 essais rendent `capacité navigation inactive` — cohérent avec un `/scan` à 0,55 Hz, donc `lidar` jamais actif. Tentative 2 (avec rendu GPU, RTF 0,95) : la préparation s'arrête avant tout but, `{"ok": false, "motif": "/safety/complete_pbit refusé ou muet"}`, code 2 — le blocage n'est donc **pas** la chaîne de capacités mais le PBIT, dans `piece.sdf`. Aucun but n'a été envoyé dans cette seconde tentative | 799ed40 | `tests/frontiere/nav-s1/nav_s1.json` (tentative 1), sortie de `navs1b` (tentative 2) | rejouer la préparation dans `piece.sdf` en lisant la réponse brute de `/safety/complete_pbit` (refus motivé ou service muet) ; critère « 15 cm du but demandé » **non évalué** |
 | 3 — P5-08, confirmer la prise | 07 h 45 → 08 h 00 | **partiel, sonde défectueuse** : 1 essai exploitable sur 10 (servo 6 = **95** après fermeture, après levée et 2 s plus tard, stable) ; les neuf autres sans mesure d'angles. Cause probable, non prouvée : balle recréée à chaque essai sans retrait | — | `tests/frontiere/p508/p508.json` | corriger la sonde, rejouer les 20 essais ; **aucun seuil proposé**, série incomplète |
 | 4 — Séparation station/robot | 05 h 00 → 09 h 50 | `cote:=tout|station|robot` dans `sim.launch.py`, `tout` par défaut ; vérifié au lancement : **station 7 nœuds, robot 11, tout 21, aucun nœud commun**. Les 3 nœuds d'écart sont internes au processus Gazebo (`controller_manager` et les 3 contrôleurs), présents seulement si la bascule tombe dans la fenêtre de 45 s. Les tests de partition ont trouvé un vrai manque — `mcu_simule` classé station mais absent du lancement — corrigé | 7f88db1, df2a3c3 | `tests/frontiere/cotes/`, `clawbot_sim/clawbot_sim/cotes.py`, `test_cotes.py` (19 tests verts) | fenêtre d'observation plus longue pour une égalité stricte entre `tout` et `station`+`robot` |
 | 5 — Carte moteurs simulée | 03 h 55 → 04 h 10 | `mcu_simule` : délai **lu** dans `cmd_timeout_s`, compté en temps réel, zéro transmis une seule fois, `/cmd_vel_safe` garde S1 comme seul éditeur ; 6 tests écrits | 356bccc | `clawbot_sim/clawbot_sim/mcu_simule.py`, `clawbot_sim/test/test_mcu_simule.py` | exécuter les tests ; essai « S1 tué pendant un trajet » |
