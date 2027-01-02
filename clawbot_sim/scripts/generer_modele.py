@@ -58,9 +58,14 @@ def _regler_portee_astra(sdf: str, portee_min_m: float) -> None:
     import re
 
     texte = open(sdf, encoding="utf-8").read()
-    motif = re.compile(r'(<sensor[^>]*name="astra"[^>]*>.*?<clip>\s*<near>)'
-                       r'([0-9.eE+-]+)(</near>)', re.S)
-    nouveau, n = motif.subn(lambda m: f"{m.group(1)}{portee_min_m:.3f}{m.group(3)}", texte, count=1)
+    # `ign sdf -p` écrit les attributs entre apostrophes ; on accepte les deux styles, et on
+    # désigne la caméra par son TYPE : `astra_rgb` est une caméra simple, sa portée n'est pas
+    # celle du capteur de profondeur.
+    motif = re.compile(
+        r"(<sensor[^>]*name=['\"]astra['\"]\s+type=['\"]depth_camera['\"][^>]*>"
+        r".*?<clip>\s*<near>)([0-9.eE+-]+)(</near>)", re.S)
+    nouveau, n = motif.subn(lambda m: f"{m.group(1)}{portee_min_m:.3f}{m.group(3)}",
+                            texte, count=1)
     if n != 1:
         raise SystemExit("portee de l'Astra introuvable dans le SDF genere")
     open(sdf, "w", encoding="utf-8").write(nouveau)
