@@ -1,0 +1,120 @@
+      |       ^~~~~~~~~~~~~
+In file included from /ws/clawbot_health/test/test_abonnements.cpp:13:
+/ws/clawbot_health/src/health_monitor.hpp:59:7: warning: ‘HealthMonitor’ has a field ‘HealthMonitor::abonnements_’ whose type uses the anonymous namespace [-Wsubobject-linkage]
+   59 | class HealthMonitor : public rclcpp::Node
+      |       ^~~~~~~~~~~~~
+---
+Finished <<< clawbot_health [10.7s]
+
+Summary: 22 packages finished [17.0s]
+  1 package had stderr output: clawbot_health
+Starting >>> clawbot_interfaces
+Starting >>> clawbot_common
+Starting >>> clawbot_arm_controller
+Starting >>> clawbot_safety
+Starting >>> clawbot_base_driver
+Starting >>> clawbot_hardware_interface
+Starting >>> clawbot_moveit_config
+Starting >>> clawbot_perception
+Starting >>> laserscan_to_point_pulisher
+Starting >>> robot_pose_publisher_ros2
+Starting >>> ros2_llm_bridge
+Starting >>> ros2_llm_bridge_cpp
+Starting >>> s1_reflexes
+Starting >>> yahboomcar_description
+Starting >>> yolo_node
+Finished <<< clawbot_common [1.24s]
+Finished <<< clawbot_interfaces [1.25s]
+Finished <<< clawbot_moveit_config [1.23s]
+Finished <<< robot_pose_publisher_ros2 [1.22s]
+Finished <<< ros2_llm_bridge_cpp [1.22s]
+Starting >>> clawbot_capabilities
+Starting >>> clawbot_director
+Starting >>> clawbot_health
+Starting >>> clawbot_sentinel
+Finished <<< clawbot_perception [1.25s]
+Finished <<< s1_reflexes [1.55s]
+--- stderr: laserscan_to_point_pulisher
+
+=============================== warnings summary ===============================
+laserscan_to_point_pulisher/test/test_flake8.py::test_flake8
+laserscan_to_point_pulisher/test/test_flake8.py::test_flake8
+  Warning: SelectableGroups dict interface is deprecated. Use select.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+---
+Finished <<< laserscan_to_point_pulisher [1.56s]
+--- stderr: yahboomcar_description
+
+=============================== warnings summary ===============================
+yahboomcar_description/test/test_flake8.py::test_flake8
+yahboomcar_description/test/test_flake8.py::test_flake8
+  Warning: SelectableGroups dict interface is deprecated. Use select.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+---
+Finished <<< yahboomcar_description [1.69s]
+Finished <<< clawbot_hardware_interface [1.96s]
+Finished <<< clawbot_health [0.74s]
+Finished <<< clawbot_capabilities [0.97s]
+Finished <<< clawbot_sentinel [1.01s]
+Finished <<< clawbot_director [1.08s]
+--- stderr: yolo_node
+
+=============================== warnings summary ===============================
+yolo_node/test_camera.py::test_camera
+  Warning: Test functions should return None, but yolo_node/test_camera.py::test_camera returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+---
+Finished <<< yolo_node [2.37s]
+Finished <<< ros2_llm_bridge [2.61s]
+--- stderr: ros2_llm_bridge
+
+=============================== warnings summary ===============================
+../../usr/local/lib/python3.10/dist-packages/fastapi/telemetry/_api.py:10
+  Warning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+
+hardware_service.py:238
+../../usr/local/lib/python3.10/dist-packages/fastapi/applications.py:4723
+  Warning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+
+ros2_llm_bridge/test/test_flake8.py::test_flake8
+ros2_llm_bridge/test/test_flake8.py::test_flake8
+  Warning: SelectableGroups dict interface is deprecated. Use select.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+---
+Finished <<< clawbot_base_driver [3.40s]
+Finished <<< clawbot_arm_controller [9.35s]
+Starting >>> clawbot_executive
+Finished <<< clawbot_executive [0.70s]
+Starting >>> clawbot_mcp
+Finished <<< clawbot_mcp [1.08s]
+Finished <<< clawbot_safety [13.5s]
+Starting >>> clawbot_sim
+Finished <<< clawbot_sim [23.4s]
+
+Summary: 22 packages finished [37.2s]
+  4 packages had stderr output: laserscan_to_point_pulisher ros2_llm_bridge yahboomcar_description yolo_node
+Starting >>> clawbot_executive
+[Processing: clawbot_executive]
+--- stderr: clawbot_executive
+
+=============================== warnings summary ===============================
+test/test_sim_l10_client_disparu.py:45
+  Warning: Unknown pytest.mark.sim - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+---
+Finished <<< clawbot_executive [37.4s]
+
+Summary: 1 package finished [37.6s]
+  1 package had stderr output: clawbot_executive
+Summary: 977 tests, 0 errors, 0 failures, 18 skipped

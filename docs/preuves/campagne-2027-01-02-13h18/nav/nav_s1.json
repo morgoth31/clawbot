@@ -1,0 +1,467 @@
+{
+ "buts": [
+  {
+   "nom": "but 1",
+   "but": [
+    0.8,
+    0.0,
+    0.0
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    0.034494,
+    -0.499414,
+    -3.01977
+   ],
+   "apres": [
+    2.41922,
+    -0.1683,
+    2.51033
+   ],
+   "ecart_m": 1.628,
+   "ecart_rad": 2.51,
+   "duree_s": 120.8
+  },
+  {
+   "nom": "but 2",
+   "but": [
+    0.6,
+    -0.9,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    2.41922,
+    -0.1683,
+    2.51033
+   ],
+   "apres": [
+    0.461785,
+    -2.29244,
+    -0.901169
+   ],
+   "ecart_m": 1.399,
+   "ecart_rad": 0.669,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 3",
+   "but": [
+    0.6,
+    0.9,
+    1.57
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    0.461785,
+    -2.29244,
+    -0.901169
+   ],
+   "apres": [
+    0.484624,
+    2.10432,
+    -0.254002
+   ],
+   "ecart_m": 1.21,
+   "ecart_rad": 1.824,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 4",
+   "but": [
+    0.0,
+    1.0,
+    1.57
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    0.484624,
+    2.10432,
+    -0.254002
+   ],
+   "apres": [
+    0.18167,
+    2.1506,
+    -1.27083
+   ],
+   "ecart_m": 1.165,
+   "ecart_rad": 2.841,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 5",
+   "but": [
+    -0.8,
+    0.0,
+    3.14
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    0.18167,
+    2.1506,
+    -1.27083
+   ],
+   "apres": [
+    -2.34149,
+    0.35701,
+    -1.63367
+   ],
+   "ecart_m": 1.582,
+   "ecart_rad": 1.51,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 6",
+   "but": [
+    -0.6,
+    -0.9,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    -2.34149,
+    0.35701,
+    -1.63367
+   ],
+   "apres": [
+    -2.59827,
+    -2.63412,
+    1.62891
+   ],
+   "ecart_m": 2.646,
+   "ecart_rad": 3.084,
+   "duree_s": 120.8
+  },
+  {
+   "nom": "but 7",
+   "but": [
+    0.0,
+    -1.0,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    -2.59827,
+    -2.63412,
+    1.62891
+   ],
+   "apres": [
+    -2.63679,
+    -2.55247,
+    1.75529
+   ],
+   "ecart_m": 3.06,
+   "ecart_rad": 2.958,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 8",
+   "but": [
+    1.6,
+    0.1,
+    0.5
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    -2.63679,
+    -2.55247,
+    1.75529
+   ],
+   "apres": [
+    -2.65102,
+    -2.63,
+    1.65305
+   ],
+   "ecart_m": 5.052,
+   "ecart_rad": 1.153,
+   "duree_s": 120.7
+  },
+  {
+   "nom": "but 9",
+   "but": [
+    1.2,
+    -0.5,
+    -0.5
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    -2.65102,
+    -2.63,
+    1.65305
+   ],
+   "apres": [
+    -2.671,
+    -2.55924,
+    1.62769
+   ],
+   "ecart_m": 4.385,
+   "ecart_rad": 2.128,
+   "duree_s": 120.8
+  },
+  {
+   "nom": "but 10",
+   "but": [
+    0.3,
+    0.3,
+    0.0
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "TIMEOUT",
+   "categorie": "EXECUTION",
+   "message": "but non atteint à temps",
+   "declenche": null,
+   "avant": [
+    -2.671,
+    -2.55924,
+    1.62769
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 4.16,
+   "ecart_rad": 2.204,
+   "duree_s": 120.7
+  }
+ ],
+ "annulations": [
+  {
+   "nom": "annulation 1",
+   "but": [
+    1.6,
+    1.2,
+    0.9
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 5.724,
+   "ecart_rad": 1.304,
+   "duree_s": 3.7
+  },
+  {
+   "nom": "annulation 2",
+   "but": [
+    -1.6,
+    1.2,
+    2.2
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 3.96,
+   "ecart_rad": 0.004,
+   "duree_s": 3.6
+  },
+  {
+   "nom": "annulation 3",
+   "but": [
+    1.6,
+    -1.2,
+    -0.9
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 4.497,
+   "ecart_rad": 3.104,
+   "duree_s": 3.7
+  }
+ ],
+ "arrets": [
+  {
+   "nom": "arret 1",
+   "but": [
+    1.6,
+    1.2,
+    0.9
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": "arret d'urgence a 3.0 s",
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 5.724,
+   "ecart_rad": 1.304,
+   "duree_s": 3.7
+  },
+  {
+   "nom": "arret 2",
+   "but": [
+    -1.6,
+    1.2,
+    2.2
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": null,
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 3.96,
+   "ecart_rad": 0.004,
+   "duree_s": 0.7
+  },
+  {
+   "nom": "arret 3",
+   "but": [
+    1.6,
+    -1.2,
+    -0.9
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": null,
+   "avant": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "apres": [
+    -2.66993,
+    -2.61233,
+    2.20416
+   ],
+   "ecart_m": 4.497,
+   "ecart_rad": 3.104,
+   "duree_s": 0.7
+  }
+ ],
+ "hors_piece": {
+  "nom": "hors piece",
+  "but": [
+   20.0,
+   0.0,
+   0.0
+  ],
+  "accepte": true,
+  "outcome": 1,
+  "code": "GOAL_UNREACHABLE",
+  "categorie": "EXECUTION",
+  "message": "Nav2 a abandonné à 20.00 m du but (statut 6)",
+  "declenche": null,
+  "avant": [
+   -5e-06,
+   -0.0,
+   0.0
+  ],
+  "apres": [
+   0.034494,
+   -0.499414,
+   -3.01977
+  ],
+  "ecart_m": 19.972,
+  "ecart_rad": 3.02,
+  "duree_s": 31.9
+ }
+}

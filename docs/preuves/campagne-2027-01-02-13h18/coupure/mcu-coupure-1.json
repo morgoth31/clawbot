@@ -1,0 +1,10 @@
+{
+ "s1_tue": true,
+ "position_au_kill_m": 0.0525,
+ "position_finale_m": 0.1088,
+ "glissement_apres_coupure_m": 0.0563,
+ "glissement_apres_arret_m": 0.0,
+ "delai_arret_s": 0.49,
+ "echantillons_odom_apres_kill": 110,
+ "duree_observation_s": 4.0
+}

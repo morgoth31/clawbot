@@ -1,0 +1,37 @@
+chaine prete apres 6 s
+bras pret : {'bras_controller': 'active', 'pince_controller': 'active', 'doigts_controller': 'active'} | angles [90, 180, 0, 0, 90, 149] | hold=False depuis 3 s | reason='permis: BOOT_INHIBITED'
+{"mode": "sim", "pose_mesuree_deg": [90, 180, 0, 0, 90, 149], "cible_deg": [90, 180, 0, 0, 90, 149], "base_armee": true, "flux": {"rtf": 0.934, "scan_hz": 9.4, "odom_hz": 27.9, "fenetre_s": 10.0}, "ok": true}
+{"mode": "sim", "pose_mesuree_deg": [90, 180, 0, 0, 90, 149], "cible_deg": [90, 180, 0, 0, 90, 149], "base_armee": true, "flux": {"rtf": 0.934, "scan_hz": 9.4, "odom_hz": 27.9, "fenetre_s": 10.0}, "ok": true}
+violations avant la serie : 0 (attendu 0)
+balle 1/10 (balle_1)
+balle 2/10 (balle_2)
+balle 3/10 (balle_3)
+balle 4/10 (balle_4)
+balle 5/10 (balle_5)
+balle 6/10 (balle_6)
+balle 7/10 (balle_7)
+balle 8/10 (balle_8)
+balle 9/10 (balle_9)
+balle 10/10 (balle_10)
+a vide 1/10
+a vide 2/10
+a vide 3/10
+a vide 4/10
+a vide 5/10
+a vide 6/10
+a vide 7/10
+a vide 8/10
+a vide 9/10
+a vide 10/10
+avec_balle apres_fermeture: [97, 96, 96, 96, 96, 96, 96, 96, 96, 97]
+avec_balle apres_levee: [97, 96, 96, 96, 96, 96, 96, 96, 96, 97]
+avec_balle deux_secondes_apres: [97, 96, 96, 96, 96, 96, 96, 96, 96, 97]
+avec_balle tenus: 9/10 | perdus: []
+a_vide apres_fermeture: [109, 109, None, 109, 109, 109, 109, 109, 109, 109]
+a_vide apres_levee: [109, 109, None, 109, 109, 109, 109, 109, 109, 109]
+a_vide deux_secondes_apres: [109, 109, None, 109, 109, 109, 109, 109, 109, 109]
+a_vide tenus: 0/10 | perdus: []
+--- sortie de la sonde
+violations du bras : 0 (attendu 0)
+=== P5-08 termine, mesures dans /ws/tests/frontiere/p5082/p508.json ===
+=== p508b termine (code 0) ===

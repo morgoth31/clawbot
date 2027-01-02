@@ -1,0 +1,14 @@
+{
+ "envoyes": 2728,
+ "pertes_pct": 0.0,
+ "aller_retour_ms": {
+  "mediane": 0.7,
+  "p99": 3.2
+ },
+ "cadences_hz": {
+  "scan": 9.1,
+  "odom": 27.4,
+  "angles": 457.1
+ },
+ "conforme": true
+}

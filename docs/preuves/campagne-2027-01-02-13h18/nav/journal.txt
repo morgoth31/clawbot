@@ -1,0 +1,27 @@
+--- 12:33:52 attente de /odom (tentative 1)
+base prete apres 5 s
+--- 12:33:59 attente de l'action /navigate_to_pose
+action presente apres 5 s
+--- 12:34:30 preparation : mesure de flux puis PBIT (tentative 1)
+{"mode": "sim", "pose_mesuree_deg": [90, 180, 0, 0, 90, 149], "cible_deg": [90, 180, 0, 0, 90, 149], "base_armee": true, "flux": {"rtf": 0.921, "scan_hz": 9.2, "odom_hz": 27.49, "fenetre_s": 10.0}, "ok": true}
+--- 12:34:42 17 buts
+hors piece -> outcome=1 GOAL_UNREACHABLE Nav2 a abandonné à 20.00 m du but (statut 6)
+but 1 (0.8, 0.0, 0.0) -> outcome=1 ecart=1.628 m 2.51 rad
+but 2 (0.6, -0.9, -1.57) -> outcome=1 ecart=1.399 m 0.669 rad
+but 3 (0.6, 0.9, 1.57) -> outcome=1 ecart=1.21 m 1.824 rad
+but 4 (0.0, 1.0, 1.57) -> outcome=1 ecart=1.165 m 2.841 rad
+but 5 (-0.8, 0.0, 3.14) -> outcome=1 ecart=1.582 m 1.51 rad
+but 6 (-0.6, -0.9, -1.57) -> outcome=1 ecart=2.646 m 3.084 rad
+but 7 (0.0, -1.0, -1.57) -> outcome=1 ecart=3.06 m 2.958 rad
+but 8 (1.6, 0.1, 0.5) -> outcome=1 ecart=5.052 m 1.153 rad
+but 9 (1.2, -0.5, -0.5) -> outcome=1 ecart=4.385 m 2.128 rad
+but 10 (0.3, 0.3, 0.0) -> outcome=1 ecart=4.16 m 2.204 rad
+annulation 1 -> outcome=2 navigation annulée
+annulation 2 -> outcome=2 navigation annulée
+annulation 3 -> outcome=2 navigation annulée
+arret 1 -> outcome=1 arrêt de sûreté
+arret 2 -> outcome=1 arrêt de sûreté
+arret 3 -> outcome=1 arrêt de sûreté
+--- sortie de la sonde
+=== nav-s1 termine (code 0), mesures dans /ws/tests/frontiere/nav-s1/nav_s1.json ===
+=== nav-s1b termine (code 0) ===

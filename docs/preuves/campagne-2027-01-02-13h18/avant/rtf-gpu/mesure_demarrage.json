@@ -1,0 +1,2852 @@
+[
+ {
+  "t_s": 1.0,
+  "rtf": null,
+  "sim_s": null,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": null,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 0,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 2.0,
+  "rtf": null,
+  "sim_s": null,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": null,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 0,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 3.0,
+  "rtf": null,
+  "sim_s": 0.66,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": 0.06,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 6,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 4.0,
+  "rtf": 0.999,
+  "sim_s": 1.66,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": 0.06,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 16,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 5.0,
+  "rtf": 0.795,
+  "sim_s": 2.46,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": 0.16,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 24,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 6.1,
+  "rtf": 0.713,
+  "sim_s": 3.2,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": 0.1,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 32,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 7.1,
+  "rtf": 0.0,
+  "sim_s": 3.2,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": null,
+   "voltage": 1.11,
+   "arm": null
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 0,
+   "voltage": 32,
+   "arm": 0
+  }
+ },
+ {
+  "t_s": 8.1,
+  "rtf": 0.002,
+  "sim_s": 3.2,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": 0.7,
+   "voltage": 2.14,
+   "arm": 0.7
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 3,
+   "voltage": 32,
+   "arm": 1
+  }
+ },
+ {
+  "t_s": 9.1,
+  "rtf": 0.025,
+  "sim_s": 3.23,
+  "ages_s": {
+   "odom": null,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 3.14,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 0,
+   "scan": 0,
+   "imu": 27,
+   "voltage": 32,
+   "arm": 25
+  }
+ },
+ {
+  "t_s": 10.1,
+  "rtf": 0.049,
+  "sim_s": 3.28,
+  "ages_s": {
+   "odom": 0.16,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 4.14,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 2,
+   "scan": 0,
+   "imu": 76,
+   "voltage": 32,
+   "arm": 74
+  }
+ },
+ {
+  "t_s": 11.1,
+  "rtf": 0.495,
+  "sim_s": 3.77,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.09,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 17,
+   "scan": 0,
+   "imu": 189,
+   "voltage": 37,
+   "arm": 568
+  }
+ },
+ {
+  "t_s": 12.1,
+  "rtf": 0.906,
+  "sim_s": 4.68,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.08,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 44,
+   "scan": 0,
+   "imu": 234,
+   "voltage": 46,
+   "arm": 1476
+  }
+ },
+ {
+  "t_s": 13.1,
+  "rtf": 0.969,
+  "sim_s": 5.65,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 73,
+   "scan": 0,
+   "imu": 283,
+   "voltage": 56,
+   "arm": 2444
+  }
+ },
+ {
+  "t_s": 14.1,
+  "rtf": 0.975,
+  "sim_s": 6.62,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 102,
+   "scan": 0,
+   "imu": 332,
+   "voltage": 66,
+   "arm": 3420
+  }
+ },
+ {
+  "t_s": 15.1,
+  "rtf": 0.878,
+  "sim_s": 7.5,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.11,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 128,
+   "scan": 0,
+   "imu": 375,
+   "voltage": 74,
+   "arm": 4297
+  }
+ },
+ {
+  "t_s": 16.1,
+  "rtf": 0.915,
+  "sim_s": 8.41,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 156,
+   "scan": 0,
+   "imu": 421,
+   "voltage": 84,
+   "arm": 5213
+  }
+ },
+ {
+  "t_s": 17.1,
+  "rtf": 0.979,
+  "sim_s": 9.4,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.1,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 185,
+   "scan": 0,
+   "imu": 470,
+   "voltage": 93,
+   "arm": 6192
+  }
+ },
+ {
+  "t_s": 18.1,
+  "rtf": 0.933,
+  "sim_s": 10.33,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 213,
+   "scan": 0,
+   "imu": 517,
+   "voltage": 103,
+   "arm": 7126
+  }
+ },
+ {
+  "t_s": 19.1,
+  "rtf": 0.883,
+  "sim_s": 11.21,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 240,
+   "scan": 0,
+   "imu": 561,
+   "voltage": 112,
+   "arm": 8011
+  }
+ },
+ {
+  "t_s": 20.1,
+  "rtf": 0.952,
+  "sim_s": 12.16,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 268,
+   "scan": 0,
+   "imu": 609,
+   "voltage": 121,
+   "arm": 8962
+  }
+ },
+ {
+  "t_s": 21.1,
+  "rtf": 0.979,
+  "sim_s": 13.14,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 298,
+   "scan": 0,
+   "imu": 658,
+   "voltage": 131,
+   "arm": 9941
+  }
+ },
+ {
+  "t_s": 22.1,
+  "rtf": 0.866,
+  "sim_s": 14.01,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 324,
+   "scan": 0,
+   "imu": 701,
+   "voltage": 140,
+   "arm": 10807
+  }
+ },
+ {
+  "t_s": 23.1,
+  "rtf": 0.911,
+  "sim_s": 14.92,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 351,
+   "scan": 0,
+   "imu": 746,
+   "voltage": 149,
+   "arm": 11718
+  }
+ },
+ {
+  "t_s": 24.1,
+  "rtf": 0.972,
+  "sim_s": 15.89,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.09,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 380,
+   "scan": 0,
+   "imu": 795,
+   "voltage": 158,
+   "arm": 12692
+  }
+ },
+ {
+  "t_s": 25.1,
+  "rtf": 0.939,
+  "sim_s": 16.83,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 408,
+   "scan": 0,
+   "imu": 842,
+   "voltage": 168,
+   "arm": 13630
+  }
+ },
+ {
+  "t_s": 26.1,
+  "rtf": 0.872,
+  "sim_s": 17.7,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 435,
+   "scan": 0,
+   "imu": 886,
+   "voltage": 177,
+   "arm": 14502
+  }
+ },
+ {
+  "t_s": 27.1,
+  "rtf": 0.948,
+  "sim_s": 18.65,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 463,
+   "scan": 0,
+   "imu": 933,
+   "voltage": 186,
+   "arm": 15450
+  }
+ },
+ {
+  "t_s": 28.1,
+  "rtf": 0.968,
+  "sim_s": 19.62,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 492,
+   "scan": 0,
+   "imu": 982,
+   "voltage": 196,
+   "arm": 16415
+  }
+ },
+ {
+  "t_s": 29.1,
+  "rtf": 0.89,
+  "sim_s": 20.51,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 519,
+   "scan": 0,
+   "imu": 1026,
+   "voltage": 205,
+   "arm": 17307
+  }
+ },
+ {
+  "t_s": 30.1,
+  "rtf": 0.905,
+  "sim_s": 21.42,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 546,
+   "scan": 0,
+   "imu": 1071,
+   "voltage": 214,
+   "arm": 18213
+  }
+ },
+ {
+  "t_s": 31.1,
+  "rtf": 0.962,
+  "sim_s": 22.38,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.08,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 575,
+   "scan": 0,
+   "imu": 1120,
+   "voltage": 223,
+   "arm": 19178
+  }
+ },
+ {
+  "t_s": 32.1,
+  "rtf": 0.956,
+  "sim_s": 23.34,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 604,
+   "scan": 0,
+   "imu": 1167,
+   "voltage": 233,
+   "arm": 20136
+  }
+ },
+ {
+  "t_s": 33.1,
+  "rtf": 0.867,
+  "sim_s": 24.21,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 630,
+   "scan": 0,
+   "imu": 1211,
+   "voltage": 242,
+   "arm": 21001
+  }
+ },
+ {
+  "t_s": 34.1,
+  "rtf": 0.927,
+  "sim_s": 25.14,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 658,
+   "scan": 0,
+   "imu": 1257,
+   "voltage": 251,
+   "arm": 21927
+  }
+ },
+ {
+  "t_s": 35.1,
+  "rtf": 0.981,
+  "sim_s": 26.12,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 687,
+   "scan": 0,
+   "imu": 1306,
+   "voltage": 261,
+   "arm": 22910
+  }
+ },
+ {
+  "t_s": 36.1,
+  "rtf": 0.902,
+  "sim_s": 27.02,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.04,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 714,
+   "scan": 0,
+   "imu": 1351,
+   "voltage": 270,
+   "arm": 23812
+  }
+ },
+ {
+  "t_s": 37.1,
+  "rtf": 0.903,
+  "sim_s": 27.92,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 741,
+   "scan": 0,
+   "imu": 1397,
+   "voltage": 279,
+   "arm": 24715
+  }
+ },
+ {
+  "t_s": 38.1,
+  "rtf": 0.952,
+  "sim_s": 28.88,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.08,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 770,
+   "scan": 0,
+   "imu": 1444,
+   "voltage": 288,
+   "arm": 25669
+  }
+ },
+ {
+  "t_s": 39.1,
+  "rtf": 0.976,
+  "sim_s": 29.85,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 799,
+   "scan": 0,
+   "imu": 1493,
+   "voltage": 298,
+   "arm": 26643
+  }
+ },
+ {
+  "t_s": 40.1,
+  "rtf": 0.863,
+  "sim_s": 30.72,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 825,
+   "scan": 0,
+   "imu": 1536,
+   "voltage": 307,
+   "arm": 27509
+  }
+ },
+ {
+  "t_s": 41.1,
+  "rtf": 0.931,
+  "sim_s": 31.65,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 853,
+   "scan": 0,
+   "imu": 1583,
+   "voltage": 316,
+   "arm": 28439
+  }
+ },
+ {
+  "t_s": 42.1,
+  "rtf": 0.983,
+  "sim_s": 32.63,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 882,
+   "scan": 0,
+   "imu": 1632,
+   "voltage": 326,
+   "arm": 29423
+  }
+ },
+ {
+  "t_s": 43.1,
+  "rtf": 0.914,
+  "sim_s": 33.54,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 910,
+   "scan": 0,
+   "imu": 1678,
+   "voltage": 335,
+   "arm": 30336
+  }
+ },
+ {
+  "t_s": 44.1,
+  "rtf": 0.862,
+  "sim_s": 34.41,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 936,
+   "scan": 0,
+   "imu": 1721,
+   "voltage": 344,
+   "arm": 31199
+  }
+ },
+ {
+  "t_s": 45.1,
+  "rtf": 0.962,
+  "sim_s": 35.37,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 965,
+   "scan": 0,
+   "imu": 1769,
+   "voltage": 353,
+   "arm": 32161
+  }
+ },
+ {
+  "t_s": 46.1,
+  "rtf": 0.97,
+  "sim_s": 36.34,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 994,
+   "scan": 0,
+   "imu": 1817,
+   "voltage": 363,
+   "arm": 33131
+  }
+ },
+ {
+  "t_s": 47.2,
+  "rtf": 0.867,
+  "sim_s": 37.21,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1020,
+   "scan": 0,
+   "imu": 1861,
+   "voltage": 372,
+   "arm": 33998
+  }
+ },
+ {
+  "t_s": 48.2,
+  "rtf": 0.925,
+  "sim_s": 38.13,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1047,
+   "scan": 0,
+   "imu": 1907,
+   "voltage": 381,
+   "arm": 34923
+  }
+ },
+ {
+  "t_s": 49.2,
+  "rtf": 0.977,
+  "sim_s": 39.11,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1077,
+   "scan": 0,
+   "imu": 1956,
+   "voltage": 391,
+   "arm": 35903
+  }
+ },
+ {
+  "t_s": 50.2,
+  "rtf": 0.94,
+  "sim_s": 40.05,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1105,
+   "scan": 0,
+   "imu": 2003,
+   "voltage": 400,
+   "arm": 36843
+  }
+ },
+ {
+  "t_s": 51.2,
+  "rtf": 0.871,
+  "sim_s": 40.92,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1131,
+   "scan": 0,
+   "imu": 2047,
+   "voltage": 409,
+   "arm": 37715
+  }
+ },
+ {
+  "t_s": 52.2,
+  "rtf": 0.939,
+  "sim_s": 41.86,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1159,
+   "scan": 0,
+   "imu": 2093,
+   "voltage": 418,
+   "arm": 38652
+  }
+ },
+ {
+  "t_s": 53.2,
+  "rtf": 0.975,
+  "sim_s": 42.84,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1189,
+   "scan": 0,
+   "imu": 2142,
+   "voltage": 428,
+   "arm": 39629
+  }
+ },
+ {
+  "t_s": 54.2,
+  "rtf": 0.864,
+  "sim_s": 43.7,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 1215,
+   "scan": 0,
+   "imu": 2186,
+   "voltage": 437,
+   "arm": 40493
+  }
+ },
+ {
+  "t_s": 55.2,
+  "rtf": 0.897,
+  "sim_s": 44.6,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 1242,
+   "scan": 0,
+   "imu": 2231,
+   "voltage": 446,
+   "arm": 41393
+  }
+ },
+ {
+  "t_s": 56.2,
+  "rtf": 0.968,
+  "sim_s": 45.57,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1271,
+   "scan": 0,
+   "imu": 2279,
+   "voltage": 455,
+   "arm": 42362
+  }
+ },
+ {
+  "t_s": 57.2,
+  "rtf": 0.946,
+  "sim_s": 46.52,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1299,
+   "scan": 0,
+   "imu": 2326,
+   "voltage": 465,
+   "arm": 43309
+  }
+ },
+ {
+  "t_s": 58.2,
+  "rtf": 0.879,
+  "sim_s": 47.4,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.11,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1325,
+   "scan": 0,
+   "imu": 2370,
+   "voltage": 473,
+   "arm": 44186
+  }
+ },
+ {
+  "t_s": 59.2,
+  "rtf": 0.932,
+  "sim_s": 48.33,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1353,
+   "scan": 0,
+   "imu": 2417,
+   "voltage": 483,
+   "arm": 45120
+  }
+ },
+ {
+  "t_s": 60.2,
+  "rtf": 0.977,
+  "sim_s": 49.3,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1383,
+   "scan": 0,
+   "imu": 2466,
+   "voltage": 493,
+   "arm": 46098
+  }
+ },
+ {
+  "t_s": 61.2,
+  "rtf": 0.895,
+  "sim_s": 50.2,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 1410,
+   "scan": 0,
+   "imu": 2511,
+   "voltage": 502,
+   "arm": 46993
+  }
+ },
+ {
+  "t_s": 62.2,
+  "rtf": 0.91,
+  "sim_s": 51.11,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1437,
+   "scan": 0,
+   "imu": 2556,
+   "voltage": 511,
+   "arm": 47905
+  }
+ },
+ {
+  "t_s": 63.2,
+  "rtf": 0.977,
+  "sim_s": 52.09,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.09,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1466,
+   "scan": 0,
+   "imu": 2605,
+   "voltage": 520,
+   "arm": 48881
+  }
+ },
+ {
+  "t_s": 64.2,
+  "rtf": 0.941,
+  "sim_s": 53.03,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1494,
+   "scan": 0,
+   "imu": 2652,
+   "voltage": 530,
+   "arm": 49823
+  }
+ },
+ {
+  "t_s": 65.2,
+  "rtf": 0.869,
+  "sim_s": 53.9,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 1521,
+   "scan": 0,
+   "imu": 2696,
+   "voltage": 539,
+   "arm": 50692
+  }
+ },
+ {
+  "t_s": 66.2,
+  "rtf": 0.929,
+  "sim_s": 54.83,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1548,
+   "scan": 0,
+   "imu": 2742,
+   "voltage": 548,
+   "arm": 51621
+  }
+ },
+ {
+  "t_s": 67.2,
+  "rtf": 0.974,
+  "sim_s": 55.8,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1578,
+   "scan": 0,
+   "imu": 2791,
+   "voltage": 558,
+   "arm": 52595
+  }
+ },
+ {
+  "t_s": 68.2,
+  "rtf": 0.906,
+  "sim_s": 56.71,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1605,
+   "scan": 0,
+   "imu": 2836,
+   "voltage": 567,
+   "arm": 53501
+  }
+ },
+ {
+  "t_s": 69.2,
+  "rtf": 0.895,
+  "sim_s": 57.6,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1632,
+   "scan": 0,
+   "imu": 2881,
+   "voltage": 576,
+   "arm": 54395
+  }
+ },
+ {
+  "t_s": 70.2,
+  "rtf": 0.965,
+  "sim_s": 58.57,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1661,
+   "scan": 0,
+   "imu": 2929,
+   "voltage": 585,
+   "arm": 55362
+  }
+ },
+ {
+  "t_s": 71.2,
+  "rtf": 0.962,
+  "sim_s": 59.53,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1689,
+   "scan": 0,
+   "imu": 2977,
+   "voltage": 595,
+   "arm": 56323
+  }
+ },
+ {
+  "t_s": 72.2,
+  "rtf": 0.858,
+  "sim_s": 60.39,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.1,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1715,
+   "scan": 0,
+   "imu": 3020,
+   "voltage": 603,
+   "arm": 57182
+  }
+ },
+ {
+  "t_s": 73.2,
+  "rtf": 0.907,
+  "sim_s": 61.3,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 1743,
+   "scan": 0,
+   "imu": 3066,
+   "voltage": 613,
+   "arm": 58092
+  }
+ },
+ {
+  "t_s": 74.2,
+  "rtf": 0.975,
+  "sim_s": 62.28,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.08,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1772,
+   "scan": 0,
+   "imu": 3114,
+   "voltage": 622,
+   "arm": 59069
+  }
+ },
+ {
+  "t_s": 75.2,
+  "rtf": 0.909,
+  "sim_s": 63.2,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 1800,
+   "scan": 0,
+   "imu": 3161,
+   "voltage": 632,
+   "arm": 59992
+  }
+ },
+ {
+  "t_s": 76.2,
+  "rtf": 0.894,
+  "sim_s": 64.1,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 1827,
+   "scan": 0,
+   "imu": 3206,
+   "voltage": 641,
+   "arm": 60892
+  }
+ },
+ {
+  "t_s": 77.2,
+  "rtf": 0.958,
+  "sim_s": 65.06,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1855,
+   "scan": 0,
+   "imu": 3254,
+   "voltage": 650,
+   "arm": 61852
+  }
+ },
+ {
+  "t_s": 78.2,
+  "rtf": 0.975,
+  "sim_s": 66.04,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1885,
+   "scan": 0,
+   "imu": 3302,
+   "voltage": 660,
+   "arm": 62828
+  }
+ },
+ {
+  "t_s": 79.2,
+  "rtf": 0.882,
+  "sim_s": 66.92,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1911,
+   "scan": 0,
+   "imu": 3346,
+   "voltage": 669,
+   "arm": 63710
+  }
+ },
+ {
+  "t_s": 80.2,
+  "rtf": 0.925,
+  "sim_s": 67.84,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1939,
+   "scan": 0,
+   "imu": 3393,
+   "voltage": 678,
+   "arm": 64634
+  }
+ },
+ {
+  "t_s": 81.2,
+  "rtf": 0.977,
+  "sim_s": 68.82,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1968,
+   "scan": 0,
+   "imu": 3442,
+   "voltage": 688,
+   "arm": 65612
+  }
+ },
+ {
+  "t_s": 82.2,
+  "rtf": 0.937,
+  "sim_s": 69.76,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 1996,
+   "scan": 0,
+   "imu": 3488,
+   "voltage": 697,
+   "arm": 66548
+  }
+ },
+ {
+  "t_s": 83.2,
+  "rtf": 0.866,
+  "sim_s": 70.62,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2022,
+   "scan": 0,
+   "imu": 3532,
+   "voltage": 706,
+   "arm": 67415
+  }
+ },
+ {
+  "t_s": 84.2,
+  "rtf": 0.929,
+  "sim_s": 71.55,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2050,
+   "scan": 0,
+   "imu": 3578,
+   "voltage": 715,
+   "arm": 68343
+  }
+ },
+ {
+  "t_s": 85.2,
+  "rtf": 0.97,
+  "sim_s": 72.53,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2079,
+   "scan": 0,
+   "imu": 3627,
+   "voltage": 725,
+   "arm": 69316
+  }
+ },
+ {
+  "t_s": 86.2,
+  "rtf": 0.887,
+  "sim_s": 73.41,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2106,
+   "scan": 0,
+   "imu": 3671,
+   "voltage": 734,
+   "arm": 70203
+  }
+ },
+ {
+  "t_s": 87.2,
+  "rtf": 0.893,
+  "sim_s": 74.31,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2133,
+   "scan": 0,
+   "imu": 3716,
+   "voltage": 743,
+   "arm": 71097
+  }
+ },
+ {
+  "t_s": 88.2,
+  "rtf": 0.966,
+  "sim_s": 75.27,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2162,
+   "scan": 0,
+   "imu": 3764,
+   "voltage": 752,
+   "arm": 72062
+  }
+ },
+ {
+  "t_s": 89.2,
+  "rtf": 0.938,
+  "sim_s": 76.21,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2190,
+   "scan": 0,
+   "imu": 3811,
+   "voltage": 762,
+   "arm": 73000
+  }
+ },
+ {
+  "t_s": 90.2,
+  "rtf": 0.884,
+  "sim_s": 77.09,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.1,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2216,
+   "scan": 0,
+   "imu": 3855,
+   "voltage": 770,
+   "arm": 73885
+  }
+ },
+ {
+  "t_s": 91.2,
+  "rtf": 0.933,
+  "sim_s": 78.03,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2244,
+   "scan": 0,
+   "imu": 3902,
+   "voltage": 780,
+   "arm": 74817
+  }
+ },
+ {
+  "t_s": 92.2,
+  "rtf": 0.974,
+  "sim_s": 79.0,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 2274,
+   "scan": 0,
+   "imu": 3951,
+   "voltage": 790,
+   "arm": 75794
+  }
+ },
+ {
+  "t_s": 93.2,
+  "rtf": 0.895,
+  "sim_s": 79.9,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.02
+  },
+  "compte": {
+   "odom": 2301,
+   "scan": 0,
+   "imu": 3996,
+   "voltage": 799,
+   "arm": 76692
+  }
+ },
+ {
+  "t_s": 94.2,
+  "rtf": 0.9,
+  "sim_s": 80.8,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 2328,
+   "scan": 0,
+   "imu": 4041,
+   "voltage": 808,
+   "arm": 77592
+  }
+ },
+ {
+  "t_s": 95.2,
+  "rtf": 0.972,
+  "sim_s": 81.77,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2357,
+   "scan": 0,
+   "imu": 4089,
+   "voltage": 817,
+   "arm": 78566
+  }
+ },
+ {
+  "t_s": 96.2,
+  "rtf": 0.955,
+  "sim_s": 82.73,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2385,
+   "scan": 0,
+   "imu": 4137,
+   "voltage": 827,
+   "arm": 79519
+  }
+ },
+ {
+  "t_s": 97.2,
+  "rtf": 0.868,
+  "sim_s": 83.6,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 2412,
+   "scan": 0,
+   "imu": 4181,
+   "voltage": 836,
+   "arm": 80392
+  }
+ },
+ {
+  "t_s": 98.2,
+  "rtf": 0.93,
+  "sim_s": 84.53,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2439,
+   "scan": 0,
+   "imu": 4227,
+   "voltage": 845,
+   "arm": 81322
+  }
+ },
+ {
+  "t_s": 99.2,
+  "rtf": 0.973,
+  "sim_s": 85.5,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2469,
+   "scan": 0,
+   "imu": 4276,
+   "voltage": 855,
+   "arm": 82296
+  }
+ },
+ {
+  "t_s": 100.2,
+  "rtf": 0.911,
+  "sim_s": 86.42,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2496,
+   "scan": 0,
+   "imu": 4321,
+   "voltage": 864,
+   "arm": 83207
+  }
+ },
+ {
+  "t_s": 101.2,
+  "rtf": 0.897,
+  "sim_s": 87.31,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2523,
+   "scan": 0,
+   "imu": 4366,
+   "voltage": 873,
+   "arm": 84104
+  }
+ },
+ {
+  "t_s": 102.2,
+  "rtf": 0.963,
+  "sim_s": 88.28,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2552,
+   "scan": 0,
+   "imu": 4414,
+   "voltage": 882,
+   "arm": 85068
+  }
+ },
+ {
+  "t_s": 103.2,
+  "rtf": 0.976,
+  "sim_s": 89.25,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2581,
+   "scan": 0,
+   "imu": 4463,
+   "voltage": 892,
+   "arm": 86044
+  }
+ },
+ {
+  "t_s": 104.2,
+  "rtf": 0.843,
+  "sim_s": 90.1,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 2607,
+   "scan": 0,
+   "imu": 4506,
+   "voltage": 901,
+   "arm": 86892
+  }
+ },
+ {
+  "t_s": 105.2,
+  "rtf": 0.927,
+  "sim_s": 91.03,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2634,
+   "scan": 0,
+   "imu": 4552,
+   "voltage": 910,
+   "arm": 87819
+  }
+ },
+ {
+  "t_s": 106.2,
+  "rtf": 0.992,
+  "sim_s": 92.02,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2664,
+   "scan": 0,
+   "imu": 4601,
+   "voltage": 920,
+   "arm": 88810
+  }
+ },
+ {
+  "t_s": 107.2,
+  "rtf": 0.916,
+  "sim_s": 92.94,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2692,
+   "scan": 0,
+   "imu": 4647,
+   "voltage": 929,
+   "arm": 89727
+  }
+ },
+ {
+  "t_s": 108.2,
+  "rtf": 0.888,
+  "sim_s": 93.83,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2718,
+   "scan": 0,
+   "imu": 4692,
+   "voltage": 938,
+   "arm": 90616
+  }
+ },
+ {
+  "t_s": 109.2,
+  "rtf": 0.956,
+  "sim_s": 94.78,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.08,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2747,
+   "scan": 0,
+   "imu": 4740,
+   "voltage": 947,
+   "arm": 91573
+  }
+ },
+ {
+  "t_s": 110.2,
+  "rtf": 0.971,
+  "sim_s": 95.75,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2776,
+   "scan": 0,
+   "imu": 4788,
+   "voltage": 957,
+   "arm": 92545
+  }
+ },
+ {
+  "t_s": 111.2,
+  "rtf": 0.872,
+  "sim_s": 96.62,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2802,
+   "scan": 0,
+   "imu": 4832,
+   "voltage": 966,
+   "arm": 93417
+  }
+ },
+ {
+  "t_s": 112.2,
+  "rtf": 0.906,
+  "sim_s": 97.53,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2829,
+   "scan": 0,
+   "imu": 4877,
+   "voltage": 975,
+   "arm": 94322
+  }
+ },
+ {
+  "t_s": 113.2,
+  "rtf": 0.986,
+  "sim_s": 98.52,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2859,
+   "scan": 0,
+   "imu": 4926,
+   "voltage": 985,
+   "arm": 95308
+  }
+ },
+ {
+  "t_s": 114.2,
+  "rtf": 0.914,
+  "sim_s": 99.43,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2886,
+   "scan": 0,
+   "imu": 4972,
+   "voltage": 994,
+   "arm": 96223
+  }
+ },
+ {
+  "t_s": 115.2,
+  "rtf": 0.872,
+  "sim_s": 100.31,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2913,
+   "scan": 0,
+   "imu": 5016,
+   "voltage": 1003,
+   "arm": 97096
+  }
+ },
+ {
+  "t_s": 116.2,
+  "rtf": 0.945,
+  "sim_s": 101.25,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.06,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2941,
+   "scan": 0,
+   "imu": 5063,
+   "voltage": 1012,
+   "arm": 98044
+  }
+ },
+ {
+  "t_s": 117.2,
+  "rtf": 0.976,
+  "sim_s": 102.23,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2970,
+   "scan": 0,
+   "imu": 5112,
+   "voltage": 1022,
+   "arm": 99020
+  }
+ },
+ {
+  "t_s": 118.2,
+  "rtf": 0.889,
+  "sim_s": 103.12,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 2997,
+   "scan": 0,
+   "imu": 5156,
+   "voltage": 1031,
+   "arm": 99909
+  }
+ },
+ {
+  "t_s": 119.2,
+  "rtf": 0.911,
+  "sim_s": 104.03,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3024,
+   "scan": 0,
+   "imu": 5202,
+   "voltage": 1040,
+   "arm": 100820
+  }
+ },
+ {
+  "t_s": 120.2,
+  "rtf": 0.955,
+  "sim_s": 104.98,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.09,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3053,
+   "scan": 0,
+   "imu": 5250,
+   "voltage": 1049,
+   "arm": 101777
+  }
+ },
+ {
+  "t_s": 121.2,
+  "rtf": 0.943,
+  "sim_s": 105.93,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3081,
+   "scan": 0,
+   "imu": 5297,
+   "voltage": 1059,
+   "arm": 102719
+  }
+ },
+ {
+  "t_s": 122.2,
+  "rtf": 0.871,
+  "sim_s": 106.8,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 3108,
+   "scan": 0,
+   "imu": 5341,
+   "voltage": 1068,
+   "arm": 103592
+  }
+ },
+ {
+  "t_s": 123.2,
+  "rtf": 0.936,
+  "sim_s": 107.74,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3136,
+   "scan": 0,
+   "imu": 5387,
+   "voltage": 1077,
+   "arm": 104530
+  }
+ },
+ {
+  "t_s": 124.2,
+  "rtf": 0.97,
+  "sim_s": 108.71,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3165,
+   "scan": 0,
+   "imu": 5436,
+   "voltage": 1087,
+   "arm": 105500
+  }
+ },
+ {
+  "t_s": 125.2,
+  "rtf": 0.896,
+  "sim_s": 109.61,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3192,
+   "scan": 0,
+   "imu": 5481,
+   "voltage": 1096,
+   "arm": 106396
+  }
+ },
+ {
+  "t_s": 126.2,
+  "rtf": 0.894,
+  "sim_s": 110.5,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 3219,
+   "scan": 0,
+   "imu": 5526,
+   "voltage": 1105,
+   "arm": 107292
+  }
+ },
+ {
+  "t_s": 127.2,
+  "rtf": 0.97,
+  "sim_s": 111.47,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3248,
+   "scan": 0,
+   "imu": 5574,
+   "voltage": 1114,
+   "arm": 108262
+  }
+ },
+ {
+  "t_s": 128.2,
+  "rtf": 0.96,
+  "sim_s": 112.43,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3276,
+   "scan": 0,
+   "imu": 5622,
+   "voltage": 1124,
+   "arm": 109223
+  }
+ },
+ {
+  "t_s": 129.3,
+  "rtf": 0.865,
+  "sim_s": 113.3,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 3303,
+   "scan": 0,
+   "imu": 5666,
+   "voltage": 1133,
+   "arm": 110092
+  }
+ },
+ {
+  "t_s": 130.3,
+  "rtf": 0.924,
+  "sim_s": 114.22,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3330,
+   "scan": 0,
+   "imu": 5712,
+   "voltage": 1142,
+   "arm": 111016
+  }
+ },
+ {
+  "t_s": 131.3,
+  "rtf": 0.984,
+  "sim_s": 115.21,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3360,
+   "scan": 0,
+   "imu": 5761,
+   "voltage": 1152,
+   "arm": 112000
+  }
+ },
+ {
+  "t_s": 132.3,
+  "rtf": 0.904,
+  "sim_s": 116.11,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3387,
+   "scan": 0,
+   "imu": 5806,
+   "voltage": 1161,
+   "arm": 112906
+  }
+ },
+ {
+  "t_s": 133.3,
+  "rtf": 0.892,
+  "sim_s": 117.01,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3414,
+   "scan": 0,
+   "imu": 5851,
+   "voltage": 1170,
+   "arm": 113797
+  }
+ },
+ {
+  "t_s": 134.3,
+  "rtf": 0.96,
+  "sim_s": 117.97,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3442,
+   "scan": 0,
+   "imu": 5899,
+   "voltage": 1179,
+   "arm": 114757
+  }
+ },
+ {
+  "t_s": 135.3,
+  "rtf": 0.973,
+  "sim_s": 118.94,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3472,
+   "scan": 0,
+   "imu": 5947,
+   "voltage": 1189,
+   "arm": 115731
+  }
+ },
+ {
+  "t_s": 136.3,
+  "rtf": 0.86,
+  "sim_s": 119.8,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.0,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3497,
+   "scan": 0,
+   "imu": 5991,
+   "voltage": 1198,
+   "arm": 116592
+  }
+ },
+ {
+  "t_s": 137.3,
+  "rtf": 0.914,
+  "sim_s": 120.71,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3525,
+   "scan": 0,
+   "imu": 6036,
+   "voltage": 1207,
+   "arm": 117506
+  }
+ },
+ {
+  "t_s": 138.3,
+  "rtf": 0.972,
+  "sim_s": 121.69,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.09,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3554,
+   "scan": 0,
+   "imu": 6085,
+   "voltage": 1216,
+   "arm": 118478
+  }
+ },
+ {
+  "t_s": 139.3,
+  "rtf": 0.921,
+  "sim_s": 122.61,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3582,
+   "scan": 0,
+   "imu": 6131,
+   "voltage": 1226,
+   "arm": 119398
+  }
+ },
+ {
+  "t_s": 140.3,
+  "rtf": 0.894,
+  "sim_s": 123.5,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.01,
+   "arm": 0.01
+  },
+  "compte": {
+   "odom": 3609,
+   "scan": 0,
+   "imu": 6176,
+   "voltage": 1235,
+   "arm": 120292
+  }
+ },
+ {
+  "t_s": 141.3,
+  "rtf": 0.964,
+  "sim_s": 124.47,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.07,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3637,
+   "scan": 0,
+   "imu": 6224,
+   "voltage": 1244,
+   "arm": 121256
+  }
+ },
+ {
+  "t_s": 142.3,
+  "rtf": 0.98,
+  "sim_s": 125.44,
+  "ages_s": {
+   "odom": 0.01,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3667,
+   "scan": 0,
+   "imu": 6273,
+   "voltage": 1254,
+   "arm": 122237
+  }
+ },
+ {
+  "t_s": 143.3,
+  "rtf": 0.874,
+  "sim_s": 126.32,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3693,
+   "scan": 0,
+   "imu": 6316,
+   "voltage": 1263,
+   "arm": 123111
+  }
+ },
+ {
+  "t_s": 144.3,
+  "rtf": 0.905,
+  "sim_s": 127.22,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3720,
+   "scan": 0,
+   "imu": 6362,
+   "voltage": 1272,
+   "arm": 124017
+  }
+ },
+ {
+  "t_s": 145.3,
+  "rtf": 0.979,
+  "sim_s": 128.2,
+  "ages_s": {
+   "odom": 0.0,
+   "scan": null,
+   "imu": 0.0,
+   "voltage": 0.0,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3750,
+   "scan": 0,
+   "imu": 6411,
+   "voltage": 1282,
+   "arm": 124995
+  }
+ },
+ {
+  "t_s": 146.3,
+  "rtf": 0.925,
+  "sim_s": 129.13,
+  "ages_s": {
+   "odom": 0.05,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3777,
+   "scan": 0,
+   "imu": 6457,
+   "voltage": 1291,
+   "arm": 125921
+  }
+ },
+ {
+  "t_s": 147.3,
+  "rtf": 0.875,
+  "sim_s": 130.0,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.02,
+   "voltage": 0.02,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3804,
+   "scan": 0,
+   "imu": 6501,
+   "voltage": 1300,
+   "arm": 126795
+  }
+ },
+ {
+  "t_s": 148.3,
+  "rtf": 0.949,
+  "sim_s": 130.95,
+  "ages_s": {
+   "odom": 0.02,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.05,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3832,
+   "scan": 0,
+   "imu": 6548,
+   "voltage": 1309,
+   "arm": 127744
+  }
+ },
+ {
+  "t_s": 149.3,
+  "rtf": 0.978,
+  "sim_s": 131.93,
+  "ages_s": {
+   "odom": 0.04,
+   "scan": null,
+   "imu": 0.01,
+   "voltage": 0.04,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3861,
+   "scan": 0,
+   "imu": 6597,
+   "voltage": 1319,
+   "arm": 128722
+  }
+ },
+ {
+  "t_s": 150.3,
+  "rtf": 0.884,
+  "sim_s": 132.81,
+  "ages_s": {
+   "odom": 0.03,
+   "scan": null,
+   "imu": 0.03,
+   "voltage": 0.03,
+   "arm": 0.0
+  },
+  "compte": {
+   "odom": 3888,
+   "scan": 0,
+   "imu": 6641,
+   "voltage": 1328,
+   "arm": 129607
+  }
+ }
+]

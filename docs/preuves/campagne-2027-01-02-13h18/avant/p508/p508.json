@@ -1,0 +1,92 @@
+{
+ "avec_balle": [
+  {
+   "balle": true,
+   "tenu": true,
+   "servo6": {
+    "apres_fermeture": 95,
+    "apres_levee": 95,
+    "deux_secondes_apres": 95
+   },
+   "fermeture_texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  },
+  {
+   "tenu": false,
+   "motif": "balle absente ou qui roule"
+  }
+ ],
+ "a_vide": [
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  },
+  {
+   "tenu": false,
+   "motif": "PINCE_DANS_LE_SUPPORT"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "essai": 3,
+ "valide": true,
+ "vitesse_avant_mps": 0.094,
+ "delai_arret_s": 0.06,
+ "incertitude_s": 0.23,
+ "zero_moteurs_s": 0.11,
+ "glissement_m": 0.025,
+ "mouvement_3_dernieres_s_m": 0.0,
+ "conforme": true
+}
