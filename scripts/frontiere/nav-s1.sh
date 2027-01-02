@@ -16,8 +16,11 @@
 # Usage (dans le conteneur, /ws monte) : bash scripts/frontiere/nav-s1.sh [dossier]
 set -o pipefail
 source /opt/ros/humble/setup.bash >/dev/null 2>&1
-[ -f /tmp/i/setup.bash ] && source /tmp/i/setup.bash >/dev/null 2>&1
-[ -f /ws/.nuit/i/setup.bash ] && source /ws/.nuit/i/setup.bash >/dev/null 2>&1
+if [ -f /tmp/i/setup.bash ]; then
+    source /tmp/i/setup.bash >/dev/null 2>&1
+elif [ -f /ws/.nuit/i/setup.bash ]; then
+    source /ws/.nuit/i/setup.bash >/dev/null 2>&1
+fi
 cd /ws || exit 1
 export ROS_DOMAIN_ID=30 ROS_LOCALHOST_ONLY=1
 sortie=${1:-/ws/tests/frontiere/nav-s1}
@@ -90,6 +93,16 @@ if [ $prep -ne 0 ]; then
 fi
 
 echo "--- $(date +%H:%M:%S) 17 buts"
+python3 -c '
+import rclpy, time
+from nav_msgs.msg import Odometry
+rclpy.init(); n = rclpy.create_node("verif_odom_raw"); got = []
+n.create_subscription(Odometry, "/odom_raw", got.append, 10)
+fin = time.monotonic() + 5.0
+while time.monotonic() < fin and not got: rclpy.spin_once(n, timeout_sec=0.1)
+print("verif /odom_raw:", len(got), "cov0=", (got[0].twist.covariance[0] if got else None), flush=True)
+n.destroy_node(); rclpy.shutdown()
+'
 python3 /ws/scripts/frontiere/nav_s1.py "$sortie" 2> "$sortie/nav_s1.log"
 code=$?
 echo "--- sortie de la sonde"

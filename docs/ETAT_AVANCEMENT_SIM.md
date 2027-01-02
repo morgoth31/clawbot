@@ -2,7 +2,7 @@
 
 **Dépôt :** `/home/omar/ws-sim`  
 **Branche :** `feat/sim-yolo26e-saisie` (créée depuis `nuit/2027-01-02` @ `9fb6b74`)  
-**Dernière mise à jour :** 2027-01-02 14:42:38 CET  
+**Dernière mise à jour :** 2027-01-02 16:15 CET  
 **But final :** en simulation, le robot repère la balle rouge (4 cm) avec YOLOE-26, s'approche, la saisit, la lève et la tient 2 s (**≥ 8/10**, **2/2** refus négatifs, 0 violation S1).
 
 ## Synthèse de départ (avant modifications)
@@ -26,9 +26,9 @@
 
 | Étape | Statut | Début / Fin | Résultat mesuré | Critère | Commande | Commit | Reste à faire |
 |---|---|---|---|---|---|---|---|
-| **Étape 0 — Départ** | `fait` | 2027-01-02 14:42 / 2027-01-02 14:45 | **977 tests, 0 échec**, 0 erreur, 18 ignorés (1m33s) ; journaux copiés dans `.nuit/journaux-campagne/` | 0 test en échec | `./clawbot test` | *(commit étape 0)* | — |
-| **Étape 1 — Régression nav S1** | `en cours` | 2027-01-02 14:45 / — | Analyse `nav-1.log` : 17/17 buts affichent `current location (0.00, 0.00)` | 10/10 < 15 cm, 3/3 annulations, 3/3 arrêts, hors pièce refusé en tête | `scripts/frontiere/nav-s1.sh` | — | Écrire `trace_nav.py`, lancer essais A/B (4 buts), prouver & corriger cause |
-| **Étape 2 — Confirmer la prise** | `à faire` | — | — | 10/10 avec balle, 10/10 à vide, 0 mesure manquante | `scripts/frontiere/p508b.sh` | — | Retry `pose()`, `prise_confirmee()`, seuil config 103° |
+| **Étape 0 — Départ** | `fait` | 2027-01-02 14:42 / 2027-01-02 14:45 | **977 tests, 0 échec**, 0 erreur, 18 ignorés (1m33s) ; journaux copiés dans `.nuit/journaux-campagne/` | 0 test en échec | `./clawbot test` | `09963d9` | — |
+| **Étape 1 — Régression nav S1** | `fait` | 2027-01-02 14:45 / 2027-01-02 16:15 | Cause prouvée : `/odom_brut` muet (pont lancé avant `poser_robot.sh`) + covariances `/odom_raw` nulles (rejet EKF). Corrigé (`OnProcessExit` + `covarier_odom`). Résultat : **10/10 buts** (max 11,6 cm ≤ 15 cm), **3/3 annulations**, **3/3 arrêts**, hors pièce refusé en tête, **978 tests verts** | 10/10 < 15 cm, 3/3 annulations, 3/3 arrêts, hors pièce refusé en tête | `bash scripts/frontiere/nav-s1b.sh` | *(commit étape 1)* | — |
+| **Étape 2 — Confirmer la prise** | `en cours` | 2027-01-02 16:16 / — | — | 10/10 avec balle, 10/10 à vide, 0 mesure manquante | `bash scripts/frontiere/p508b.sh` | — | Retry `pose()`, `prise_confirmee()`, seuil config 103°, rejeu P5-08 |
 | **Étape 3 — YOLOE-26 sur GPU** | `à faire` | — | — | 20/20 < 15 mm, 0 confusion rouge/verte, ≥ 3,4 détections/s | `scenario_objets_3d.py` | — | `Dockerfile.yoloe26`, build, tests GPU + 3D |
 | **Étape 4 — Monde saisie & approche** | `à faire` | — | — | 10/10 approches sans contact (erreur Gazebo) | — | — | `mission_saisie.sdf`, mesure arrêt S1, approche 5 temps + tests |
 | **Étape 5 — Actions `locate_object` & `pick`** | `à faire` | — | — | Tests verts + 10/10 saisies + 5/5 refus à vide | — | — | Skills, `capabilities_sim.yaml`, tests unitaires + SIM |

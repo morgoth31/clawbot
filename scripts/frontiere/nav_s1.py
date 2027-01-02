@@ -6,6 +6,7 @@ TF, ni ce que le skill annonce.
 
 Un échec est classé, jamais rejoué : chaque essai rend son issue, son code et son message.
 """
+import argparse
 import json
 import math
 import re
@@ -53,16 +54,18 @@ HORS_PIECE = (20.0, 0.0, 0.0)
 
 
 def pose_gazebo():
-    """(x, y, yaw) du modèle `clawbot` dans Gazebo, ou None."""
-    try:
-        sortie = subprocess.run(["ign", "model", "-m", "clawbot", "-p"], capture_output=True,
-                                text=True, timeout=20, check=False).stdout
-    except (subprocess.SubprocessError, OSError):
-        return None
-    v = re.findall(rf"\[{_NOMBRE} {_NOMBRE} {_NOMBRE}\]", sortie)
-    if len(v) < 2:
-        return None
-    return (float(v[0][0]), float(v[0][1]), float(v[1][2]))
+    """(x, y, yaw) du modèle `clawbot` dans Gazebo, ou None (3 tentatives)."""
+    for _ in range(3):
+        try:
+            sortie = subprocess.run(["ign", "model", "-m", "clawbot", "-p"], capture_output=True,
+                                    text=True, timeout=20, check=False).stdout
+        except (subprocess.SubprocessError, OSError):
+            sortie = ""
+        v = re.findall(rf"\[{_NOMBRE} {_NOMBRE} {_NOMBRE}\]", sortie)
+        if len(v) >= 2:
+            return (float(v[0][0]), float(v[0][1]), float(v[1][2]))
+        time.sleep(0.2)
+    return None
 
 
 def ecart(but, pose):
@@ -129,10 +132,24 @@ class Sonde(Node):
 
 
 def main():
-    dossier = sys.argv[1]
+    parseur = argparse.ArgumentParser(description="Banc navigate_to par S1")
+    parseur.add_argument("dossier", help="Dossier de sortie pour nav_s1.json")
+    parseur.add_argument("--hors-piece", choices=("debut", "fin"), default="debut",
+                         help="Position du but hors pièce (défaut : debut)")
+    parseur.add_argument("--max-buts", type=int, default=0,
+                         help="Limiter au N premiers buts (0 = tous)")
+    parseur.add_argument("--sans-annulations", action="store_true",
+                         help="Ne pas jouer les 3 annulations")
+    parseur.add_argument("--sans-arrets", action="store_true",
+                         help="Ne pas jouer les 3 arrêts d'urgence")
+    args = parseur.parse_args()
+    dossier = args.dossier
+    buts_actifs = BUTS[:args.max_buts] if args.max_buts > 0 else BUTS
+
     rclpy.init()
     n = Sonde()
-    resultat = {"buts": [], "annulations": [], "arrets": [], "hors_piece": None}
+    resultat = {"buts": [], "annulations": [], "arrets": [], "hors_piece": None,
+                "hors_piece_position": args.hors_piece}
     try:
         if not n.client.wait_for_server(timeout_sec=60.0):
             print("action /clawbot/execute_skill absente", flush=True)
@@ -140,29 +157,37 @@ def main():
         for cible in BUTS + ANNULATIONS + ARRTETS:
             if distance_boite(*cible[:2]) < RAYON_ROBOT_M + 0.10:
                 raise SystemExit(f"but impossible dans le banc : {cible}")
-        # Avant les arrêts d'urgence : ils restent verrouillés et refuseraient ce but à leur tour.
-        resultat["hors_piece"] = n.but("hors piece", HORS_PIECE, timeout_s=40.0)
-        print("hors piece -> outcome=%s %s %s" % (
-            resultat["hors_piece"].get("outcome"), resultat["hors_piece"].get("code"),
-            resultat["hors_piece"].get("message")), flush=True)
-        for i, cible in enumerate(BUTS, 1):
+        if args.hors_piece == "debut":
+            # Avant les arrêts d'urgence : ils restent verrouillés et refuseraient ce but à leur tour.
+            resultat["hors_piece"] = n.but("hors piece", HORS_PIECE, timeout_s=40.0)
+            print("hors piece -> outcome=%s %s %s" % (
+                resultat["hors_piece"].get("outcome"), resultat["hors_piece"].get("code"),
+                resultat["hors_piece"].get("message")), flush=True)
+        for i, cible in enumerate(buts_actifs, 1):
             e = n.but("but %d" % i, cible)
             resultat["buts"].append(e)
             print("but %d %s -> outcome=%s ecart=%s m %s rad" %
                   (i, cible, e.get("outcome"), e.get("ecart_m"), e.get("ecart_rad")), flush=True)
             n.attendre(2.0)
-        for i, cible in enumerate(ANNULATIONS, 1):
-            e = n.but("annulation %d" % i, cible, arret_apres=3.0)
-            resultat["annulations"].append(e)
-            print("annulation %d -> outcome=%s %s" % (i, e.get("outcome"), e.get("message")),
-                  flush=True)
-            n.attendre(3.0)
-        for i, cible in enumerate(ARRTETS, 1):
-            e = n.but("arret %d" % i, cible, estop_apres=3.0)
-            resultat["arrets"].append(e)
-            print("arret %d -> outcome=%s %s" % (i, e.get("outcome"), e.get("message")),
-                  flush=True)
-            n.attendre(4.0)
+        if not args.sans_annulations:
+            for i, cible in enumerate(ANNULATIONS, 1):
+                e = n.but("annulation %d" % i, cible, arret_apres=3.0)
+                resultat["annulations"].append(e)
+                print("annulation %d -> outcome=%s %s" % (i, e.get("outcome"), e.get("message")),
+                      flush=True)
+                n.attendre(3.0)
+        if args.hors_piece == "fin":
+            resultat["hors_piece"] = n.but("hors piece", HORS_PIECE, timeout_s=40.0)
+            print("hors piece -> outcome=%s %s %s" % (
+                resultat["hors_piece"].get("outcome"), resultat["hors_piece"].get("code"),
+                resultat["hors_piece"].get("message")), flush=True)
+        if not args.sans_arrets:
+            for i, cible in enumerate(ARRTETS, 1):
+                e = n.but("arret %d" % i, cible, estop_apres=3.0)
+                resultat["arrets"].append(e)
+                print("arret %d -> outcome=%s %s" % (i, e.get("outcome"), e.get("message")),
+                      flush=True)
+                n.attendre(4.0)
     finally:
         with open("%s/nav_s1.json" % dossier, "w", encoding="utf-8") as f:
             json.dump(resultat, f, indent=1, ensure_ascii=False)

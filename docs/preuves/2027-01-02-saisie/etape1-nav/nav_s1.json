@@ -1,0 +1,464 @@
+{
+ "buts": [
+  {
+   "nom": "but 1",
+   "but": [
+    0.8,
+    0.0,
+    0.0
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.11 m du but demandé",
+   "declenche": null,
+   "avant": [
+    0.016126,
+    -0.302073,
+    -3.00442
+   ],
+   "apres": [
+    0.703543,
+    0.035594,
+    -0.14832
+   ],
+   "ecart_m": 0.103,
+   "ecart_rad": 0.148,
+   "duree_s": 8.3
+  },
+  {
+   "nom": "but 2",
+   "but": [
+    0.6,
+    -0.9,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.09 m du but demandé",
+   "declenche": null,
+   "avant": [
+    0.703543,
+    0.035594,
+    -0.14832
+   ],
+   "apres": [
+    0.662052,
+    -0.816455,
+    -1.71476
+   ],
+   "ecart_m": 0.104,
+   "ecart_rad": 0.145,
+   "duree_s": 11.0
+  },
+  {
+   "nom": "but 3",
+   "but": [
+    0.6,
+    0.9,
+    1.57
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    0.662052,
+    -0.816455,
+    -1.71476
+   ],
+   "apres": [
+    0.52642,
+    0.867264,
+    1.43272
+   ],
+   "ecart_m": 0.081,
+   "ecart_rad": 0.137,
+   "duree_s": 17.3
+  },
+  {
+   "nom": "but 4",
+   "but": [
+    0.0,
+    1.0,
+    1.57
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    0.52642,
+    0.867264,
+    1.43272
+   ],
+   "apres": [
+    0.072852,
+    1.07098,
+    1.70199
+   ],
+   "ecart_m": 0.102,
+   "ecart_rad": 0.132,
+   "duree_s": 10.1
+  },
+  {
+   "nom": "but 5",
+   "but": [
+    -0.8,
+    0.0,
+    3.14
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    0.072852,
+    1.07098,
+    1.70199
+   ],
+   "apres": null,
+   "ecart_m": null,
+   "ecart_rad": null,
+   "duree_s": 19.3
+  },
+  {
+   "nom": "but 6",
+   "but": [
+    -0.6,
+    -0.9,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    -0.749281,
+    0.074225,
+    -3.00013
+   ],
+   "apres": [
+    -0.665596,
+    -0.837351,
+    -1.42359
+   ],
+   "ecart_m": 0.091,
+   "ecart_rad": 0.146,
+   "duree_s": 10.2
+  },
+  {
+   "nom": "but 7",
+   "but": [
+    0.0,
+    -1.0,
+    -1.57
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    -0.665596,
+    -0.837351,
+    -1.42359
+   ],
+   "apres": [
+    -0.084314,
+    -1.04862,
+    -1.4257
+   ],
+   "ecart_m": 0.097,
+   "ecart_rad": 0.144,
+   "duree_s": 10.5
+  },
+  {
+   "nom": "but 8",
+   "but": [
+    1.6,
+    0.1,
+    0.5
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    -0.084314,
+    -1.04862,
+    -1.4257
+   ],
+   "apres": [
+    1.55659,
+    0.052195,
+    0.65674
+   ],
+   "ecart_m": 0.065,
+   "ecart_rad": 0.157,
+   "duree_s": 15.4
+  },
+  {
+   "nom": "but 9",
+   "but": [
+    1.2,
+    -0.5,
+    -0.5
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    1.55659,
+    0.052195,
+    0.65674
+   ],
+   "apres": [
+    1.30849,
+    -0.460075,
+    -0.636324
+   ],
+   "ecart_m": 0.116,
+   "ecart_rad": 0.136,
+   "duree_s": 12.5
+  },
+  {
+   "nom": "but 10",
+   "but": [
+    0.3,
+    0.3,
+    0.0
+   ],
+   "accepte": true,
+   "outcome": 0,
+   "code": "",
+   "categorie": "",
+   "message": "arrivé à 0.10 m du but demandé",
+   "declenche": null,
+   "avant": [
+    1.30849,
+    -0.460075,
+    -0.636324
+   ],
+   "apres": [
+    0.363015,
+    0.226885,
+    0.149761
+   ],
+   "ecart_m": 0.097,
+   "ecart_rad": 0.15,
+   "duree_s": 16.1
+  }
+ ],
+ "annulations": [
+  {
+   "nom": "annulation 1",
+   "but": [
+    1.6,
+    1.2,
+    0.9
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    0.363015,
+    0.226885,
+    0.149761
+   ],
+   "apres": [
+    0.457295,
+    0.669187,
+    1.85714
+   ],
+   "ecart_m": 1.26,
+   "ecart_rad": 0.957,
+   "duree_s": 3.8
+  },
+  {
+   "nom": "annulation 2",
+   "but": [
+    -1.6,
+    1.2,
+    2.2
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    0.457295,
+    0.669187,
+    1.85714
+   ],
+   "apres": [
+    -0.017979,
+    0.878557,
+    3.07715
+   ],
+   "ecart_m": 1.614,
+   "ecart_rad": 0.877,
+   "duree_s": 3.8
+  },
+  {
+   "nom": "annulation 3",
+   "but": [
+    1.6,
+    -1.2,
+    -0.9
+   ],
+   "accepte": true,
+   "outcome": 2,
+   "code": "",
+   "categorie": "",
+   "message": "navigation annulée",
+   "declenche": "annulation a 3.0 s",
+   "avant": [
+    -0.017979,
+    0.878557,
+    3.07715
+   ],
+   "apres": [
+    -0.017893,
+    0.528508,
+    -0.982011
+   ],
+   "ecart_m": 2.368,
+   "ecart_rad": 0.082,
+   "duree_s": 3.7
+  }
+ ],
+ "arrets": [
+  {
+   "nom": "arret 1",
+   "but": [
+    1.6,
+    1.2,
+    0.9
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": "arret d'urgence a 3.0 s",
+   "avant": [
+    -0.017893,
+    0.528508,
+    -0.982011
+   ],
+   "apres": [
+    0.308525,
+    0.69469,
+    1.18611
+   ],
+   "ecart_m": 1.387,
+   "ecart_rad": 0.286,
+   "duree_s": 3.7
+  },
+  {
+   "nom": "arret 2",
+   "but": [
+    -1.6,
+    1.2,
+    2.2
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": null,
+   "avant": [
+    0.308525,
+    0.69469,
+    1.18611
+   ],
+   "apres": [
+    0.308525,
+    0.69469,
+    1.18611
+   ],
+   "ecart_m": 1.974,
+   "ecart_rad": 1.014,
+   "duree_s": 0.7
+  },
+  {
+   "nom": "arret 3",
+   "but": [
+    1.6,
+    -1.2,
+    -0.9
+   ],
+   "accepte": true,
+   "outcome": 1,
+   "code": "ESTOP_LATCHED",
+   "categorie": "SAFETY",
+   "message": "arrêt de sûreté",
+   "declenche": null,
+   "avant": [
+    0.308525,
+    0.69469,
+    1.18611
+   ],
+   "apres": [
+    0.308525,
+    0.69469,
+    1.18611
+   ],
+   "ecart_m": 2.293,
+   "ecart_rad": 2.086,
+   "duree_s": 0.7
+  }
+ ],
+ "hors_piece": {
+  "nom": "hors piece",
+  "but": [
+   20.0,
+   0.0,
+   0.0
+  ],
+  "accepte": true,
+  "outcome": 1,
+  "code": "GOAL_UNREACHABLE",
+  "categorie": "EXECUTION",
+  "message": "Nav2 a abandonné à 19.99 m du but (statut 6)",
+  "declenche": null,
+  "avant": [
+   -5e-06,
+   -0.0,
+   0.0
+  ],
+  "apres": [
+   0.016126,
+   -0.302073,
+   -3.00442
+  ],
+  "ecart_m": 19.986,
+  "ecart_rad": 3.004,
+  "duree_s": 22.3
+ },
+ "hors_piece_position": "debut"
+}

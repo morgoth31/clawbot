@@ -65,3 +65,24 @@ def test_une_copie_n_est_pas_une_alias():
     source = _scan()
     recadrer(source).ranges.append(5.0)
     assert len(source.ranges) == 4
+
+
+def test_covarier_odom_remplit_les_covariances_sans_muter_la_source():
+    """`/odom_brut` de Gazebo arrive avec des covariances nulles : l'EKF rejetterait les vitesses."""
+    from clawbot_sim.scan_cadre import COVAR_POSE_DIAG, COVAR_TWIST_DIAG, covarier_odom
+    from nav_msgs.msg import Odometry
+
+    source = Odometry()
+    source.header.frame_id = "odom"
+    source.child_frame_id = "base_footprint"
+    source.twist.twist.linear.x = 0.2
+    source.twist.twist.linear.y = -0.05
+
+    copie = covarier_odom(source)
+    assert copie.header.frame_id == "odom"
+    assert copie.child_frame_id == "base_footprint"
+    assert copie.twist.twist.linear.x == 0.2
+    assert copie.twist.twist.linear.y == -0.05
+    assert [copie.twist.covariance[i * 7] for i in range(6)] == list(COVAR_TWIST_DIAG)
+    assert [copie.pose.covariance[i * 7] for i in range(6)] == list(COVAR_POSE_DIAG)
+    assert all(v == 0.0 for v in source.twist.covariance)

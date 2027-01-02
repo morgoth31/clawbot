@@ -29,6 +29,7 @@ recopiés tels quels.
 from __future__ import annotations
 
 import rclpy
+from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, LaserScan
@@ -36,6 +37,30 @@ from sensor_msgs.msg import Imu, LaserScan
 #: Cadre déclaré dans l'URDF, celui que connaissent TF, SLAM et Nav2.
 CADRE = "laser_link"
 CADRE_IMU = "imu_link"
+#: Covariances diagonales de `/odom_raw`, identiques au pilote réel (`base_driver.py:349-353`).
+#: Gazebo publie des zéros, que `robot_localization` remplace par 1e-9 : au premier pas de
+#: vitesse, la distance de Mahalanobis dépasse `odom0_twist_rejection_threshold` (3.0) et
+#: l'EKF rejette définitivement toutes les vitesses linéaires (`/odom` bloqué à x=0, y=0).
+COVAR_TWIST_DIAG = (0.02, 0.02, 1e6, 1e6, 1e6, 0.05)
+COVAR_POSE_DIAG = (1e6, 1e6, 1e6, 1e6, 1e6, 1e6)
+
+
+def covarier_odom(source: Odometry) -> Odometry:
+    """Copie l'odométrie brute en remplissant ses covariances comme le pilote réel."""
+    copie = Odometry()
+    copie.header = source.header
+    copie.child_frame_id = source.child_frame_id
+    copie.pose.pose = source.pose.pose
+    copie.twist.twist = source.twist.twist
+    pose_cov = [0.0] * 36
+    twist_cov = [0.0] * 36
+    for i, var in enumerate(COVAR_POSE_DIAG):
+        pose_cov[i * 7] = float(var)
+    for i, var in enumerate(COVAR_TWIST_DIAG):
+        twist_cov[i * 7] = float(var)
+    copie.pose.covariance = pose_cov
+    copie.twist.covariance = twist_cov
+    return copie
 
 
 def recadrer(source: LaserScan, cadre: str = CADRE) -> LaserScan:
@@ -69,7 +94,12 @@ class ScanCadre(Node):
         # Fiable, comme le pont et le pilote : un abonné fiable ignorerait un éditeur best-effort.
         self.pub_imu = self.create_publisher(Imu, "/imu/data_raw", 50)
         self.create_subscription(Imu, "/imu_brut", self._sur_imu, qos_profile_sensor_data)
+        self.pub_odom = self.create_publisher(Odometry, "/odom_raw", 50)
+        self.create_subscription(Odometry, "/odom_brut", self._sur_odom, 50)
         self.get_logger().info(f"scan recadré : {source} -> {cible} (cadre {CADRE})")
+
+    def _sur_odom(self, msg: Odometry) -> None:
+        self.pub_odom.publish(covarier_odom(msg))
 
     def _sur_imu(self, msg: Imu) -> None:
         msg.header.frame_id = CADRE_IMU

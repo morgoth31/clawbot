@@ -28,8 +28,9 @@ import sys
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction, LogInfo,
-                            TimerAction)
+                            RegisterEventHandler, TimerAction)
 from launch.conditions import IfCondition, UnlessCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import IfElseSubstitution, LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
@@ -234,6 +235,24 @@ def generate_launch_description() -> LaunchDescription:
     sim_time = ParameterValue(IfElseSubstitution(horloge_simulee, "true", "false"),
                               value_type=bool)
 
+    # `poser_robot` est nommé pour enchaîner le pont `/odom -> /odom_brut` APRES la pose :
+    # démarré à t=0 avant `OdometryPublisher`, `ros_gz_bridge` manque sporadiquement
+    # l'annonce Ignition Transport de `/odom` (`/odom_brut` muet alors qu'`ign /odom` vit).
+    poser_robot = ExecuteProcess(
+        cmd=["bash", os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
+                                  "poser_robot.sh"), modeles,
+             LaunchConfiguration("monde"), "clawbot", modele_sdf],
+        output="screen",
+        condition=IfCondition(backend_sim),
+    )
+    pont_odom = ExecuteProcess(
+        cmd=["ros2", "run", "ros_gz_bridge", "parameter_bridge",
+             "/odom@nav_msgs/msg/Odometry[ignition.msgs.Odometry",
+             "--ros-args", "-r", "/odom:=/odom_brut"],
+        output="screen",
+        condition=IfCondition(backend_sim),
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="false",
                               description="ouvrir RViz2 (station avec écran)"),
@@ -399,18 +418,11 @@ def generate_launch_description() -> LaunchDescription:
             # Pose du robot dans le monde, et vérification qu'il y est. `create` peut répondre
             # avant que le serveur n'accepte la requête : le modèle n'apparaît alors jamais, et le
             # pont publie /odom dans le vide (topic présent, zéro message).
-            TimerAction(period=4.0, actions=[
-                ExecuteProcess(
-                    # Le modèle posé est le SDF *généré* depuis le XACRO commun, pas le modèle
-                    # écrit à la main : c'est ce qui garantit que Gazebo simule le robot décrit
-                    # par la même source que RViz.
-                    cmd=["bash", os.path.join(RACINE_DEPOT, "clawbot_sim", "scripts",
-                                              "poser_robot.sh"), modeles,
-                         LaunchConfiguration("monde"), "clawbot", modele_sdf],
-                    output="screen",
-                    condition=IfCondition(backend_sim),
-                ),
-            ]),
+            TimerAction(period=4.0, actions=[poser_robot]),
+            RegisterEventHandler(
+                OnProcessExit(target_action=poser_robot, on_exit=[pont_odom]),
+                condition=IfCondition(backend_sim),
+            ),
     
             # Contrôleurs du bras et de la pince : chargés après la pose du modèle, sinon les
             # `spawner` attendent indéfiniment un gestionnaire qui n'existe pas encore.

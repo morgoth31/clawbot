@@ -29,15 +29,9 @@
   gz_type_name: "ignition.msgs.IMU"
   direction: GZ_TO_ROS
 
-# Odométrie brute : produite par le plugin mécanum de Gazebo (comptage des roues simulées).
-# Elle porte le nom du robot, /odom_raw, et non /odom : c'est l'entrée de l'EKF, exactement
-# comme sur le robot. /odom devient la sortie du filtre, et non plus la sortie de Gazebo —
-# sans quoi la simulation contournerait la fusion qu'elle prétend reproduire.
-- ros_topic_name: "/odom_raw"
-  gz_topic_name: "/odom"
-  ros_type_name: "nav_msgs/msg/Odometry"
-  gz_type_name: "ignition.msgs.Odometry"
-  direction: GZ_TO_ROS
+# Odométrie brute : pontée séparément dans `sim.launch.py` après `poser_robot.sh`
+# (`/odom` Gazebo -> `/odom_brut`), puis `scan_cadre` remplit les covariances comme
+# `base_driver.py` et republie "/odom_raw" (entrée de l'EKF).
 
 - ros_topic_name: "/joint_states"
   gz_topic_name: "/joint_states"
