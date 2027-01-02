@@ -78,6 +78,12 @@ Voir `bloc5.md`. Tests unitaires : **6 sur 6**. Coupure de S1 en plein trajet : 
 n'est pas complète** : `GOAL_LEASE_HELD` (bail résiduel) et `NO_PROGRESS` au premier essai.
 Verdict : partiel.
 
+## Reprise du 2 janvier, 10 h 52 → 11 h 03 — bloc 3
+
+Voir `bloc3-cause.md`. Cause prouvée (`Entity named [balle] already exists` × 9) et corrigée :
+**10 essais sur 10 ont maintenant leurs trois mesures** de servo 6 (94-96). Mais `tenu` vaut
+0/10 et les 10 essais à vide sont refusés (`PINCE_DANS_LE_SUPPORT`) : **aucun seuil proposé**.
+
 ## Décisions et écarts
 
 - **Bloc 6, écart assumé** : le code n'est **pas** compilé dans l'image. Les paquets `clawbot_*`

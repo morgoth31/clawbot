@@ -44,3 +44,24 @@ il nomme chaque balle `balle_<i>` et appelle `retirer(...)` après chaque essai.
 
 La série de 20 essais (10 avec balle, 10 à vide) est rejouée après cette correction ; aucun
 seuil n'est proposé avant d'avoir la série complète.
+
+
+## Série rejouée le 2 janvier, 10 h 52 → 11 h 03 (après correction)
+
+Vingt essais, un nom de balle par essai (`tests/frontiere/p5082/p508.json`).
+
+- **Avec balle : 10 essais sur 10 ont désormais les trois mesures** du servo 6 — la cause est
+  donc bien celle décrite ci-dessus. Valeurs : après fermeture **94-95**, après levée
+  **94-96**, deux secondes après **94-96** (stables).
+- **`tenu` vaut 0 sur 10** : la balle n'est pas constatée levée de 3 cm, alors que les mors
+  s'arrêtent à 95 au lieu de la consigne 109. Deux lectures possibles, non tranchées : les mors
+  se referment sur la table (et non sur la balle), ou la balle est soulevée puis retombe avant
+  la mesure. **Aucun seuil ne peut être proposé sans l'autre série.**
+- **À vide : 10 essais sur 10 refusés avant la fermeture**, motif `PINCE_DANS_LE_SUPPORT`
+  (précondition géométrique) — la série à vide ne fournit donc **aucune** mesure, et le
+  contraste balle/vide qui fonde le seuil reste à obtenir. À instruire : la précondition juge
+  la pince dans le support dès le premier essai à vide, après dix essais avec balle.
+
+Conclusion du bloc 3 : la cause de l'absence de mesure est corrigée et prouvée (10/10
+mesurées), mais la série n'est toujours pas exploitable — 0 prise constatée sur 10 et aucune
+mesure à vide. Le tableau complet et le seuil restent à faire.
