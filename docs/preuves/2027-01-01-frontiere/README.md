@@ -156,3 +156,38 @@ tolérance côté bras. La mesure est conservée telle quelle ; seul le nom chan
 
 Ce refus est une **protection**, pas un défaut : un but partiel ne doit pas être exécuté. Le
 serveur n'a pas été modifié pour l'accepter.
+
+## B.9, B.10 et P5-04 par la chaîne gardée — 2027-01-01
+
+Robot armé, `autorite:=etat`, `odometrie:=ekf`, monde `pince.sdf`, un seul Gazebo.
+
+| Essai | Attendu | Mesuré | Preuve |
+|---|---|---|---|
+| B.10, quatre buts MoveIt exécutés | 4/4 | **4/4** `execution : SUCCESS`, écarts mesurés 0,5 à 1,0° | `saisie/b10-but.jsonl` |
+| B.9, pince à trois poses (`sonde_b9.py`) | 10/10, 0 violation avant la saisie | **10/10 CONFORME**, `ecart_max_rad` ≤ 0,008 (pose « devant »), 0 violation | `saisie/b9.json` |
+| P5-04, saisie d'une balle de 4 cm | ≥ 9/10 | **9/10 CONFORME** (critère 9) | `saisie/saisie.json` |
+| violations `bras_controller` | 0 | **0** | journal de la session |
+
+Les violations de `pince_controller` pendant le serrage sont attendues et ne comptent pas : la
+balle bloque les mors, et le texte rendu le dit — « pince arretee avant la consigne : grip_joint a
+95 au lieu de 109 ». C'est le comportement d'une pince qui a saisi, pas un défaut.
+
+### Les dix saisies, une par une
+
+| Essai | Balle avant (x, y) m | Cible (x, y, z) m | Montée (mm) | Résultat | Motif |
+|---|---|---|---|---|---|
+| 1 | 0,33 / 0,00 | 0,33 / 0,00 / 0,064 | 56,9 | tenue | — |
+| 2 | 0,31 / 0,00 | 0,31 / 0,00 / 0,064 | 60,3 | tenue | — |
+| 3 | 0,35 / 0,00 | 0,35 / 0,00 / 0,064 | 60,6 | tenue | — |
+| 4 | 0,33 / 0,03 | 0,33 / 0,028 / 0,064 | 63,8 | tenue | — |
+| 5 | 0,33 / −0,03 | 0,33 / −0,033 / 0,064 | 53,5 | tenue | — |
+| **6** | 0,31 / 0,02 | 0,31 / 0,017 / 0,064 | **−120,0** | **perdue** | `balle perdue` |
+| 7 | 0,35 / −0,02 | 0,35 / −0,024 / 0,064 | 59,2 | tenue | — |
+| 8 | 0,32 / −0,04 | 0,32 / −0,045 / 0,064 | 60,7 | tenue | — |
+| 9 | 0,34 / 0,04 | 0,34 / 0,034 / 0,064 | 55,7 | tenue | — |
+| 10 | 0,33 / 0,01 | 0,33 / 0,004 / 0,064 | 62,1 | tenue | — |
+
+Les six étapes (`degagement`, `ouverture`, `approche`, `descente`, `fermeture`, `levee`) rendent
+`code: 0` à chaque essai ; seule la fermeture porte un texte, et c'est l'arrêt des mors sur la
+balle. L'essai 6 est classé, pas relancé : la balle a été **perdue pendant la levée**
+(`montee_mm` négative, −120 mm), la prise n'a pas tenu.

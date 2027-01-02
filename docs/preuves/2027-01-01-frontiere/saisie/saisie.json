@@ -1,0 +1,438 @@
+{
+ "reussites": 9,
+ "essais": 10,
+ "critere": 9,
+ "statut": "CONFORME",
+ "journal": [
+  {
+   "essai": 1,
+   "balle": [
+    0.33,
+    0.0
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.33,
+    -0.0,
+    0.064
+   ],
+   "tangage_deg": 52,
+   "montee_mm": 56.9,
+   "base_glisse_mm": 0.1
+  },
+  {
+   "essai": 2,
+   "balle": [
+    0.31,
+    0.0
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3101,
+    -0.0005,
+    0.064
+   ],
+   "tangage_deg": 56,
+   "montee_mm": 60.3,
+   "base_glisse_mm": 0.3
+  },
+  {
+   "essai": 3,
+   "balle": [
+    0.35,
+    0.0
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3505,
+    -0.0015,
+    0.064
+   ],
+   "tangage_deg": 48,
+   "montee_mm": 60.6,
+   "base_glisse_mm": 0.1
+  },
+  {
+   "essai": 4,
+   "balle": [
+    0.33,
+    0.03
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3307,
+    0.028,
+    0.064
+   ],
+   "tangage_deg": 52,
+   "montee_mm": 63.8,
+   "base_glisse_mm": 0.1
+  },
+  {
+   "essai": 5,
+   "balle": [
+    0.33,
+    -0.03
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3304,
+    -0.0325,
+    0.064
+   ],
+   "tangage_deg": 52,
+   "montee_mm": 53.5,
+   "base_glisse_mm": 0.1
+  },
+  {
+   "essai": 6,
+   "balle": [
+    0.31,
+    0.02
+   ],
+   "tenu": false,
+   "motif": "balle perdue",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 96 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3109,
+    0.0172,
+    0.064
+   ],
+   "tangage_deg": 56,
+   "montee_mm": -120.0,
+   "base_glisse_mm": 0.2
+  },
+  {
+   "essai": 7,
+   "balle": [
+    0.35,
+    -0.02
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 94 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3506,
+    -0.0241,
+    0.064
+   ],
+   "tangage_deg": 48,
+   "montee_mm": 59.2,
+   "base_glisse_mm": 0.3
+  },
+  {
+   "essai": 8,
+   "balle": [
+    0.32,
+    -0.04
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 94 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3206,
+    -0.0445,
+    0.064
+   ],
+   "tangage_deg": 52,
+   "montee_mm": 60.7,
+   "base_glisse_mm": 0.3
+  },
+  {
+   "essai": 9,
+   "balle": [
+    0.34,
+    0.04
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 95 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.342,
+    0.0343,
+    0.064
+   ],
+   "tangage_deg": 48,
+   "montee_mm": 55.7,
+   "base_glisse_mm": 0.3
+  },
+  {
+   "essai": 10,
+   "balle": [
+    0.33,
+    0.01
+   ],
+   "tenu": true,
+   "motif": "",
+   "etapes": {
+    "degagement": {
+     "code": 0,
+     "texte": ""
+    },
+    "ouverture": {
+     "code": 0,
+     "texte": ""
+    },
+    "approche": {
+     "code": 0,
+     "texte": ""
+    },
+    "descente": {
+     "code": 0,
+     "texte": ""
+    },
+    "fermeture": {
+     "code": 0,
+     "texte": "pince arretee avant la consigne : grip_joint a 94 au lieu de 109"
+    },
+    "levee": {
+     "code": 0,
+     "texte": ""
+    }
+   },
+   "cible": [
+    0.3318,
+    0.0039,
+    0.064
+   ],
+   "tangage_deg": 52,
+   "montee_mm": 62.1,
+   "base_glisse_mm": 0.4
+  }
+ ]
+}
