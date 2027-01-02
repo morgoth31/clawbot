@@ -1,0 +1,31 @@
+Proposition — ne pas appliquer sans accord explicite.
+
+# Ajoute latch_reason à /safety/state (P2-01, lecture seule côté publication)
+#
+# Pourquoi : le noyau de sûreté PORTE DÉJÀ la raison du verrou (`Authority.latch_reason`,
+# safety_core.py) — il la remplit sur complete_pbit(passed=False) avec « pbit_capteurs_non_
+# sains », et sur un arrêt de type SAFETY_LOCK / S0_ESTOP avec « <kind>:<source>:<reason> ».
+# Elle n'est simplement jamais publiée. Résultat mesuré le 2027-01-02 dans
+# ./clawbot pince : le garde répondait `state=FAULT_LATCHED` sans qu'on puisse distinguer
+# « le contrôle de démarrage a verrouillé sur des mesures périmées » de « un arrêt d'urgence
+# a été déclenché ». Ce diff rend cette distinction lisible, et rien d'autre.
+#
+# Aucune valeur de sûreté n'est touchée : un champ de plus dans le JSON d'état.
+#
+--- a/clawbot_safety/clawbot_safety/arbitrator.py
++++ b/clawbot_safety/clawbot_safety/arbitrator.py
+@@
+             "resume_required": self.authority.resume_required,
+             "protective_stop": self.authority.protective_stop_reason or None,
++            # Qui a verrouillé, et pourquoi : « pbit_capteurs_non_sains » désigne le
++            # contrôle de démarrage, « s0_estop:<source>:<reason> » un arrêt d'urgence.
++            # Vide tant qu'aucun verrou n'est posé.
++            "latch_reason": self.authority.latch_reason or None,
+             "max_callback_ms": self.max_callback_ms(),
+         }
+@@
+             "resume_required": self.authority.resume_required,
+             "protective_stop": self.authority.protective_stop_reason or None,
++            "latch_reason": self.authority.latch_reason or None,
+             "max_callback_ms": self.max_callback_ms(),
+         }

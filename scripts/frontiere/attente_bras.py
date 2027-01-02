@@ -14,26 +14,36 @@ goals. Controller is not running. »
 
 Sortie : 0 si prêt, 1 sinon. Aucune écriture.
 """
+import json
 import sys
 import time
 
 import rclpy
 from controller_manager_msgs.srv import ListControllers
 from rclpy.node import Node
-from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Int32MultiArray, String
 
-ATTENDUS = ("bras_controller", "pince_controller")
+ATTENDUS = ("bras_controller", "pince_controller", "doigts_controller")
 
 
 class Attente(Node):
     def __init__(self):
         super().__init__("attente_bras")
         self.angles = None
+        self.surete = {}
         self.client = self.create_client(ListControllers, "/controller_manager/list_controllers")
         self.create_subscription(Int32MultiArray, "/arm/servo_angles", self._sur_angles, 10)
+        # Le garde publie son état complet ; c'est lui qui nomme une mesure périmée.
+        self.create_subscription(String, "/safety/state", self._sur_etat, 10)
 
     def _sur_angles(self, m):
         self.angles = list(m.data)
+
+    def _sur_etat(self, m):
+        try:
+            self.surete = json.loads(m.data)
+        except ValueError:
+            self.surete = {}
 
     def controleurs(self) -> dict:
         """{nom: état} des deux contrôleurs attendus, {} si le service ne répond pas."""
@@ -56,17 +66,28 @@ def main() -> int:
     n = Attente()
     fin = time.time() + delai
     etats = {}
+    calme_depuis = None
     while time.time() < fin:
-        rclpy.spin_once(n, timeout_sec=1.0)
+        rclpy.spin_once(n, timeout_sec=0.2)
         etats = n.controleurs()
-        if len(etats) == 2 and all(v == "active" for v in etats.values()) \
-                and len(n.angles or []) == 6:
-            print(f"bras pret : {etats} | angles {n.angles}", flush=True)
-            n.destroy_node()
-            rclpy.try_shutdown()
-            return 0
+        actifs = len(etats) == 3 and all(v == "active" for v in etats.values())
+        # Le PBIT ne doit pas être demandé sur des mesures périmées : complete_pbit appelle
+        # _sensors_healthy(scan, voltage) et verrouille en cas de péremption. On attend donc
+        # AUSSI que le garde ne tienne pas, et qu'il le tienne trois secondes de suite.
+        if actifs and len(n.angles or []) == 6 and n.surete and not n.surete.get("hold"):
+            calme_depuis = calme_depuis or time.time()
+            if time.time() - calme_depuis >= 3.0:
+                print(f"bras pret : {etats} | angles {n.angles} | hold=False depuis 3 s | "
+                      f"reason={n.surete.get('reason')!r}", flush=True)
+                n.destroy_node()
+                rclpy.try_shutdown()
+                return 0
+        else:
+            calme_depuis = None
     print(f"bras non pret apres {delai:.0f} s : controleurs {etats} | angles {n.angles} | "
-          f"service {'disponible' if n.client.service_is_ready() else 'absent'}", flush=True)
+          f"service {'disponible' if n.client.service_is_ready() else 'absent'} | "
+          f"hold={n.surete.get('hold')} | reason={n.surete.get('reason')!r} | "
+          f"state={n.surete.get('state')!r}", flush=True)
     n.destroy_node()
     rclpy.try_shutdown()
     return 1

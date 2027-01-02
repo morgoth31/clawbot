@@ -491,14 +491,23 @@ commande_pince() {
         # la course. On attend donc qu'ils soient actifs, au lieu de dormir douze secondes.
         # Aucun accent grave dans cette chaine : entre guillemets doubles, il declencherait une
         # substitution de commande sur l'hote (mesure : 'spawner: command not found').
-        if ! timeout 700 python3 /ws/scripts/frontiere/attente_bras.py 660; then
+        if ! timeout 200 python3 /ws/scripts/frontiere/attente_bras.py 180; then
             echo 'la chaine du bras ne demarre pas : diagnostic' >&2
             timeout 30 ros2 control list_controllers >&2 || true
             grep -iE 'error|echec|failed to activate|aborting' /ws/tests/frontiere/pince/sim.log | tail -8 >&2
             exit 1
         fi
         # Le bras passe par arm_guard : il faut le PBIT et le bras en transport.
-        timeout 200 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base | tail -1
+        # `| tail -1` masquait le code de sortie : on le garde et on s'arrête net en cas
+        # d'échec, au lieu de lancer dix essais qui échoueront tous au dégagement.
+        timeout 200 python3 /ws/clawbot_sim/scripts/preparer_transport_sim.py --armer-base \
+            > /ws/tests/frontiere/pince/preparation.json 2>&1
+        prep=\$?
+        tail -1 /ws/tests/frontiere/pince/preparation.json
+        if [ \$prep -ne 0 ]; then
+            echo preparation du transport en echec, code \$prep : arret >&2
+            exit \$prep
+        fi
         timeout 1800 python3 /ws/clawbot_sim/scripts/scenario_pince.py
         code=\$?
         grep -iE 'error|traceback' /ws/tests/frontiere/pince/sim.log | head -3
