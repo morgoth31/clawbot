@@ -8,12 +8,13 @@
 set -o pipefail
 source /opt/ros/humble/setup.bash >/dev/null 2>&1
 [ -f /tmp/i/setup.bash ] && source /tmp/i/setup.bash >/dev/null 2>&1
+[ -f /ws/.nuit/i/setup.bash ] && source /ws/.nuit/i/setup.bash >/dev/null 2>&1
 cd /ws || exit 1
 export ROS_DOMAIN_ID=30 ROS_LOCALHOST_ONLY=1
 sortie=${1:-/ws/tests/frontiere/p508}
 mkdir -p "$sortie"
 
-timeout 2700 ros2 launch clawbot_sim sim.launch.py backend:=sim headless:=true \
+timeout 2700 ros2 launch clawbot_sim sim.launch.py backend:=sim headless:=true pose_initiale:=transport \
     monde:=pince.sdf jeton_operateur:=/tmp/clawbot_sim_jeton pose_initiale:=transport \
     autorite:=etat odometrie:=ekf > "$sortie/sim.log" 2>&1 &
 sim=$!
@@ -22,7 +23,7 @@ for i in $(seq 1 40); do
     python3 /ws/scripts/frontiere/pret.py >/dev/null 2>&1 && { echo "chaine prete apres $((i * 6)) s"; break; }
 done
 # Le gestionnaire de controleurs vit dans le processus de Gazebo : on l'attend vraiment.
-if ! python3 /ws/scripts/frontiere/attente_bras.py 660 > "$sortie/attente.log" 2>&1; then
+if ! python3 /ws/scripts/frontiere/attente_bras.py 180 > "$sortie/attente.log" 2>&1; then
     tail -2 "$sortie/attente.log"
     echo "bras non pret : arret" >&2
     kill -INT $sim 2>/dev/null
@@ -30,6 +31,12 @@ if ! python3 /ws/scripts/frontiere/attente_bras.py 660 > "$sortie/attente.log" 2
 fi
 tail -1 "$sortie/attente.log"
 python3 clawbot_sim/scripts/preparer_transport_sim.py --armer-base > "$sortie/preparation.json" 2>&1
+prep=$?
+tail -1 "$sortie/preparation.json"
+if [ "$prep" -ne 0 ]; then
+    echo "preparation en echec (code $prep) : arret, aucun essai lance" >&2
+    kill -INT $sim 2>/dev/null; sleep 3; pkill -f "ign gazebo"; exit $prep
+fi
 tail -1 "$sortie/preparation.json"
 
 violations_avant=$(grep -c "state tolerance violation" "$sortie/sim.log" || true)
