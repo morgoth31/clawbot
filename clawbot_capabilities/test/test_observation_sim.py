@@ -50,7 +50,7 @@ def test_manifeste_sim():
     m = charger(Path(__file__).parents[1] / 'config' / 'capabilities_sim.yaml')
     assert not m['mapping'].conflicts and not m['navigation'].conflicts
     assert all(not c.units and not c.managed for c in m.values())
-    assert not m['arm'].ready_when
+    assert m['arm'].ready_when
 
 
 def test_frequence_et_fraicheur(monkeypatch):

@@ -1,0 +1,226 @@
+{
+ "avec_balle_ok": 10,
+ "avec_balle_total": 10,
+ "a_vide_refuses_ok": 5,
+ "a_vide_total": 5,
+ "conforme": true,
+ "avec_balle": [
+  {
+   "essai": 1,
+   "balle": [
+    0.33,
+    0.0
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 56.2,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 97.0
+  },
+  {
+   "essai": 2,
+   "balle": [
+    0.31,
+    0.0
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 62.1,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 3,
+   "balle": [
+    0.35,
+    0.0
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 66.9,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 97.0
+  },
+  {
+   "essai": 4,
+   "balle": [
+    0.33,
+    0.03
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 61.7,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 5,
+   "balle": [
+    0.33,
+    -0.03
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 62.0,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 6,
+   "balle": [
+    0.31,
+    0.02
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 58.7,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 7,
+   "balle": [
+    0.35,
+    -0.02
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 58.8,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 8,
+   "balle": [
+    0.32,
+    -0.04
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 59.8,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 9,
+   "balle": [
+    0.34,
+    0.04
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 58.7,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 96.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 96.0
+  },
+  {
+   "essai": 10,
+   "balle": [
+    0.33,
+    0.01
+   ],
+   "ok": true,
+   "gz_tenu": true,
+   "montee_mm": 55.1,
+   "outcome": 0,
+   "code": "",
+   "message": "prise confirmée (servo 6 = 97.0° ≤ 103.0°)",
+   "verdict_prise": "tenu",
+   "angle_servo6_deg": 97.0
+  }
+ ],
+ "a_vide": [
+  {
+   "essai": 1,
+   "vise": [
+    0.33,
+    0.0
+   ],
+   "ok": true,
+   "outcome": 1,
+   "code": "GRASP_NOT_CONFIRMED",
+   "message": "prise à vide détectée (servo 6 = 109.0° > 103.0°)",
+   "verdict_prise": "vide",
+   "angle_servo6_deg": 109.0
+  },
+  {
+   "essai": 2,
+   "vise": [
+    0.31,
+    0.0
+   ],
+   "ok": true,
+   "outcome": 1,
+   "code": "GRASP_NOT_CONFIRMED",
+   "message": "prise à vide détectée (servo 6 = 109.0° > 103.0°)",
+   "verdict_prise": "vide",
+   "angle_servo6_deg": 109.0
+  },
+  {
+   "essai": 3,
+   "vise": [
+    0.35,
+    0.0
+   ],
+   "ok": true,
+   "outcome": 1,
+   "code": "GRASP_NOT_CONFIRMED",
+   "message": "prise à vide détectée (servo 6 = 109.0° > 103.0°)",
+   "verdict_prise": "vide",
+   "angle_servo6_deg": 109.0
+  },
+  {
+   "essai": 4,
+   "vise": [
+    0.33,
+    0.03
+   ],
+   "ok": true,
+   "outcome": 1,
+   "code": "GRASP_NOT_CONFIRMED",
+   "message": "prise à vide détectée (servo 6 = 109.0° > 103.0°)",
+   "verdict_prise": "vide",
+   "angle_servo6_deg": 109.0
+  },
+  {
+   "essai": 5,
+   "vise": [
+    0.33,
+    -0.03
+   ],
+   "ok": true,
+   "outcome": 1,
+   "code": "GRASP_NOT_CONFIRMED",
+   "message": "prise à vide détectée (servo 6 = 109.0° > 103.0°)",
+   "verdict_prise": "vide",
+   "angle_servo6_deg": 109.0
+  }
+ ]
+}

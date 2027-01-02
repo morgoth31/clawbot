@@ -459,6 +459,54 @@ class Gripper(SkillBras):
         return resultat
 
 
+class LocateObject(Skill):
+    """Localise un objet en 3D dans `odom` par description YOLOE-26 (Étape 5)."""
+
+    def execute(self, ctx) -> Resultat:
+        phrase = str(ctx.params["phrase"])
+        label = str(ctx.params.get("label", "cible"))
+        nb_mesures = int(ctx.params.get("nb_mesures", 5))
+        timeout_s = float(ctx.params.get("timeout_s", 15.0))
+        res = ctx.localiser_objet(phrase, label, nb_mesures, timeout_s)
+        if not res.ok:
+            outcome = CANCELED if res.code == "CANCELED" else FAILED
+            return Resultat(outcome, res.code, res.message)
+        payload = {
+            "label": label,
+            "phrase": phrase,
+            "frame": "odom",
+            "point": [round(v, 4) for v in res.point_odom],
+            "mesures": res.mesures,
+            "dispersion_m": res.dispersion_m,
+            "depuis": res.depuis,
+        }
+        return Resultat(SUCCEEDED, message=res.message,
+                        result_json=json.dumps(payload, ensure_ascii=False), detail=payload)
+
+
+class Pick(Skill):
+    """Saisit un objet via saisie.planifier() et la chaîne gardée du bras (Étape 5)."""
+
+    def execute(self, ctx) -> Resultat:
+        point = tuple(float(v) for v in ctx.params["point"])
+        repere = str(ctx.params.get("repere", "base_link"))
+        largeur = float(ctx.params.get("largeur", 0.04))
+        sol_z = float(ctx.params.get("sol_z", 0.12))
+        age_pos = float(ctx.params.get("age_position_s", 0.0))
+        age_max = float(ctx.params.get("age_max_s", 2.0))
+        res = ctx.saisir_objet(point, repere, largeur, sol_z, age_pos, age_max)
+        detail = {
+            "verdict_prise": res.verdict_prise,
+            "angle_servo6_deg": res.angle_servo6_deg,
+            "etapes": list(res.etapes),
+        }
+        if res.canceled:
+            return Resultat(CANCELED, res.code, res.message,
+                            result_json=json.dumps(detail, ensure_ascii=False), detail=detail)
+        return Resultat(SUCCEEDED if res.ok else FAILED, res.code, res.message,
+                        result_json=json.dumps(detail, ensure_ascii=False), detail=detail)
+
+
 CLASSES = {
     "stop": Stop,
     "wait": Wait,
@@ -471,6 +519,8 @@ CLASSES = {
     "arm_rest": ArmRest,
     "arm_named_pose": ArmNamedPose,
     "gripper": Gripper,
+    "locate_object": LocateObject,
+    "pick": Pick,
 }
 
 

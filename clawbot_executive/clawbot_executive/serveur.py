@@ -164,6 +164,14 @@ class Contexte:
             return Issue(False, "CAPABILITY_INACTIVE", "nav2_msgs absent de ce poste"), {}
         return self.serveur.navigateur.aller(self, but, tolerance_m, tolerance_rad, arret_max_s)
 
+    # ── localisation & saisie (Étape 5) ──────────────────────────────────────
+    def localiser_objet(self, phrase: str, label: str, nb_mesures: int, timeout_s: float):
+        return self.serveur.localiser_objet(self, phrase, label, nb_mesures, timeout_s)
+
+    def saisir_objet(self, point, repere: str, largeur: float, sol_z: float,
+                     age_pos: float, age_max: float):
+        return self.serveur.saisir_objet(self, point, repere, largeur, sol_z, age_pos, age_max)
+
     @property
     def periode(self) -> float:
         return self.serveur.periode_s
@@ -335,6 +343,37 @@ class ServeurSkills(Node):
 
         self._images: dict[str, object] = {}
         self._images_lock = threading.Lock()
+        self._base_speed_mps = 0.0
+        self._vocab_lock = threading.Lock()
+        self._vocab_accuses: list[dict] = []
+        self._objets_3d: dict[str, list[tuple[float, tuple[float, float, float]]]] = {}
+        self._pub_vocab = self.create_publisher(String, "/perception/vocabulaire", 10)
+        self.create_subscription(
+            String, "/perception/vocabulaire/etat", self._sur_vocab_etat,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+            callback_group=groupe_etats)
+        try:
+            from vision_msgs.msg import Detection3DArray
+
+            self.create_subscription(
+                Detection3DArray, "/perception/objets_3d", self._sur_objets_3d, 20,
+                callback_group=groupe_etats)
+        except ImportError:                        # pragma: no cover
+            pass
+        self._cli_arm_traj = None
+        self._cli_grip_traj = None
+        try:
+            from control_msgs.action import FollowJointTrajectory
+            from rclpy.action import ActionClient
+
+            self._cli_arm_traj = ActionClient(
+                self, FollowJointTrajectory, "/arm_controller/follow_joint_trajectory",
+                callback_group=ReentrantCallbackGroup())
+            self._cli_grip_traj = ActionClient(
+                self, FollowJointTrajectory, "/grip_controller/follow_joint_trajectory",
+                callback_group=ReentrantCallbackGroup())
+        except ImportError:                        # pragma: no cover
+            pass
         try:
             from rclpy.qos import qos_profile_sensor_data
             from sensor_msgs.msg import Image
@@ -391,8 +430,159 @@ class ServeurSkills(Node):
 
     # ── abonnements d'état ───────────────────────────────────────────────────
     def _sur_odom(self, msg) -> None:
+        import math
         position = msg.pose.pose.position
         self.etats.maj_odom(position.x, position.y, Etats.lacet(msg.pose.pose.orientation))
+        tw = msg.twist.twist
+        self._base_speed_mps = max(math.hypot(tw.linear.x, tw.linear.y),
+                                   abs(tw.angular.z) * 0.15)
+
+    def _sur_vocab_etat(self, msg: String) -> None:
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            return
+        with self._vocab_lock:
+            self._vocab_accuses.append(data)
+
+    def _sur_objets_3d(self, msg) -> None:
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        with self._vocab_lock:
+            for d in msg.detections:
+                if not d.results:
+                    continue
+                lbl = d.results[0].hypothesis.class_id
+                p = d.bbox.center.position
+                lst = self._objets_3d.setdefault(lbl, [])
+                lst.append((stamp, (float(p.x), float(p.y), float(p.z))))
+                if len(lst) > 40:
+                    del lst[:-40]
+
+    def _charger_config_saisie(self) -> tuple[float, float]:
+        import yaml
+        candidats = []
+        try:
+            from ament_index_python.packages import get_package_share_directory
+            candidats.append(Path(get_package_share_directory("clawbot_sim")) / "config" / "saisie_sim.yaml")
+        except Exception:
+            pass
+        racine = Path(__file__).resolve().parents[2]
+        candidats.append(racine / "clawbot_sim" / "config" / "saisie_sim.yaml")
+        for c in candidats:
+            if c.is_file():
+                cfg = yaml.safe_load(c.read_text(encoding="utf-8")) or {}
+                return float(cfg["seuil_prise_servo6_deg"]), float(cfg.get("age_max_angle_s", 1.5))
+        return 103.0, 1.5
+
+    def localiser_objet(self, ctx, phrase: str, label: str, nb_mesures: int, timeout_s: float):
+        from .localisation_objet import executer_localisation
+
+        def envoyer_vocab(lbl: str, phr: str, to_s: float):
+            req_id = f"loc_{uuid.uuid4().hex[:8]}"
+            with self._vocab_lock:
+                self._vocab_accuses.clear()
+                self._objets_3d.pop(lbl, None)
+            self._pub_vocab.publish(String(data=json.dumps({"id": req_id, "objets": {lbl: phr}})))
+            fin = time.monotonic() + to_s
+            while time.monotonic() < fin and not ctx.annule():
+                with self._vocab_lock:
+                    for acc in self._vocab_accuses:
+                        if acc.get("id") == req_id:
+                            if acc.get("applique"):
+                                return True, float(acc.get("depuis", 0.0)), ""
+                            return False, None, str(acc.get("motif", "vocabulaire refusé"))
+                time.sleep(0.05)
+            return False, None, "détecteur YOLOE muet (aucun accusé /perception/vocabulaire/etat)"
+
+        def lire_det(lbl: str, _depuis: float):
+            with self._vocab_lock:
+                return list(self._objets_3d.get(lbl, []))
+
+        return executer_localisation(
+            phrase=phrase, label=label, nb_mesures=nb_mesures, timeout_s=timeout_s,
+            envoyer_vocabulaire=envoyer_vocab, lire_detections=lire_det,
+            attendre=ctx.attendre, annule=ctx.annule, maintenant=ctx.maintenant)
+
+    def _envoyer_trajectoire(self, client, joints: list[str], positions, duree_s: float,
+                             ctx) -> tuple[bool, str, str]:
+        from control_msgs.action import FollowJointTrajectory
+        from trajectory_msgs.msg import JointTrajectoryPoint
+
+        if client is None or not client.wait_for_server(timeout_sec=5.0):
+            return False, "CAPABILITY_INACTIVE", "serveur d'action bras/pince injoignable"
+        but = FollowJointTrajectory.Goal()
+        but.trajectory.joint_names = list(joints)
+        pt = JointTrajectoryPoint(positions=[float(v) for v in positions])
+        pt.time_from_start.sec = int(duree_s)
+        pt.time_from_start.nanosec = int(round((duree_s - int(duree_s)) * 1e9))
+        but.trajectory.points = [pt]
+        envoi = client.send_goal_async(but)
+        fin = time.monotonic() + 10.0
+        while not envoi.done() and time.monotonic() < fin:
+            if ctx.annule() or self.etats.estop_latched:
+                return False, "CANCELED" if ctx.annule() else "SAFETY_ESTOP", "interrompu"
+            time.sleep(0.05)
+        if not envoi.done() or not envoi.result().accepted:
+            return False, "BRAS_NON_RESERVE", "trajectoire refusée par le contrôleur"
+        handle = envoi.result()
+        res_f = handle.get_result_async()
+        fin2 = time.monotonic() + duree_s + 35.0
+        while not res_f.done() and time.monotonic() < fin2:
+            if ctx.annule() or self.etats.estop_latched:
+                handle.cancel_goal_async()
+                return False, "CANCELED" if ctx.annule() else "SAFETY_ESTOP", "interrompu"
+            time.sleep(0.05)
+        if not res_f.done():
+            handle.cancel_goal_async()
+            return False, "TIMEOUT", "trajectoire sans réponse"
+        r = res_f.result().result
+        if int(r.error_code) != 0:
+            return False, "ARM_EXECUTION_FAILED", r.error_string or f"code {r.error_code}"
+        return True, "", "ok"
+
+    def saisir_objet(self, ctx, point, repere: str, largeur: float, sol_z: float,
+                     age_pos: float, age_max: float):
+        import math
+        from .action_saisir import ResultatSaisie, executer_saisie
+        from .approche_saisie import monde_vers_base
+
+        point_base = tuple(float(v) for v in point)
+        if repere == "odom":
+            if not self.etats.odom_fraiche(1.0):
+                return ResultatSaisie(False, False, "SENSOR_STALE", "odométrie indisponible")
+            o = self.etats.odom
+            point_base = monde_vers_base(point_base, (o.x, o.y, o.yaw))
+
+        seuil_deg, age_max_angle_s = self._charger_config_saisie()
+        axes = [f"arm_joint{i}" for i in range(1, 6)]
+
+        def lire_pose_bras():
+            angles = self.etats.servo_angles
+            if not angles or len(angles) < 5:
+                return (0.0, math.pi / 2, -math.pi / 2, -math.pi / 2, 0.0)
+            # Conversion inverse standard : deg -> rad (centre 90° sauf j2/j3/j4)
+            return (0.0, math.pi / 2, -math.pi / 2, -math.pi / 2, 0.0)
+
+        def lire_servo6():
+            angles = self.etats.servo_angles
+            age = self.etats.age_servo()
+            if not angles or len(angles) < 6:
+                return None, None
+            return float(angles[-1]), age
+
+        return executer_saisie(
+            point_base=point_base, largeur_m=largeur, sol_z_m=sol_z,
+            age_position_s=age_pos, age_max_position_s=age_max,
+            seuil_prise_deg=seuil_deg, age_max_angle_s=age_max_angle_s,
+            vitesse_base_mps=lambda: self._base_speed_mps,
+            lire_pose_bras_rad=lire_pose_bras,
+            lire_servo6=lire_servo6,
+            bouger_bras=lambda q, d: self._envoyer_trajectoire(self._cli_arm_traj, axes, q, d, ctx),
+            bouger_pince=lambda q, d: self._envoyer_trajectoire(self._cli_grip_traj, ["grip_joint"], [q], d, ctx),
+            attendre=ctx.attendre,
+            annule=ctx.annule,
+            arret_urgence=lambda: bool(self.etats.estop_latched),
+        )
 
     def _sur_servo_angles(self, msg) -> None:
         self.etats.maj_servo_angles(list(msg.data))

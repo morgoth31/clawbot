@@ -158,3 +158,41 @@ skills:
     requires: [arm]
     timeout_s: 10.0
     bornes: {duree_s: 1.5, verification_timeout_s: 3.0}
+
+  locate_object:
+    description: >
+      Envoie une phrase à YOLOE-26 (/perception/vocabulaire), attend l'accusé, ignore les
+      détections antérieures à `depuis` et rend la position 3D médiane dans `odom`.
+    params_schema:
+      type: object
+      additionalProperties: false
+      required: [phrase]
+      properties:
+        phrase: {type: string, minLength: 1, maxLength: 64}
+        label: {type: string, minLength: 1, maxLength: 32, default: cible}
+        nb_mesures: {type: integer, minimum: 1, maximum: 20, default: 5}
+        timeout_s: {type: number, exclusiveMinimum: 0, maximum: 60.0, default: 15.0}
+    requires: []
+    timeout_s: 65.0
+
+  pick:
+    description: >
+      Saisit un objet via saisie.planifier() et la chaîne gardée (arm_controller + grip_controller).
+      SUCCEEDED uniquement si la prise est confirmée 2 s après la levée par le servo 6.
+    params_schema:
+      type: object
+      additionalProperties: false
+      required: [point]
+      properties:
+        point:
+          type: array
+          items: {type: number}
+          minItems: 3
+          maxItems: 3
+        repere: {type: string, enum: [base_link, odom], default: base_link}
+        largeur: {type: number, exclusiveMinimum: 0.0, maximum: 0.10, default: 0.04}
+        sol_z: {type: number, minimum: -0.2, maximum: 0.5, default: 0.12}
+        age_position_s: {type: number, minimum: 0.0, maximum: 120.0, default: 0.0}
+        age_max_s: {type: number, exclusiveMinimum: 0.0, maximum: 60.0, default: 2.0}
+    requires: [arm]
+    timeout_s: 60.0

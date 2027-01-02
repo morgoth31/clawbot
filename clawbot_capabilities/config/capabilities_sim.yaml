@@ -22,7 +22,11 @@ capacites:
     ready_when: [{action: /navigate_to_pose}]
   arm:
     managed: false
-    description: 'Planification seulement ; execution MoveIt non encore validee'
+    requires: [base]
+    ready_when:
+      - {topic: /arm/servo_angles, max_age_s: 1.5}
+      - {action: /arm_controller/follow_joint_trajectory}
+      - {action: /grip_controller/follow_joint_trajectory}
   wrist_vision:
     managed: false
     description: 'Image et service capture a valider ensemble avant activation'
