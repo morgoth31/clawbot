@@ -62,6 +62,14 @@ dans la cellule. Règle désormais en vigueur : **toute heure écrite ici est ce
 | Action « saisir » — page de conception | **fait** | `docs/conception/action-saisir.md` |
 | P6-03, P0-01 | non commencés cette nuit | — |
 
+## Reprise du 2 janvier, 10 h 20 → 10 h 27 — bloc 2
+
+Voir `reprise-bloc2.md`. En résumé : RTF **0,923**, `/scan` 9,3 Hz, `/odom` 27,6 Hz mesurés
+avant le PBIT, qui accepte ; **9 buts sur 10 à moins de 15 cm** du but demandé (5,9 à 12,7 cm),
+le dixième échoue en `EFFECT_NOT_VERIFIED` à 0,312 m et reste **classé, non rejoué**.
+Annulations 3/3, arrêts 3/3. Le but hors pièce est refusé pour la mauvaise raison
+(`ESTOP_LATCHED`). **Critère 10/10 non atteint.**
+
 ## Décisions et écarts
 
 - **Bloc 6, écart assumé** : le code n'est **pas** compilé dans l'image. Les paquets `clawbot_*`
