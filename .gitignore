@@ -41,3 +41,7 @@ yahboomcar_slam/params/ORBvoc.txt
 
 # sorties brutes des series de rejeu (les preuves versees sont dans docs/preuves/)
 tests/frontiere/
+
+# builds de nuit (hors /ws/install, qui contient des restes root)
+.nuit/
+tests/frontiere/
