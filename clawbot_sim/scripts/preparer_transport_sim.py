@@ -30,6 +30,8 @@ def cible_transport(mapping, poses):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--armer-base', action='store_true', help='harnais SIM seulement')
+    parser.add_argument('--mesure-flux', dest='mesure_flux', default='',
+                        help='écrit la mesure RTF / cadences dans ce fichier JSON')
     args = parser.parse_args()
     # Garde-fou conservé : pas de matériel joignable, et jamais le domaine du robot (28).
     # Le domaine 30 n'est plus imposé — c'est le numéro d'une session de banc, pas une
@@ -54,7 +56,7 @@ def main():
                                      racine/'config/arm_poses.yaml')
     rclpy.init()
     n = Node('preparer_transport_sim')
-    mode, etat, mesure = {}, {}, []
+    mode, etat, mesure, flux = {}, {}, [], None
     instant = [0.0]
 
     def doc(message, d):
@@ -84,14 +86,64 @@ def main():
                 return True
         return False
 
+    def mesurer_flux(duree=10.0):
+        """RTF par derive de /clock, cadences REELLES de /scan et /odom.
+
+        Le PBIT juge la fraicheur des mesures : sous ~0,8 de facteur temps reel, /scan passe
+        sous 8 Hz et il rend `pbit_capteurs_non_sains`. On mesure donc la machine avant de le
+        lui demander, au lieu de decouvrir le refus apres coup.
+        """
+        from rosgraph_msgs.msg import Clock
+        from nav_msgs.msg import Odometry
+        from rclpy.qos import qos_profile_sensor_data
+        from sensor_msgs.msg import LaserScan
+        horloge = {'t': [], 'sim': []}
+        compte = {'scan': 0, 'odom': 0}
+
+        def lire_clock(m):
+            horloge['t'].append(time.monotonic())
+            horloge['sim'].append(m.clock.sec + m.clock.nanosec * 1e-9)
+
+        abonnements = [
+            n.create_subscription(Clock, '/clock', lire_clock, 50),
+            n.create_subscription(LaserScan, '/scan',
+                                  lambda m: compte.__setitem__('scan', compte['scan'] + 1),
+                                  qos_profile_sensor_data),
+            n.create_subscription(Odometry, '/odom',
+                                  lambda m: compte.__setitem__('odom', compte['odom'] + 1),
+                                  qos_profile_sensor_data),
+        ]
+        attendre(lambda: False, duree)
+        for abonnement in abonnements:
+            n.destroy_subscription(abonnement)
+        if len(horloge['t']) < 2:
+            return {'rtf': 0.0, 'scan_hz': 0.0, 'odom_hz': 0.0, 'fenetre_s': 0.0,
+                    'motif': '/clock muet'}
+        fenetre = horloge['t'][-1] - horloge['t'][0]
+        if fenetre <= 0:
+            return {'rtf': 0.0, 'scan_hz': 0.0, 'odom_hz': 0.0, 'fenetre_s': 0.0,
+                    'motif': 'fenetre nulle'}
+        return {'rtf': round((horloge['sim'][-1] - horloge['sim'][0]) / fenetre, 3),
+                'scan_hz': round(compte['scan'] / fenetre, 2),
+                'odom_hz': round(compte['odom'] / fenetre, 2),
+                'fenetre_s': round(fenetre, 1)}
+
     def service(nom):
+        """Appelle un Trigger et rend le motif exact : absent, muet, ou refuse + son message."""
         c = n.create_client(Trigger, nom)
         if not c.wait_for_service(timeout_sec=5):
-            raise RuntimeError(f'{nom} absent')
+            raise RuntimeError(f'{nom} muet : service absent du graphe')
         f = c.call_async(Trigger.Request())
-        if not attendre(f.done, 10) or not f.result().success:
-            raise RuntimeError(f'{nom} refusé ou muet')
+        if not attendre(f.done, 10):
+            n.destroy_client(c)
+            raise RuntimeError(f'{nom} muet : aucune reponse en 10 s')
+        rep = f.result()
         n.destroy_client(c)
+        if rep is None:
+            raise RuntimeError(f'{nom} muet : reponse illisible')
+        if not rep.success:
+            raise RuntimeError(f'{nom} refuse : {rep.message or "(message vide)"}')
+        return rep
 
     def au_repos():
         return (len(mesure) == 6 and time.monotonic()-instant[0] < .5
@@ -157,17 +209,27 @@ def main():
         if not attendre(au_repos, 10):
             raise RuntimeError(f'pose non mesurée : {mesure}')
         if args.armer_base:
+            flux = mesurer_flux(10.0)
+            if args.mesure_flux:
+                Path(args.mesure_flux).write_text(json.dumps(flux) + '\n', encoding='utf-8')
+            if (flux.get('motif') or flux['rtf'] < 0.85
+                    or flux['scan_hz'] < 8.0 or flux['odom_hz'] < 8.0):
+                raise RuntimeError('simulation trop lente pour le PBIT (exige RTF >= 0.85 et '
+                                   '/scan, /odom >= 8 Hz) : ' + json.dumps(flux))
             service('/safety/complete_pbit')
             service('/safety/arm_autonomous')
             if not attendre(lambda: etat.get('state') == 'ARMED_AUTONOMOUS' and
                             not etat.get('estop_latched', True), 5):
                 raise RuntimeError('armement SIM non constaté')
         print(json.dumps({'mode': mode['mode'], 'pose_mesuree_deg': mesure,
-                          'cible_deg': cible, 'base_armee': args.armer_base, 'ok': True}))
+                          'cible_deg': cible, 'base_armee': args.armer_base,
+                          'flux': flux, 'ok': True}))
         return 0
     except Exception as exc:
-        print(json.dumps({'ok': False, 'motif': str(exc)}))
-        return 2
+        motif = str(exc)
+        print(json.dumps({'ok': False, 'motif': motif}))
+        # 3 : refus du PBIT, defaut verrouille -> le harnais doit relancer la simulation.
+        return 3 if 'complete_pbit' in motif else 2
     finally:
         n.destroy_node()
         rclpy.try_shutdown()
