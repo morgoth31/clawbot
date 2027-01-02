@@ -1,0 +1,102 @@
+{
+ "conformes": 11,
+ "total": 12,
+ "essais": [
+  {
+   "essai": "avance 1",
+   "demande": 0.3,
+   "mesure": 0.281,
+   "ecart": 0.019,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "avance 2",
+   "demande": 0.3,
+   "mesure": 0.281,
+   "ecart": 0.019,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "avance 3",
+   "demande": 0.3,
+   "mesure": 0.281,
+   "ecart": 0.019,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "rotation 1",
+   "demande": 1.57,
+   "mesure": 1.551,
+   "ecart": 0.019,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "rotation 2",
+   "demande": 1.57,
+   "mesure": 1.012,
+   "ecart": 0.558,
+   "erreur": "ODOM_UNAVAILABLE odométrie perdue ou incohérente",
+   "conforme": false
+  },
+  {
+   "essai": "rotation 3",
+   "demande": 1.57,
+   "mesure": 1.551,
+   "ecart": 0.019,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "geste 1 (servo 1)",
+   "demande": 112.918,
+   "mesure": 113,
+   "ecart": 0.082,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "retour 1 (servo 1)",
+   "demande": 90.0,
+   "mesure": 90,
+   "ecart": 0.0,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "geste 2 (servo 1)",
+   "demande": 112.918,
+   "mesure": 113,
+   "ecart": 0.082,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "retour 2 (servo 1)",
+   "demande": 90.0,
+   "mesure": 90,
+   "ecart": 0.0,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "geste 3 (servo 1)",
+   "demande": 112.918,
+   "mesure": 113,
+   "ecart": 0.082,
+   "erreur": "",
+   "conforme": true
+  },
+  {
+   "essai": "retour 3 (servo 1)",
+   "demande": 90.0,
+   "mesure": 90,
+   "ecart": 0.0,
+   "erreur": "",
+   "conforme": true
+  }
+ ]
+}
