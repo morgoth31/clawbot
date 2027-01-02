@@ -40,24 +40,32 @@ class Mesure(sc.Saisie):
     def __init__(self):
         super().__init__()
         self.angles = None
+        self.instant_angles = 0.0
         self.create_subscription(Int32MultiArray, "/arm/servo_angles",
                                  self._sur_angles, qos_profile_sensor_data)
 
     def _sur_angles(self, m):
         self.angles = list(m.data)
+        self.instant_angles = time.monotonic()
 
     def servo6(self, attente_s=1.0):
-        """Angle mesuré du servo 6, après avoir laissé tourner le nœud."""
-        self.attendre(lambda: False, attente_s)
-        return self.angles[-1] if self.angles else None
+        """Angle mesuré du servo 6, après avoir laissé tourner le nœud.
 
-    def essai_mesure(self, balle: bool, x: float, y: float) -> dict:
+        Une valeur n'est rendue que si elle a moins de 1,5 s : un angle périmé ne doit pas
+        passer pour la mesure de l'instant demandé.
+        """
+        self.attendre(lambda: False, attente_s)
+        if not self.angles or time.monotonic() - self.instant_angles > 1.5:
+            return None
+        return self.angles[-1]
+
+    def essai_mesure(self, balle: bool, x: float, y: float, nom: str = "balle") -> dict:
         etapes = {"degagement": self.vers(sc.TRANSPORT)}
         if etapes["degagement"]["code"] != 0:
             return {"tenu": False, "motif": "degagement", "etapes": etapes}
         if balle:
-            sc.creer_balle("balle", x, y)
-        robot, avant = sc.pose(sc.ROBOT), (self.attendre_immobile("balle") if balle else None)
+            sc.creer_balle(nom, x, y)
+        robot, avant = sc.pose(sc.ROBOT), (self.attendre_immobile(nom) if balle else None)
         if balle and (robot is None or avant is None):
             return {"tenu": False, "motif": "balle absente ou qui roule"}
         cible = sc.dans_la_base((avant[0] if avant else (0.33, 0.0, 0.064)), *robot)
@@ -81,11 +89,11 @@ class Mesure(sc.Saisie):
                 mesures["apres_levee"] = self.servo6(0.5)
         mesures["deux_secondes_apres"] = self.servo6(2.0)
 
-        leve = sc.pose("balle") if balle else None
+        leve = sc.pose(nom) if balle else None
         tenu = None
         if balle:
             self.attendre(lambda: False, 0.5)
-            apres = sc.pose("balle")
+            apres = sc.pose(nom)
             tenu = bool(leve and apres) and sc.tenue(avant[0][2], leve[0][2], apres[0][2])
         self.serrer(sc.GRIP_LARGE)
         return {"balle": balle, "tenu": tenu, "servo6": mesures,
@@ -103,11 +111,16 @@ def main():
                 print(f"action {nom} absente", file=sys.stderr)
                 return 1
         for numero, (x, y) in enumerate(sc.POSITIONS, 1):
-            print(f"balle {numero}/10", flush=True)
-            resultat["avec_balle"].append(n.essai_mesure(True, x, y))
+            # Un nom NEUF par essai, puis retrait : deux modeles "balle" laissent le lecteur
+            # de pose sur l'ancienne, tombee au sol et qui roule (cause des 9 essais sans
+            # mesure du 2027-01-02, 04 h 06).
+            nom = f"balle_{numero}"
+            print(f"balle {numero}/10 ({nom})", flush=True)
+            resultat["avec_balle"].append(n.essai_mesure(True, x, y, nom))
+            sc.retirer(nom)
         for numero, (x, y) in enumerate(sc.POSITIONS, 1):
             print(f"a vide {numero}/10", flush=True)
-            resultat["a_vide"].append(n.essai_mesure(False, x, y))
+            resultat["a_vide"].append(n.essai_mesure(False, x, y, f"vide_{numero}"))
     finally:
         with open(f"{dossier}/p508.json", "w", encoding="utf-8") as f:
             json.dump(resultat, f, indent=1, ensure_ascii=False)
