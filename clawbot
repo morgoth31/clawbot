@@ -529,8 +529,12 @@ commande_pince() {
             echo preparation du transport en echec, code \$prep : arret >&2
             exit \$prep
         fi
-        timeout 1800 python3 /ws/clawbot_sim/scripts/scenario_pince.py
+        timeout 1800 python3 /ws/clawbot_sim/scripts/scenario_pince.py \
+            > /ws/tests/frontiere/pince/saisie.json 2>/ws/tests/frontiere/pince/saisie.log
         code=\$?
+        echo --- bilan des dix essais
+        echo -n tenus : 
+        grep -cE 'tenu[^,]*true' /ws/tests/frontiere/pince/saisie.json 2>/dev/null || echo 0
         grep -iE 'error|traceback' /ws/tests/frontiere/pince/sim.log | head -3
         exit \$code
     "

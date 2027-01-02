@@ -47,8 +47,28 @@ def _commande(nom: str) -> str:
     return chemin
 
 
+def _regler_portee_astra(sdf: str, portee_min_m: float) -> None:
+    """Impose la portée minimale de la caméra de profondeur `astra` dans le SDF généré.
+
+    P4-03 : sous 1,15 m l'Astra réel ne rend rien d'exploitable (mesure reprise du contrat).
+    Le SDF converti porte `<clip><near>0.1</near>` ; on le remplace pour que la simulation
+    ne voie pas ce que le capteur réel ne voit pas — sinon un objet posé à 60 cm serait
+    détecté en SIL et invisible sur le robot.
+    """
+    import re
+
+    texte = open(sdf, encoding="utf-8").read()
+    motif = re.compile(r'(<sensor[^>]*name="astra"[^>]*>.*?<clip>\s*<near>)'
+                       r'([0-9.eE+-]+)(</near>)', re.S)
+    nouveau, n = motif.subn(lambda m: f"{m.group(1)}{portee_min_m:.3f}{m.group(3)}", texte, count=1)
+    if n != 1:
+        raise SystemExit("portee de l'Astra introuvable dans le SDF genere")
+    open(sdf, "w", encoding="utf-8").write(nouveau)
+
+
 def generer(sortie: str, backend: str, collisions: str, controleurs: str,
-            capteurs: str, pose_initiale: str = "zero") -> dict:
+            capteurs: str, pose_initiale: str = "zero",
+            portee_min_astra_m: float = 1.15) -> dict:
     os.makedirs(sortie, exist_ok=True)
     urdf = os.path.join(sortie, "modele.urdf")
     sdf = os.path.join(sortie, "modele.sdf")
@@ -66,6 +86,9 @@ def generer(sortie: str, backend: str, collisions: str, controleurs: str,
                                     stdout=flux, stderr=subprocess.PIPE, text=True)
     if conversion.returncode != 0:
         raise SystemExit("conversion URDF -> SDF échouée :\n" + conversion.stderr[-2000:])
+
+    if capteurs == "true":
+        _regler_portee_astra(sdf, portee_min_astra_m)
 
     return verifier(urdf, sdf, sortie)
 
@@ -299,10 +322,14 @@ def main(argv: list[str] | None = None) -> int:
     # Pose posée au chargement par gz_ros2_control (initial_value des interfaces d'état).
     parseur.add_argument("--pose-initiale", default="zero",
                          choices=("zero", "transport"))
+    # P4-03 : portee minimale de l'Astra, en metres. Argument, et non constante recopiee :
+    # le contrat la donne a 1,15 m, la simulation doit voir la meme chose que le capteur.
+    parseur.add_argument("--portee-min-astra", type=float, default=1.15,
+                         help="portee minimale de la camera de profondeur astra, en metres")
     args = parseur.parse_args(argv)
 
     rapport = generer(args.sortie, args.backend, args.collisions, args.controleurs,
-                      args.capteurs, args.pose_initiale)
+                      args.capteurs, args.pose_initiale, args.portee_min_astra)
     print("\n".join(rapport["lignes"]))
     if rapport["mobiles_perdues"] or rapport["ecarts"] or rapport["ecarts_capteurs"]:
         print("ERREUR : la conversion a perdu ou déplacé un élément de la description",
