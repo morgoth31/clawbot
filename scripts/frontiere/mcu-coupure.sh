@@ -19,6 +19,10 @@ for essai in 1 2 3; do
     # Un serveur PAR essai : le goal laisse en vol par la mort de S1 garde le bail, et le
     # suivant serait refuse en GOAL_LEASE_HELD (mesure du 2027-01-02, 10 h 35). Le fichier
     # de bail est propre a l'essai, pour la meme raison.
+    # `ros2 run` ne tue pas le noeud qu'il lance : sans ce pkill, le serveur de l'essai
+    # precedent survit avec son goal bloque et repond GOAL_LEASE_HELD (mesure du 10 h 39).
+    pkill -f "[s]kill_server" 2>/dev/null
+    sleep 1
     rm -f "/tmp/bail-$essai.json"
     ros2 run clawbot_executive skill_server --ros-args \
         -p registre:=/ws/clawbot_executive/config/skills.yaml \
@@ -47,6 +51,7 @@ for essai in 1 2 3; do
         cp -f "$sortie/mcu-coupure.json" "$sortie/mcu-coupure-$essai.json" 2>/dev/null
     fi
     kill $sk 2>/dev/null
+    pkill -f "[s]kill_server" 2>/dev/null
     kill -INT $sim 2>/dev/null
     sleep 3
     pkill -f "[i]gn gazebo" 2>/dev/null
