@@ -21,9 +21,16 @@ def executables_du_lanceur() -> set[str]:
     trouves = set(re.findall(r'executable="([a-z0-9_]+)"', texte))
     # Le nœud Gazebo peut être lancé par une commande (`ros2 launch ros_gz_sim`) : on
     # ajoute ceux que le fichier nomme explicitement dans ses commentaires de structure.
-    for nom in ("gzserver", "gzclient", "poser_robot"):
-        if re.search(rf"\b{nom}\b", texte):
-            trouves.add(nom)
+    # Gazebo est lancé par `ign gazebo` (serveur et interface) : les deux noms de la
+    # partition décrivent ce même processus, ils ne figurent donc pas tels quels.
+    if re.search(r'"ign",\s*"gazebo"', texte):
+        trouves.update(("gzserver", "gzclient"))
+    if "poser_robot.sh" in texte:
+        trouves.add("poser_robot")
+    # Le pont est lancé par une commande (`ros2 run ros_gz_bridge parameter_bridge`), et
+    # Gazebo par `ign gazebo` : aucun des deux ne passe par `executable=`.
+    if "parameter_bridge" in texte:
+        trouves.add("ros_gz_bridge")
     return trouves
 
 

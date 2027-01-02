@@ -332,6 +332,19 @@ def generate_launch_description() -> LaunchDescription:
                 parameters=[{"use_sim_time": sim_time}],
                 condition=IfCondition(backend_sim),
             ),
+
+            # Carte moteurs simulée (bloc 5, HIL) : elle tient la place du MCU, qui coupe les
+            # moteurs après cmd_timeout_s sans consigne. En SIL le pont reçoit la consigne
+            # directement ; en HIL, c'est ce noeud qui garantit que la base simulée s'arrête
+            # si le câble tombe. Il compte en temps réel, pas en temps simulé.
+            Node(
+                package="clawbot_sim",
+                executable="mcu_simule",
+                name="mcu_simule",
+                output="screen",
+                parameters=[{"use_sim_time": False}],
+                condition=IfCondition(backend_sim),
+            ),
     
             # Backend factice : en hil, il tient la place de Gazebo — horloge, odométrie,
             # scan, IMU — et n'ouvre aucun chemin vers un moteur ou un servo.
